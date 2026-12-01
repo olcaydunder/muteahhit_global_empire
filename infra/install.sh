@@ -52,8 +52,11 @@ sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='muteahhit'" 
 sudo -u postgres psql -d muteahhit -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;" >/dev/null
 
 log "Kod"
+# Klasör muteahhit kullanıcısına ait; root'un git işlemleri "dubious ownership" ile reddedilmesin
+git config --global --get-all safe.directory | grep -qx "$APP_DIR" || git config --global --add safe.directory "$APP_DIR"
 if [ -d "$APP_DIR/.git" ]; then
-  git -C "$APP_DIR" fetch --depth 1 origin "$BRANCH" && git -C "$APP_DIR" reset --hard "origin/$BRANCH"
+  git -C "$APP_DIR" fetch --depth 1 origin "$BRANCH"
+  git -C "$APP_DIR" reset --hard "origin/$BRANCH"
 else
   git clone --depth 1 -b "$BRANCH" "$REPO" "$APP_DIR"
 fi

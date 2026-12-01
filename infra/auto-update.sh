@@ -4,6 +4,7 @@
 set -euo pipefail
 APP_DIR=/opt/muteahhit
 cd "$APP_DIR"
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$APP_DIR"
 git fetch -q --depth 1 origin main
 LOCAL=$(git rev-parse HEAD); REMOTE=$(git rev-parse origin/main)
 [ "$LOCAL" = "$REMOTE" ] && exit 0
