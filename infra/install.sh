@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Müteahhit: Global Empire — Ubuntu/Debian VPS kurulum ve güncelleme betiği.
 # Tekrar tekrar çalıştırılabilir: veritabanını SİLMEZ, yalnız kodu günceller ve yeni migrasyonları uygular.
-# Kullanım (root):  curl -fsSL https://raw.githubusercontent.com/<sahip>/muteahhit/main/infra/install.sh | bash
+# Kullanım (root):  curl -fsSL https://raw.githubusercontent.com/olcaydunder/muteahhit_global_empire/main/infra/install.sh | bash
 set -euo pipefail
 
-REPO="${REPO:-https://github.com/olcaydunder/muteahhit.git}"
+REPO="${REPO:-https://github.com/olcaydunder/muteahhit_global_empire.git}"
 BRANCH="${BRANCH:-main}"
 APP_DIR=/opt/muteahhit
 ENV_FILE=/etc/muteahhit.env
