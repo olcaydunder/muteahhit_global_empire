@@ -53,7 +53,7 @@ done
 echo "==> APK derleniyor (ilk seferde 5-10 dakika sürebilir)"
 cd android
 chmod +x gradlew
-./gradlew assembleDebug --no-daemon -q
+./gradlew assembleDebug --no-daemon -q < /dev/null
 cp app/build/outputs/apk/debug/app-debug.apk "$OUT/Muteahhit.apk"
 chmod 644 "$OUT/Muteahhit.apk"
 echo "APK HAZIR ✓  İndirme: ${GAME_URL%/}/indir/Muteahhit.apk"

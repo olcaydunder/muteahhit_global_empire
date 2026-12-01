@@ -115,7 +115,7 @@ for i in $(seq 1 30); do
     curl -fsS "http://127.0.0.1:$PORT/api/health"; echo
     if [ "${BUILD_APK:-1}" = "1" ]; then
       echo "Android APK arka planda derleniyor; günlük: /var/log/muteahhit-apk.log"
-      nohup bash "$APP_DIR/infra/build-apk.sh" "http://$IP:$PORT" > /var/log/muteahhit-apk.log 2>&1 &
+      nohup bash "$APP_DIR/infra/build-apk.sh" "http://$IP:$PORT" < /dev/null > /var/log/muteahhit-apk.log 2>&1 &
     fi
     exit 0
   fi
