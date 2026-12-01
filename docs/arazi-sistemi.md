@@ -4,7 +4,7 @@
 - İl, ilçe, mahalle ve köy adları ile nüfuslar: [turkiye-api](https://github.com/ubeydeozdmr/turkiye-api) (MIT).
 - İlçe sınırları: [geoBoundaries](https://www.geoboundaries.org) gbOpen TUR ADM1/ADM2, kaynak © OpenStreetMap katkıcıları (ODbL 1.0).
 - Göl ve barajlar (parseller suya düşmesin): Natural Earth 10m lakes + lakes_europe (kamu malı).
-- Harita görselleri: CARTO Voyager (© OpenStreetMap katkıcıları, © CARTO). Ücretsiz kullanım sınırı aşılırsa kendi döşeme sunucusuna geçilecek.
+- Harita: OpenFreeMap vektör harita (anahtarsız, ücretsiz, ticari kullanıma açık; © OpenMapTiles, © OpenStreetMap katkıcıları), MapLibre ile çizilir. WebGL yoksa OpenStreetMap görselleri.
 - Üretim: `python3 infra/data/build-tr-geo.py <turkiye-api/datasets/2025> adm1.geojson adm2.geojson apps/api/data/tr-geo.json lakes.geojson lakes_eu.geojson`
 
 Mahallelerin gerçek koordinatı kaynakta yok: şehir mahalleleri ilçe merkezi çevresinde, köyler ve kırsal mahalleler

@@ -1,4 +1,5 @@
 import 'leaflet/dist/leaflet.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import L from 'leaflet';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CITIES, COUNTRY, DISTRICTS, cityCenter, districtAnchor } from '@mge/domain';
@@ -72,10 +73,13 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
     if (!boxRef.current || mapRef.current) return;
     const m = L.map(boxRef.current, { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 19 });
     L.control.zoom({ position: 'bottomright' }).addTo(m);
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      maxZoom: 19, subdomains: 'abcd',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a> · sınırlar: geoBoundaries',
-    }).addTo(m);
+    // OpenFreeMap: anahtarsız, kayıtsız, ticari kullanıma açık vektör harita (OpenStreetMap verisi)
+    const webgl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
+    if (!webgl) L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları' }).addTo(m);
+    else import('@maplibre/maplibre-gl-leaflet').then(({ maplibreGL }) => { if (mapRef.current === m) maplibreGL({
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · veri &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları · sınırlar: geoBoundaries',
+    } as any).addTo(m); }).catch(() => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap katkıcıları' }).addTo(m));
     outlineRef.current = L.layerGroup().addTo(m);
     layerRef.current = L.layerGroup().addTo(m);
     labelRef.current = L.layerGroup().addTo(m);
