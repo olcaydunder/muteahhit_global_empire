@@ -5,6 +5,8 @@
 import { COUNTRIES, DISTRICTS, CITIES, LAYOUTS, FINISHES, CONTRACTORS, CONCRETE } from './catalog';
 import { SECTORS, SECTOR_CATEGORIES, SITE_NAMES, SKU, cycleSeconds } from './sectors';
 import { STAFF_ROLES } from './staff';
+import { FIELD_CROPS, ORCHARDS, LAND } from './land';
+import { PROVINCES } from './provinces';
 
 const TL = (v: number) => Math.round(v * 100);
 const fmt = (minor: number) => `${Math.round(minor / 100).toLocaleString('tr-TR')} ₺`;
@@ -96,6 +98,36 @@ for (const k of COUNTRIES) {
   quests.push({ id: `u-${k.code}-tesis`, chapter: ch, order: order++, title: `${k.name}’da tesis işlet`, lesson: `${k.name} şubene bağlı bir tesis kur (Yeni tesis kur ekranında ülke, kendi sanayi parselinle belirlenir; parselsiz tesisler merkez ülkene kurulur). Kendi ${k.city} sanayi parselini alıp üzerine fabrika kur.`, metric: `facc:${k.code}`, target: 1, reward: TL(300_000 * Math.max(1, k.priceIndex)), go: 'harita' });
   quests.push({ id: `u-${k.code}-itibar`, chapter: ch, order: order++, title: `${k.name}’da itibar 70`, lesson: `${k.name} şubendeki yerel itibarı 70’e çıkar: kaliteli bina teslim et, ihaleleri zamanında bitir.`, metric: `rep:${k.code}`, target: 70, reward: TL(800_000), go: 'ulkeler' });
 }
+
+// ---------------- 4b. Arazi ve tarım (kendi içinde sırayla açılır) ----------------
+const ARAZI: T[] = [
+  ['a-ilce', 'İl, ilçe, mahalle', 'Harita ekranında il seçtikten sonra ilçe listesinden gerçek bir ilçe seç: ilçe sınırı ve tüm mahalle/köyler açılır. Mavi noktalar şehir mahallesi, yeşiller kırsal mahalle, sarılar köydür. Bir noktaya dokununca o mahallenin parselleri gerçekçi (düzensiz) şekilleriyle çizilir. Bir tarım arazisi satın al.', 'landAgri', 1, 200_000, 'harita'],
+  ['a-nitelik', 'Arazinin niteliğini oku', 'Parsel panelinin Bilgi sekmesi niteliği gösterir: 🏠 imarlı arsa (bina yapılır), 🌾 tarla (imarsız), 🍎🍒🌹 bahçe (dikili ağaçlı), 🏛 hazine tarlası (devletin, kiralanır), 🐑 mera (kiralanamaz). Toprak sınıfı I–II "mutlak tarım arazisi"dir: verimi yüksektir ama imar çıkmaz. Sulu arazide verim neredeyse iki katıdır. İkinci tarım arazini al.', 'landAgri', 2, 250_000, 'harita'],
+  ['a-ekim', 'İlk ekim', 'Boş tarlanda İşlemler → Tarla ekimi listesinden ürün seç. ⭐ işaretli ürünler o yörenin ürünüdür (Konya’da buğday, Çukurova’da pamuk, Rize’de çay…) ve tam verim verir; başka yöre ürünü %25 az verir. Çeltik ve domates yalnız sulu arazide yetişir. Tohum, gübre ve işçilik peşin ödenir.', 'src:land-plant', 1, 200_000, 'arazi'],
+  ['a-hasat', 'İlk hasat', 'Tarla ürünü 20 dakikada yetişir; hava koşulları verimi %18 düşürüp %15 artırabilir. Arazi ekranında "Hasat" de: ürün stoğa girer. Sanayi → Dünya pazarı’ndan satabilir ya da kendi fabrikanda (un, yem, şeker…) işleyebilirsin.', 'harvests', 1, 250_000, 'arazi'],
+  ['a-sat', 'Ürününü sat', 'Hasat edilen ürünü Sanayi → Depo’dan Dünya pazarına sat. Aynı gün çok satış fiyatı düşürür; zamana yay.', 'src:goods-sale', 1, 150_000, 'sanayi'],
+  ['a-bahce', 'Bahçe hasadı', 'Dikili ağaçlı bir bahçe (elma, vişne, kiraz, kayısı, fındık, gül, zeytin, Antep fıstığı…) al ve hasat et. Bahçe her sezon (30 dk) bir kez hasat edilir; bakım ve işçilik hasatta ödenir. Genç ağaçlar az verir, birkaç sezonda tam verime ulaşır.', 'harvestsBahce', 1, 300_000, 'harita'],
+  ['a-kira', 'Hazine arazisi kirala', 'Mor renkli hazine tarlasına dokun, İşlemler → Kiralama başvurusu yap. Milli Emlak değerlendirir (önce başvuran kazanır), onaylanırsa her sezon kira tahsil edilir. Kiralık arazide ekim yapabilirsin ama kalıcı ağaç dikemez, imar alamazsın. Nakit yetmezse sözleşme feshedilir.', 'app:kiralama-ok', 1, 300_000, 'harita'],
+  ['a-fidan', 'Bahçe kur', 'Kendi boş tarlana İşlemler → Fidan dik ile kalıcı bahçe kur. Fidan ve dikim bedeli arazinin değerine eklenir (arazi yatırımı). Ceviz ve Antep fıstığı geç ama değerli ürün verir; gül ve vişne hızlı başlar.', 'src:land-fidan', 1, 300_000, 'arazi'],
+  ['a-soku', 'Ağaç sökümü izni', 'Bahçeli araziye bina yapmak veya imar almak için önce ağaçları söktürmelisin. İşlemler → Söküm başvurusu: Tarım ve Orman İl Müdürlüğü yerinde inceler. Zeytinlikler kanunla korunur, izin çok nadir çıkar. Sökümden çıkan odun stoğa girer.', 'app:soku-ok', 1, 300_000, 'arazi'],
+  ['a-imar-basvur', 'İmar başvurusu yap', 'Kendi boş tarlan için İşlemler → İmar planı değişikliği. Aşamalar: evrak kontrolü → kurum görüşleri (Toprak Koruma Kurulu, DSİ, Karayolları) → belediye meclisi → 30 günlük askı ve itiraz → kesinleşme. Harç ve şehir plancısı bedeli peşin, ret olursa geri alınmaz. Şehre yakın mahallede ve itibarın yüksekse onay şansı artar.', 'src:land-fee', 1, 200_000, 'harita'],
+  ['a-imar', 'İmar çıkar', 'Bir imar başvurunu onaylat. Kesinleşmede düzenleme ortaklık payı (DOP, %25–45) yol, park ve okul için düşülür; kalan alan imarlı arsa olur ve değeri tarla değerinin katlarına çıkar. Tarladan arsa üretmek oyunun en kârlı ama en riskli işidir.', 'app:imar-ok', 1, 1_000_000, 'arazi'],
+  ['a-imar-bina', 'Tarladan binaya', 'İmarı çıkan parselde proje başlat ve binayı teslim et. Ucuz tarla + imar + bina, hazır arsadan çok daha kârlı olabilir.', 'delivered', 1, 800_000, 'projeler'],
+  ['a-ciftci', 'Çiftlik sahibi', '10 tarım arazisine sahip ol veya kirala. Farklı ürünler ve yöreler riski dağıtır.', 'landAgri', 10, 1_500_000, 'arazi'],
+  ['a-hasat50', '50 hasat', 'Toplam 50 hasat yap (tarla + bahçe). Hazır olanların hepsini Arazi ekranından tek tuşla hasat edebilirsin.', 'harvests', 50, 2_000_000, 'arazi'],
+  ['a-imar5', 'İmar ustası', '5 imar planı değişikliğini onaylat.', 'app:imar-ok', 5, 4_000_000, 'arazi'],
+];
+let aprev: string | undefined;
+for (const [id, title, lesson, metric, target, reward, go] of ARAZI) {
+  quests.push({ id, chapter: 'Arazi ve tarım', order: order++, title, lesson, metric, target, reward: TL(reward), after: aprev, go });
+  aprev = id;
+}
+for (const f of FIELD_CROPS) for (const [t, r] of [[5, 150_000], [50, 900_000]] as const)
+  quests.push({ id: `h-${f.id}-${t}`, chapter: 'Hasat ustalığı', order: order++, title: `${f.emoji} ${f.name}: ${t} ton hasat`, lesson: `Tarlada ${f.name.toLowerCase()} ekip toplam ${t} ton hasat et. Dekar başına kuru tarlada ~${f.tDry} t, sulu tarlada ~${f.tWet} t verir; dekar başına gider ${fmt(f.costPerDa)}.${f.tDry === 0 ? ' Yalnız sulu arazide yetişir.' : ''} Yöresinde ekersen tam verim alırsın.`, metric: `harvest:${f.id}`, target: t, reward: TL(r), go: 'arazi' });
+for (const o of ORCHARDS) for (const [t, r] of [[2, 200_000], [20, 1_200_000]] as const)
+  quests.push({ id: `h-${o.id}-${t}`, chapter: 'Hasat ustalığı', order: order++, title: `${o.emoji} ${o.name}: ${t} ton`, lesson: `${o.name} hasadından toplam ${t} ton ürün al. Dekara ${o.perDa} ${o.unit}; olgun ${o.unit} başına ${o.kgPer} kg verir, ilk ürün ${o.first}. sezonda, tam verim ${o.mature}. sezonda. Her sezon (${Math.round(LAND.seasonMs / 60000)} dk) bir hasat.${o.protectedTree ? ' Zeytinlik kanunla korunur; sökülmesi çok zordur.' : ''}`, metric: `harvest:${o.sku}`, target: t, reward: TL(r), go: 'arazi' });
+for (const p of [...PROVINCES.map((x) => ({ id: x.cityId, name: x.name })), { id: 'ist', name: 'İstanbul' }].sort((a, b) => a.name.localeCompare(b.name, 'tr')))
+  quests.push({ id: `il-${p.id}`, chapter: 'Türkiye’nin 81 ilinde toprak', order: order++, title: `${p.name}’de arazi`, lesson: `${p.name} ilinde herhangi bir ilçe ve mahalleden/köyden arazi satın al veya hazine tarlası kirala. İlçe sınırları ve mahalle/köy adları gerçektir; yöresel ürünleri (⭐) ekmek tam verim sağlar.`, metric: `landc:${p.id}`, target: 1, reward: TL(120_000), go: 'harita' });
 
 // ---------------- 5. Semtler ----------------
 for (const d of DISTRICTS) {

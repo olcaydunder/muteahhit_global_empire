@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { SCENARIOS, gameDateLabel, gameDay } from '@mge/domain';
 import { ApiError, get, post } from './api';
 import { Empty, STATUS_TR, Stat, tl, useAction, useNow, usePoll } from './ui';
-import { MapView } from './screens/MapView';
+import { MapView, type MapFocus } from './screens/MapView';
+import { LandView } from './screens/Land';
 import { ProjectsView } from './screens/Projects';
 import { FinanceView } from './screens/Finance';
 import { StaffView } from './screens/Staff';
@@ -16,10 +17,11 @@ import { QuestBookView } from './screens/Quests';
 export type Me = Awaited<ReturnType<typeof loadMe>>;
 const loadMe = () => get<any>('/api/auth/me');
 
-type Screen = 'genel' | 'harita' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
+type Screen = 'genel' | 'harita' | 'arazi' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
 const NAV: { id: Screen; label: string; icon: string }[] = [
   { id: 'genel', label: 'Genel', icon: '◧' },
   { id: 'harita', label: 'Harita', icon: '⌖' },
+  { id: 'arazi', label: 'Arazi', icon: '🌾' },
   { id: 'projeler', label: 'Projeler', icon: '▥' },
   { id: 'sanayi', label: 'Sanayi', icon: '⚙' },
   { id: 'ihale', label: 'İhale', icon: '⚖' },
@@ -165,7 +167,10 @@ function CompanySetup({ me, onDone }: { me: any; onDone: () => void }) {
 function Shell({ me, refresh }: { me: any; refresh: () => void }) {
   const [screen, setScreen] = useState<Screen>(() => (localStorage.getItem('mge.screen') as Screen) || 'genel');
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [mapCity, setMapCity] = useState('ist');
+  const [mapCity, setMapCity] = useState(() => { try { return localStorage.getItem('mge.city') || 'ist'; } catch { return 'ist'; } });
+  const [mapFocus, setMapFocus] = useState<MapFocus | null>(null);
+  useEffect(() => { try { localStorage.setItem('mge.city', mapCity); } catch { /* yok say */ } }, [mapCity]);
+  const showParcel = (f: Omit<MapFocus, 'seq'>) => { setMapCity(f.cityId); setMapFocus({ ...f, seq: Date.now() }); setScreen('harita'); };
   const [lockedInfo, setLockedInfo] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
   const now = useNow(1000);
@@ -205,7 +210,8 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
       </nav>
       <main className="center">
         {screen === 'genel' && <Overview me={me} go={setScreen} openProject={openProject} />}
-        {screen === 'harita' && <MapView me={me} refresh={refresh} openProject={openProject} city={mapCity} setCity={setMapCity} />}
+        {screen === 'harita' && <MapView me={me} refresh={refresh} openProject={openProject} city={mapCity} setCity={setMapCity} focus={mapFocus} />}
+        {screen === 'arazi' && <LandView refresh={refresh} show={showParcel} />}
         {screen === 'ulkeler' && <CountriesView me={me} refresh={refresh} goMap={(c) => { setMapCity(c); setScreen('harita'); }} />}
         {screen === 'ihale' && <TendersView me={me} refresh={refresh} />}
         {screen === 'projeler' && <ProjectsView me={me} refresh={refresh} projectId={projectId} setProjectId={setProjectId} goMap={() => setScreen('harita')} />}
@@ -227,7 +233,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         <div className="drawer" role="dialog" aria-label="Bildirimler">
           <header><b>Bildirimler</b><button className="ghost icon" onClick={() => setBell(false)}>✕</button></header>
           {me.notifications.length ? me.notifications.map((n: any) => (
-            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref === 'market') setScreen('pazar'); else if (n.ref === 'facilities') setScreen('sanayi'); else if (n.ref === 'tenders') setScreen('ihale'); else if (n.ref === 'social') setScreen('sosyal'); else if (n.ref === 'rewards') setScreen('gorev'); else if (n.ref === 'league') setScreen('lig'); }}>
+            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref?.startsWith('parcel:')) setScreen('arazi'); else if (n.ref === 'market') setScreen('pazar'); else if (n.ref === 'facilities') setScreen('sanayi'); else if (n.ref === 'tenders') setScreen('ihale'); else if (n.ref === 'social') setScreen('sosyal'); else if (n.ref === 'rewards') setScreen('gorev'); else if (n.ref === 'league') setScreen('lig'); }}>
               <b>{n.message}</b><small>{new Date(n.created_at).toLocaleString('tr-TR')}</small>
             </button>
           )) : <Empty title="Bildirim yok" />}

@@ -218,8 +218,8 @@ export async function marketListings(ctx: Ctx, accountId: string) {
      WHERE m.status='active' OR m.closed_at > now() - interval '2 days' ORDER BY m.status='active' DESC, m.created_at DESC LIMIT 100`)).rows;
   const own = co ? (await ctx.db.query(`SELECT p.id, p.no, p.district_id, p.area_m2, p.acquired_price, p.asking_price FROM parcels p WHERE p.owner_company_id=$1 AND p.status='owned' AND NOT EXISTS (SELECT 1 FROM market_listings m WHERE m.parcel_id=p.id AND m.status='active')`, [co.id])).rows : [];
   return {
-    listings: rows.map((r) => ({ ...r, district: DISTRICTS.find((d) => d.id === r.district_id)?.name, mine: r.seller_company_id === co?.id })),
-    sellable: own.map((r) => ({ ...r, district: DISTRICTS.find((d) => d.id === r.district_id)?.name })),
+    listings: rows.map((r) => ({ ...r, district: districtOf(r.district_id).name, mine: r.seller_company_id === co?.id })),
+    sellable: own.map((r) => ({ ...r, district: districtOf(r.district_id).name })),
     feePct: MARKET_FEE,
   };
 }

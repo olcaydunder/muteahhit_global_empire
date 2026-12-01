@@ -4,6 +4,7 @@ import fstatic from '@fastify/static';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
+import * as L from './land';
 import { accountFromToken, login, logout, logoutAll, rateLimit, register } from './auth';
 import * as G from './game';
 import * as A4 from './a4';
@@ -107,6 +108,18 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
     return reply.send(createReadStream(apkPath));
   });
   app.get('/api/map/:cityId', async (req) => { await auth(req); return { parcels: await G.mapData(ctx, P(req).cityId), serverTime: new Date(ctx.now()).toISOString() }; });
+  // ---- arazi: il → ilçe → mahalle, tarım, başvurular ----
+  app.get('/api/geo/il/:cityId', async (req) => { await auth(req); return { ilceler: L.ilList(P(req).cityId) }; });
+  app.get('/api/geo/ilce/:id', async (req) => { const a = await auth(req); return L.ilceDetail(ctx, a.id, P(req).id); });
+  app.get('/api/map/mahalle/:id', async (req) => { await auth(req); return { ...(await L.mahalleParcels(ctx, P(req).id)), serverTime: new Date(ctx.now()).toISOString() }; });
+  app.get('/api/parcels/:id', async (req) => { const a = await auth(req); return L.parcelDetail(ctx, a.id, P(req).id); });
+  app.post('/api/parcels/:id/apply', async (req) => { const a = await auth(req); return L.apply(ctx, a.id, P(req).id, B(req).kind, B(req).target); });
+  app.post('/api/parcels/:id/plant', async (req) => { const a = await auth(req); return L.plant(ctx, a.id, P(req).id, B(req).crop); });
+  app.post('/api/parcels/:id/orchard', async (req) => { const a = await auth(req); return L.plantOrchard(ctx, a.id, P(req).id, B(req).orchard); });
+  app.post('/api/parcels/:id/harvest', async (req) => { const a = await auth(req); return L.harvest(ctx, a.id, P(req).id); });
+  app.post('/api/parcels/:id/end-lease', async (req) => { const a = await auth(req); return L.endLease(ctx, a.id, P(req).id); });
+  app.post('/api/land/applications/:id/cancel', async (req) => { const a = await auth(req); return L.cancelApplication(ctx, a.id, P(req).id); });
+  app.get('/api/land', async (req) => { const a = await auth(req); return L.landOverview(ctx, a.id); });
   app.get('/api/leaderboard', async (req) => { await auth(req); return { rows: await G.leaderboard(ctx) }; });
 
   // ---- şirket ----

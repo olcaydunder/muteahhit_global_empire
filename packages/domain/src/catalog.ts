@@ -81,7 +81,7 @@ export function branchLimits(isHome: boolean, localDelivered: number) {
     : { projects: 1 + localDelivered, facilities: 2 + 2 * localDelivered };
 }
 
-export type DistrictType = 'merkez' | 'sahil' | 'yeni' | 'sanayi' | 'universite' | 'eski' | 'orman' | 'aks';
+export type DistrictType = 'merkez' | 'sahil' | 'yeni' | 'sanayi' | 'universite' | 'eski' | 'orman' | 'aks' | 'kirsal';
 export interface DistrictDef {
   id: string; cityId: string; name: string; type: DistrictType;
   saleM2: MoneyMinor; landM2: MoneyMinor; buildM2: MoneyMinor; rentYield: number;
@@ -201,17 +201,17 @@ export const FIRST_NAMES = ['Ayşe', 'Mehmet', 'Elif', 'Can', 'Zeynep', 'Burak',
 export const LAST_NAMES = ['Kaya', 'Demir', 'Şahin', 'Yıldız', 'Arslan', 'Çelik', 'Aydın', 'Koç', 'Öztürk', 'Kılıç', 'Aksoy', 'Erdem', 'Polat', 'Ateş', 'Uçar'];
 
 export const ACCOUNTS = {
-  CASH: '100', BOND: '126', LAND: '150', WIP: '151', STOCK: '152', GOODS: '153', PLANT: '254',
+  CASH: '100', BOND: '126', LAND: '150', WIP: '151', STOCK: '152', GOODS: '153', CROP_WIP: '154', PLANT: '254',
   LOAN: '300', PAYABLE: '320', TAX_PAYABLE: '360', INTEREST_PAYABLE: '381',
   EQUITY: '500',
-  REVENUE: '600', RENT_REVENUE: '601', ASSET_GAIN: '602', GOODS_REVENUE: '603', CONTRACT_REVENUE: '604', REWARD: '605', COGS: '620', GOODS_COGS: '621', CONTRACT_COST: '622', BRANCH_FEE: '637', OPEX: '635', DEPRECIATION: '636', RND: '750', OVERHEAD: '632', SALARY: '633', COMMISSION: '634', FINANCE: '660', TAX: '691',
+  REVENUE: '600', RENT_REVENUE: '601', ASSET_GAIN: '602', GOODS_REVENUE: '603', CONTRACT_REVENUE: '604', REWARD: '605', COGS: '620', GOODS_COGS: '621', CONTRACT_COST: '622', BRANCH_FEE: '637', OPEX: '635', DEPRECIATION: '636', RND: '750', OVERHEAD: '632', SALARY: '633', COMMISSION: '634', FINANCE: '660', TAX: '691', LAND_RENT: '638', PERMIT_FEES: '639',
 } as const;
 export const ACCOUNT_NAMES: Record<string, string> = {
-  '100': 'Nakit ve banka', '126': 'Verilen teminatlar', '150': 'Arsa varlıkları', '151': 'Devam eden proje maliyeti', '152': 'Tamamlanmış gayrimenkul stoku', '153': 'Hammadde ve mamul stoku', '254': 'Tesis ve makineler',
+  '100': 'Nakit ve banka', '126': 'Verilen teminatlar', '150': 'Arsa varlıkları', '151': 'Devam eden proje maliyeti', '152': 'Tamamlanmış gayrimenkul stoku', '153': 'Hammadde ve mamul stoku', '154': 'Ekili ürün (yetişen tarımsal üretim)', '638': 'Hazine arazisi kira gideri', '639': 'İmar, izin ve başvuru harçları', '254': 'Tesis ve makineler',
   '300': 'Banka kredisi', '320': 'Ticari borç (hakediş)', '360': 'Ödenecek oyun vergisi', '381': 'Faiz borcu', '500': 'Özkaynak (sermaye)',
   '600': 'Satış geliri', '601': 'Kira geliri', '602': 'Varlık satış kârı/zararı', '603': 'Ürün ve hizmet satış geliri', '604': 'Taahhüt (ihale) geliri', '605': 'Ödül ve görev gelirleri', '622': 'Taahhüt maliyeti', '637': 'Şube açılış gideri', '621': 'Satılan ürün maliyeti', '635': 'İşletme giderleri', '636': 'Amortisman', '750': 'Ar-Ge gideri', '620': 'Satılan gayrimenkul maliyeti', '632': 'Genel yönetim gideri', '633': 'Personel maaşları', '634': 'Pazar komisyonu', '660': 'Finansman gideri', '691': 'Oyun içi vergi gideri',
 };
-export const ASSET_ACCOUNTS = ['100', '126', '150', '151', '152', '153', '254'];
+export const ASSET_ACCOUNTS = ['100', '126', '150', '151', '152', '153', '154', '254'];
 export const LIABILITY_ACCOUNTS = ['300', '320', '360', '381'];
 export const INCOME_ACCOUNTS = ['600', '601', '602', '603', '604', '605'];
-export const EXPENSE_ACCOUNTS = ['620', '621', '622', '632', '633', '634', '635', '636', '637', '660', '691', '750'];
+export const EXPENSE_ACCOUNTS = ['620', '621', '622', '632', '633', '634', '635', '636', '637', '638', '639', '660', '691', '750'];

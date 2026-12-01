@@ -34,6 +34,13 @@ export async function questMetrics(c: Q, co: any, accountId: string): Promise<Re
   m.missionsClaimed = await one(`SELECT count(*) n FROM mission_claims WHERE company_id=$1`);
   m.leagueSeen = await one(`SELECT count(*) n FROM season_entries WHERE company_id=$1`);
   m.researchTotal = await one(`SELECT COALESCE(sum(level),0) n FROM research WHERE company_id=$1`);
+  // arazi ve tarım
+  m.landAgri = await one(`SELECT count(*) n FROM parcels p WHERE p.zoning='tarim' AND (p.owner_company_id=$1 OR EXISTS (SELECT 1 FROM land_leases l WHERE l.parcel_id=p.id AND l.company_id=$1 AND l.status='active'))`);
+  m.harvests = await one(`SELECT count(*) n FROM land_harvests WHERE company_id=$1`);
+  m.harvestsBahce = await one(`SELECT count(*) n FROM land_harvests WHERE company_id=$1 AND kind='bahce'`);
+  for (const r of await rows(`SELECT sku, sum(qty) n FROM land_harvests WHERE company_id=$1 GROUP BY sku`)) m[`harvest:${r.sku}`] = Number(r.n);
+  for (const r of await rows(`SELECT kind, status, count(*)::int n FROM land_applications WHERE company_id=$1 AND status IN ('approved','rejected') GROUP BY 1,2`)) m[`app:${r.kind}-${r.status === 'approved' ? 'ok' : 'rej'}`] = r.n;
+  for (const r of await rows(`SELECT DISTINCT p.city_id FROM parcels p WHERE p.mahalle_id IS NOT NULL AND (p.owner_company_id=$1 OR EXISTS (SELECT 1 FROM land_leases l WHERE l.parcel_id=p.id AND l.company_id=$1))`)) m[`landc:${r.city_id}`] = 1;
   const nw = (await c.query(`SELECT COALESCE(SUM(CASE WHEN account_code = ANY($2) THEN debit-credit ELSE 0 END),0) - COALESCE(SUM(CASE WHEN account_code = ANY($3) THEN credit-debit ELSE 0 END),0) AS n FROM journal_lines WHERE company_id=$1`, [co.id, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS])).rows[0].n;
   m.netWorthMn = Math.floor(Number(nw) / 100 / 1_000_000);
   // sektör, kategori, ülke, semt ölçütleri

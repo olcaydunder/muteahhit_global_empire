@@ -490,3 +490,41 @@ body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 .quest .lesson { margin: 0; font-size: 12px; color: #c9d6e4; line-height: 1.45; background: var(--panel); border-radius: 8px; padding: 7px 9px; }
 .qact { display: flex; gap: 6px; flex-wrap: wrap; }
 @media (max-height: 520px) { .questbook { grid-template-columns: 190px minmax(0, 1fr); } .tutor p { font-size: 12px; } .qlist { grid-template-columns: 1fr; } }
+
+/* ---- arazi sistemi ---- */
+.mtip { background: #0d141de6; color: #fff; border: 1px solid #f08a2488; border-radius: 6px; padding: 1px 6px; font-size: 11px; box-shadow: 0 2px 8px #0006; }
+.mtip::before { display: none; }
+.pemoji { font-size: 16px; line-height: 22px; text-align: center; filter: drop-shadow(0 1px 2px #000a); pointer-events: none; }
+.landbox { border: 1px solid var(--line2); border-radius: 10px; padding: 9px; display: grid; gap: 7px; background: var(--panel2); }
+.landbox > summary { cursor: pointer; list-style: none; }
+.landbox > summary::-webkit-details-marker { display: none; }
+.actions, .apps { display: grid; gap: 10px; }
+.croplist { display: grid; gap: 5px; max-height: 260px; overflow-y: auto; }
+.croplist button { display: grid; text-align: left; gap: 1px; padding: 6px 9px; }
+.croplist button small { color: var(--muted); font-size: 11px; }
+.appcard { border: 1px solid var(--line2); border-radius: 10px; padding: 9px; display: grid; gap: 6px; background: var(--panel2); }
+.appcard.approved { border-color: var(--ok); }
+.appcard.rejected { border-color: var(--bad); }
+.appcard header { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.stages li { display: flex; gap: 7px; align-items: baseline; font-size: 12.5px; color: var(--muted); }
+.stages li i { font-style: normal; width: 16px; text-align: center; flex: none; }
+.stages li.ok { color: var(--text); } .stages li.ok i { color: var(--ok); }
+.stages li.bad { color: var(--bad); }
+.stages li.cur { color: var(--acc); font-weight: 600; }
+.landscreen { display: grid; gap: 10px; align-content: start; overflow-y: auto; height: 100%; }
+.landscreen .row4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.landlist { display: grid; gap: 6px; }
+.landrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.landrow > div:first-child { display: grid; gap: 2px; min-width: 0; }
+.landrow small { overflow-wrap: anywhere; }
+.landrow .btns { display: flex; gap: 6px; flex: none; }
+.landrow .pill { margin-left: 6px; }
+.appgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.ok { color: var(--ok); }
+@media (max-height: 520px) {
+  .landscreen .row4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .landrow { padding: 6px 8px; }
+  .croplist { max-height: 180px; }
+}
+.mlabel { color: #fff; font-weight: 700; font-size: 12px; text-align: center; text-shadow: 0 0 3px #000, 0 0 6px #000; white-space: nowrap; pointer-events: none; }

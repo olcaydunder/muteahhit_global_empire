@@ -55,3 +55,9 @@ KVKK-01,Kişisel veri dökümü (JSON),a8.ts exportData,api.test.ts KVKK-01,geç
 KVKK-02,Hesap silme/anonimleştirme; oturum ve giriş kapanır; defter dengede,a8.ts deleteAccount,api.test.ts KVKK-02,geçti
 PWA-01,Ana ekrana eklenebilir; yatay tam ekran; API önbelleğe alınmaz,apps/web/public/manifest + sw.js,elle,uygulandı
 APK-01,Android APK VPS üzerinde derlenir (infra/build-apk.sh) ve /indir/Muteahhit.apk ile indirilir,infra/build-apk.sh + app.ts,VPS kurulumunda çalışacak,yazıldı (burada Android SDK indirilemediği için derlenmedi)
+ARZ-01,81 il / 973 ilçe / 50.405 mahalle-köy gerçek veriden; düzensiz deterministik parseller,apps/api/src/trgeo.ts; packages/domain/src/land.ts,ARZ-01,geçti
+ARZ-02,İmar planı değişikliği: 5 aşama; meclis olasılığı; askı itirazı; DOP; sonra proje,apps/api/src/landcore.ts,ARZ-02,geçti
+ARZ-03,Mutlak tarım arazisi (I-II) kurum görüşünde ret,apps/api/src/landcore.ts,ARZ-03,geçti
+ARZ-04,Tarla ekimi ve hasat; muhasebe 154→153; dünya pazarında satış,apps/api/src/land.ts,ARZ-04,geçti
+ARZ-05,Bahçe hasadı sezonda bir; ağaç sökümü izni; fidan dikimi,apps/api/src/land.ts,ARZ-05,geçti
+ARZ-06,Hazine tarlası kiralama; sezonluk kira; mera kiralanamaz; kiralıkta fidan yok,apps/api/src/land.ts,ARZ-06,geçti

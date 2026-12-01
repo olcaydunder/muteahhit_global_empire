@@ -8,6 +8,8 @@ import {
   onSlotFreed, projectQuality, queueArrivals, rng, unitMarketValue, effects, roleSkill, dailyRent, type DesignInput, type ParcelGeom, type StaffRole,
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
+import { districtDef } from './trgeo';
+import { settleLand } from './landcore';
 import { balance, balances, cashOf, post, statements } from './ledger';
 import { accrueFacilitiesDay, settleProduction } from './production';
 import { settleContracts } from './contracts';
@@ -30,7 +32,7 @@ export async function notify(c: Tx, companyId: string, severity: 'bilgi' | 'firs
 function parcelGeom(p: any): ParcelGeom {
   return { areaM2: Number(p.area_m2), frontageM: Number(p.frontage_m), depthM: Number(p.depth_m), kaks: Number(p.kaks), taks: Number(p.taks), maxFloors: p.max_floors, zoning: p.zoning, groundRisk: p.ground_risk };
 }
-export const districtOf = (id: string) => DISTRICTS.find((d) => d.id === id)!;
+export const districtOf = (id: string) => districtDef(id);
 export const countryOfCity = (cityId: string) => COUNTRIES.find((k) => k.code === CITIES.find((c) => c.id === cityId)!.countryCode)!;
 
 export async function idem<T>(c: Tx, companyId: string, kind: string, key: string | undefined, payload: unknown, fn: () => Promise<T>): Promise<T> {
@@ -164,6 +166,7 @@ export async function settleCompany(ctx: Ctx, companyId: string) {
     if (!co) return;
     await settleProduction(c, co.id, now, ctx.timeFactor);
     await settleContracts(c, co, now);
+    await settleLand(c, co, now, ctx.timeFactor);
     await accrue(c, co, now);
     const ps = (await c.query(`SELECT * FROM projects WHERE company_id=$1 AND status IN ('permit_pending','construction') ORDER BY created_at FOR UPDATE`, [companyId])).rows;
     for (const p of ps) {
@@ -308,6 +311,10 @@ export async function createProject(ctx: Ctx, accountId: string, parcelId: strin
     const onMarket = await c.query(`SELECT 1 FROM market_listings WHERE parcel_id=$1 AND status='active'`, [p.id]);
     if (onMarket.rowCount) throw new DomainError('PARCEL_ON_MARKET', 'Parsel pazarda satışta; önce ilanı kaldır', 409);
     if (p.zoning === 'sanayi') throw new DomainError('INVALID_ZONING', 'Sanayi parselinde konut projesi yapılamaz (fabrikalar A5 fazında)', 409);
+    if (p.zoning === 'tarim' || p.zoning === 'mera') throw new DomainError('NO_ZONING', 'İmarsız arazi: bina yapılamaz. Önce parsel panelinden imar planı değişikliği başvurusu yap.', 409);
+    if (p.zoning === 'park' || p.owner_type === 'hazine') throw new DomainError('INVALID_ZONING', 'Bu alan kamuya ait; bina yapılamaz', 409);
+    const busyLand = await c.query(`SELECT 1 FROM plantings WHERE parcel_id=$1 AND status IN ('growing','ready') UNION ALL SELECT 1 FROM land_applications WHERE parcel_id=$1 AND status='pending'`, [p.id]);
+    if (busyLand.rowCount) throw new DomainError('LAND_BUSY', 'Parselde ekili ürün veya süren bir başvuru var', 409);
     const geom = parcelGeom(p);
     const design = defaultDesign(geom);
     const check = checkDesign(design, geom);
@@ -736,11 +743,11 @@ function criticalRemaining(tasks: any[]): number {
 
 export async function mapData(ctx: Ctx, cityId: string) {
   const parcels = (await ctx.db.query(
-    `SELECT p.id,p.district_id,p.no,p.x,p.y,p.w,p.d,p.area_m2,p.frontage_m,p.depth_m,p.corner,p.slope,p.view_factor,p.zoning,p.kaks,p.taks,p.max_floors,p.ground_risk,p.asking_price,p.transit,p.status,
+    `SELECT p.id,p.district_id,p.no,p.x,p.y,p.w,p.d,p.area_m2,p.frontage_m,p.depth_m,p.corner,p.slope,p.view_factor,p.zoning,p.kaks,p.taks,p.max_floors,p.ground_risk,p.asking_price,p.transit,p.status,p.geom,p.mahalle_id,p.owner_type,p.orchard,p.tree_count,p.soil_class,p.irrigated,
             p.owner_company_id, c.name AS owner_name, c.color AS owner_color, c.short_name AS owner_short,
             pr.id AS project_id, pr.status AS project_status, (pr.design->>'floors')::int AS floors, pr.name AS project_name
      FROM parcels p LEFT JOIN companies c ON c.id=p.owner_company_id LEFT JOIN projects pr ON pr.id=p.project_id
-     WHERE p.world_id=$1 AND p.city_id=$2 ORDER BY p.id`, [WORLD_ID, cityId])).rows;
+     WHERE p.world_id=$1 AND p.city_id=$2 AND p.mahalle_id IS NULL ORDER BY p.id`, [WORLD_ID, cityId])).rows;
   // inşaat ilerlemesi (harita binası gerçek iş kalemlerine göre çizilir)
   const prog = (await ctx.db.query(`SELECT t.project_id, SUM(CASE WHEN t.stage='kat' AND t.status='done' THEN 1 ELSE 0 END)::int floors_done, bool_and(t.status='done') all_done FROM wbs_tasks t JOIN projects pr ON pr.id=t.project_id JOIN parcels p ON p.id=pr.parcel_id WHERE p.city_id=$1 GROUP BY t.project_id`, [cityId])).rows;
   const pm = new Map(prog.map((r) => [r.project_id, r]));
@@ -786,7 +793,10 @@ export async function settleAll(ctx: Ctx) {
     `SELECT DISTINCT c.id FROM companies c LEFT JOIN projects p ON p.company_id=c.id AND p.status IN ('permit_pending','construction')
      WHERE p.id IS NOT NULL OR c.last_accrual_day < $1
         OR EXISTS (SELECT 1 FROM tenders t WHERE t.winner_company_id=c.id AND t.status='awarded')
-        OR EXISTS (SELECT 1 FROM facilities f WHERE f.company_id=c.id AND ((f.status='building' AND f.ready_at <= $2) OR (f.status='active' AND f.last_cycle_at <= $3)))`,
+        OR EXISTS (SELECT 1 FROM facilities f WHERE f.company_id=c.id AND ((f.status='building' AND f.ready_at <= $2) OR (f.status='active' AND f.last_cycle_at <= $3)))
+        OR EXISTS (SELECT 1 FROM land_applications a WHERE a.company_id=c.id AND a.status='pending' AND a.next_at <= $2)
+        OR EXISTS (SELECT 1 FROM land_leases l WHERE l.company_id=c.id AND l.status='active' AND l.next_rent_at <= $2)
+        OR EXISTS (SELECT 1 FROM plantings g WHERE g.company_id=c.id AND g.status='growing' AND g.ready_at <= $2)`,
     [gameDay(now), new Date(now), new Date(now - Math.round(10 * 60_000 * ctx.timeFactor))])).rows;
   for (const r of ids) await settleCompany(ctx, r.id);
 }

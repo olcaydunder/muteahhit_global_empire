@@ -2,7 +2,8 @@ import pg from 'pg';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CITIES, COUNTRIES, DISTRICTS, BALANCE_VERSION, generateParcels } from '@mge/domain';
+import { CITIES, COUNTRIES, BALANCE_VERSION, districtAnchor, generateParcels, legacyDistrictGeoms } from '@mge/domain';
+import { allDistrictDefs } from './trgeo';
 
 // BIGINT'i JS number olarak oku (değerler güvenli tam sayı aralığında tutulur ve doğrulanır)
 pg.types.setTypeParser(20, (v) => {
@@ -63,7 +64,7 @@ export async function seed(db: Db) {
       await c.query(`INSERT INTO countries(code,name,currency,tax_rate,loan_rate_annual) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (code) DO UPDATE SET name=EXCLUDED.name,tax_rate=EXCLUDED.tax_rate,loan_rate_annual=EXCLUDED.loan_rate_annual`, [k.code, k.name, k.currency, k.taxRate, k.loanRateAnnual]);
     for (const ci of CITIES)
       await c.query(`INSERT INTO cities(id,country_code,name,currency) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`, [ci.id, ci.countryCode, ci.name, ci.currency]);
-    for (const d of DISTRICTS)
+    for (const d of allDistrictDefs())
       await c.query(
         `INSERT INTO districts(id,city_id,name,type,sale_m2,land_m2,build_m2,kaks,taks,max_floors,ground_risk,demand,zoning,blurb)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
@@ -78,6 +79,18 @@ export async function seed(db: Db) {
            ON CONFLICT (id) DO NOTHING`,
           [p.id, WORLD_ID, p.cityId, p.districtId, p.no, p.x, p.y, p.w, p.d, p.areaM2, p.frontageM, p.depthM, p.corner, p.slope, p.view, p.zoning, p.kaks, p.taks, p.maxFloors, p.groundRisk, p.askingPrice, p.reservePrice, p.transit, p.zoning === 'park' ? 'restricted' : 'listed'],
         );
+    // Eski (hazır) semt parselleri: kare yerine gerçekçi düzensiz şekil (alan ve sahiplik korunur)
+    const legacy = (await c.query(`SELECT id, district_id, area_m2 FROM parcels WHERE mahalle_id IS NULL AND geom IS NULL ORDER BY id`)).rows;
+    const byD = new Map<string, { id: string; area: number }[]>();
+    for (const r of legacy) byD.set(r.district_id, [...(byD.get(r.district_id) ?? []), { id: r.id, area: Number(r.area_m2) }]);
+    const ids: string[] = [], geoms: string[] = [];
+    for (const [did, list] of byD) {
+      const a = districtAnchor(did);
+      if (!a) continue;
+      const g = legacyDistrictGeoms(a, did, list);
+      for (const p of list) if (g[p.id]) { ids.push(p.id); geoms.push(JSON.stringify(g[p.id].geom)); }
+    }
+    if (ids.length) await c.query(`UPDATE parcels p SET geom = v.g::jsonb FROM unnest($1::text[], $2::text[]) AS v(id, g) WHERE p.id = v.id`, [ids, geoms]);
   });
 }
 

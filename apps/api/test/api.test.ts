@@ -4,7 +4,7 @@
  * LEAD-01..07, SALE-01, FIN-01 (defter dengesi), defter değiştirilemezliği, iki hesaplı uçtan uca akış.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { SALES } from '@mge/domain';
+import { IMAR_ITIRAZ, SALES, imarChance, rng } from '@mge/domain';
 import { createPool, migrate, seed, type Db } from '../src/db';
 import { buildApp } from '../src/app';
 import { processSales, type Ctx } from '../src/game';
@@ -202,7 +202,8 @@ describe('Satış kuyruğu', () => {
       d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
       l = d.leads.find((x: any) => x.status === 'IN_NEGOTIATION');
     }
-    const unitId = l.unit_id ?? d.units.find((u: any) => u.status === 'listed').id;
+    // müşterinin baktığı daire önceki testte satılmış olabilir: satıştaki bir daire seç
+    const unitId = d.units.find((u: any) => u.id === l.unit_id && u.status === 'listed')?.id ?? d.units.find((u: any) => u.status === 'listed').id;
     const before = (await req(A, 'GET', '/api/company')).body.kpi.cash;
     const r = await req(A, 'POST', `/api/leads/${l.id}/respond`, { action: 'accept', unitId });
     expect(r.body.outcome).toBe('sold');
@@ -881,6 +882,199 @@ describe('Görev defteri', () => {
     const b2 = (await req(A, 'GET', '/api/quests')).body;
     expect(b2.claimed).toBe(all.count + 1);
     expect(b2.quests.find((q: any) => q.id === 's-bugday-ciftligi-kur').claimed).toBe(true);
+    const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
+    expect(r.rowCount).toBe(0);
+  });
+});
+
+describe('Arazi: il → ilçe → mahalle, tarım, başvurular', () => {
+  const C: Client = {};
+  let coC = '';
+  const acct = async (code: string) => Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0)::bigint v FROM journal_lines WHERE company_id=$1 AND account_code=$2`, [coC, code])).rows[0].v);
+  const inv = async (sku: string) => Number((await db.query('SELECT qty FROM inventory WHERE company_id=$1 AND sku=$2', [coC, sku])).rows[0]?.qty ?? 0);
+  const step = async (sec: number) => { T += sec * 1000; await req(C, 'GET', '/api/land'); };
+  let villages: any[] = [], urban: any[] = [];
+  const findParcel = async (pred: (p: any) => boolean, list = villages) => {
+    for (const m of list) {
+      const r = await req(C, 'GET', `/api/map/mahalle/${m.id}`);
+      const p = r.body.parcels.find(pred);
+      if (p) return p;
+    }
+    throw new Error('uygun parsel bulunamadı');
+  };
+
+  it('ARZ-01 81 ilin ilçeleri ve mahalleleri gerçek veriden gelir; parseller düzensiz, deterministik ve tembel üretilir', async () => {
+    expect((await req(C, 'POST', '/api/auth/register', { email: 'arazi@ornek.test', username: 'arazici', password: 'parola-321' })).status).toBe(200);
+    expect((await req(C, 'POST', '/api/companies', { name: 'Toprak Tarım Yapı', scenario: 'yatirim' })).status).toBe(200);
+    coC = (await db.query(`SELECT id FROM companies WHERE name='Toprak Tarım Yapı'`)).rows[0].id;
+    const il = (await req(C, 'GET', '/api/geo/il/tr46')).body.ilceler;
+    expect(il.map((i: any) => i.name)).toEqual(expect.arrayContaining(['Onikişubat', 'Dulkadiroğlu', 'Elbistan', 'Afşin']));
+    expect((await req(C, 'GET', '/api/geo/il/ist')).body.ilceler.length).toBe(39);
+    const one = il.find((i: any) => i.name === 'Onikişubat');
+    const d = (await req(C, 'GET', `/api/geo/ilce/${one.id}`)).body;
+    expect(d.ilce.outline.length).toBeGreaterThan(10);
+    villages = d.mahalleler.filter((m: any) => m.kind !== 'm').slice(0, 12);
+    urban = d.mahalleler.filter((m: any) => m.kind === 'm').sort((a: any, b: any) => b.pop - a.pop).slice(0, 6);
+    expect(villages.length).toBeGreaterThan(5);
+    expect(urban.length).toBeGreaterThan(3);
+    expect((await db.query('SELECT count(*)::int n FROM generated_mahalle')).rows[0].n).toBe(0);
+    const a1 = (await req(C, 'GET', `/api/map/mahalle/${villages[0].id}`)).body;
+    const a2 = (await req(C, 'GET', `/api/map/mahalle/${villages[0].id}`)).body;
+    expect(a1.parcels.length).toBeGreaterThanOrEqual(12);
+    expect(a2.parcels.map((p: any) => p.id)).toEqual(a1.parcels.map((p: any) => p.id));
+    // şekiller: çokgen, kare değil; tarla/bahçe/hazine karışık
+    for (const p of a1.parcels) expect(p.geom.length).toBeGreaterThanOrEqual(3);
+    expect(a1.parcels.some((p: any) => p.geom.length !== 4)).toBe(true);
+    const zones = new Set(a1.parcels.map((p: any) => p.zoning));
+    expect(zones.has('tarim')).toBe(true);
+    expect(zones.has('konut')).toBe(true);
+    expect((await req(C, 'GET', '/api/map/mahalle/yok-1')).status).toBe(404);
+    // eski hazır parseller de düzensiz şekle çevrildi, alanları korundu
+    expect((await db.query(`SELECT count(*)::int n FROM parcels WHERE mahalle_id IS NULL AND geom IS NULL`)).rows[0].n).toBe(0);
+  });
+
+  it('ARZ-02 imarsız tarlaya bina yapılamaz; imar başvurusu aşama aşama ilerler, sonuç kurala uyar, DOP düşer, sonra proje açılır', async () => {
+    await db.query('UPDATE companies SET reputation=100 WHERE id=$1', [coC]);
+    const ilceUrban = (await req(C, 'GET', `/api/geo/ilce/${(await db.query(`SELECT district_id FROM parcels WHERE mahalle_id=$1 LIMIT 1`, [villages[0].id])).rows[0].district_id}`)).body.ilce.urban;
+    const kindOf = new Map([...villages, ...urban].map((m: any) => [m.id, m.kind === 'm' ? 'm' : 'k']));
+    const cand: any[] = [];
+    for (const m of [...urban, ...villages])
+      cand.push(...(await req(C, 'GET', `/api/map/mahalle/${m.id}`)).body.parcels.filter((p: any) => p.zoning === 'tarim' && !p.orchard && p.status === 'listed' && p.soil_class >= 3));
+    expect(cand.length).toBeGreaterThan(0);
+    cand.sort((a, b) => Number(a.asking_price) - Number(b.asking_price));
+    const results: any[] = [];
+    // sonucu kuralla önceden hesapla; en az bir onay ve bir ret görülene (ya da 8 başvuruya) kadar başvur
+    for (const p of cand) {
+      if (results.length >= 8 || (results.some((r) => r.expect) && results.some((r) => !r.expect) && results.length >= 3)) break;
+      expect((await req(C, 'POST', `/api/parcels/${p.id}/buy`, {})).status).toBe(200);
+      expect((await req(C, 'POST', '/api/projects', { parcelId: p.id })).body.code).toBe('NO_ZONING');
+      const before = await acct('639');
+      const ap = await req(C, 'POST', `/api/parcels/${p.id}/apply`, { kind: 'imar', target: 'konut' });
+      expect(ap.status).toBe(200);
+      expect(await acct('639')).toBe(before + ap.body.fee);
+      expect((await req(C, 'POST', `/api/parcels/${p.id}/apply`, { kind: 'imar' })).body.code).toBe('DUPLICATE');
+      const chance = imarChance({ mahalleKind: kindOf.get(p.mahalle_id) as any, urban: ilceUrban, reputation: 100, orchard: false });
+      const ok = rng(`imar:${ap.body.id}`)() < chance && rng(`itiraz:${ap.body.id}`)() >= IMAR_ITIRAZ;
+      results.push({ p, app: ap.body.id, expect: ok });
+    }
+    const det = (await req(C, 'GET', `/api/parcels/${results[0].p.id}`)).body;
+    expect(det.applications[0].status).toBe('pending');
+    expect(det.applications[0].stages.length).toBe(5);
+    await step(16); await step(46); await step(46); await step(46); await step(20);
+    let approved = 0;
+    for (const r of results) {
+      const a = (await db.query('SELECT * FROM land_applications WHERE id=$1', [r.app])).rows[0];
+      expect(a.status).toBe(r.expect ? 'approved' : 'rejected');
+      const p = (await db.query('SELECT * FROM parcels WHERE id=$1', [r.p.id])).rows[0];
+      if (a.status === 'approved') {
+        approved++;
+        expect(['konut', 'karma']).toContain(p.zoning);
+        const dop = Number(p.dop_pct);
+        expect(dop).toBeGreaterThanOrEqual(0.25); expect(dop).toBeLessThanOrEqual(0.45);
+        expect(Number(p.area_m2)).toBeCloseTo(Number(r.p.area_m2) * (1 - dop), -1);
+        expect(a.history.length).toBe(6);
+        if (approved === 1) { // proje sınırı (aynı anda 3) nedeniyle yalnız ilkinde dene
+          const pr = await req(C, 'POST', '/api/projects', { parcelId: r.p.id });
+          expect(pr.status).toBe(200);
+        }
+      } else {
+        expect(a.reason).toBeTruthy();
+        expect(p.zoning).toBe('tarim');
+        expect(Number(p.area_m2)).toBe(Number(r.p.area_m2));
+      }
+    }
+  });
+
+  it('ARZ-03 mutlak tarım arazisi (I–II. sınıf) kurum görüşünde reddedilir', async () => {
+    const p = await findParcel((x) => x.zoning === 'tarim' && !x.orchard && x.status === 'listed');
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/buy`, {})).status).toBe(200);
+    await db.query('UPDATE parcels SET soil_class=1 WHERE id=$1', [p.id]);
+    const ap = await req(C, 'POST', `/api/parcels/${p.id}/apply`, { kind: 'imar' });
+    expect(ap.status).toBe(200);
+    await step(16); await step(46);
+    const a = (await db.query('SELECT * FROM land_applications WHERE id=$1', [ap.body.id])).rows[0];
+    expect(a.status).toBe('rejected');
+    expect(a.reason).toContain('Toprak Koruma');
+  });
+
+  it('ARZ-04 tarla ekimi: maliyet ekili ürüne yazılır, erken hasat olmaz, hasat stoka girer ve satılır', async () => {
+    const p = await findParcel((x) => x.zoning === 'tarim' && !x.orchard && x.status === 'listed' && x.owner_type === 'ozel');
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/buy`, {})).status).toBe(200);
+    const det = (await req(C, 'GET', `/api/parcels/${p.id}`)).body;
+    const crop = det.options.ekim.fields.find((f: any) => f.allowed && f.regional) ?? det.options.ekim.fields.find((f: any) => f.allowed);
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/plant`, { crop: 'yok' })).status).toBe(400);
+    const pl = await req(C, 'POST', `/api/parcels/${p.id}/plant`, { crop: crop.id });
+    expect(pl.status).toBe(200);
+    expect(await acct('154')).toBe(pl.body.cost);
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/plant`, { crop: crop.id })).body.code).toBe('LAND_BUSY');
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/harvest`)).body.code).toBe('NOT_READY');
+    await step(20 * 60 + 1);
+    const before = await inv(crop.id);
+    const h = await req(C, 'POST', `/api/parcels/${p.id}/harvest`);
+    expect(h.status).toBe(200);
+    expect(h.body.qty).toBeGreaterThan(0);
+    expect(await inv(crop.id)).toBeCloseTo(before + h.body.qty, 3);
+    expect(await acct('154')).toBe(0);
+    const sell = await req(C, 'POST', '/api/goods/sell', { sku: crop.id, qty: Math.floor(h.body.qty * 100) / 100 });
+    expect(sell.status).toBe(200);
+  });
+
+  it('ARZ-05 bahçe: sezonda bir hasat; söküm izni ağaçları kaldırır, odun stoka girer', async () => {
+    const p = await findParcel((x) => x.zoning === 'tarim' && x.orchard && x.orchard !== 'zeytin' && x.status === 'listed');
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/buy`, {})).status).toBe(200);
+    await db.query(`UPDATE parcels SET trees_planted_at=$2 WHERE id=$1`, [p.id, new Date(T - 10 * 30 * 60_000)]);
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/apply`, { kind: 'imar' })).body.code).toBe('HAS_TREES');
+    const h1 = await req(C, 'POST', `/api/parcels/${p.id}/harvest`);
+    expect(h1.status).toBe(200);
+    expect(h1.body.qty).toBeGreaterThan(0);
+    expect(await inv(p.orchard)).toBeCloseTo(h1.body.qty, 3);
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/harvest`)).body.code).toBe('NOT_READY');
+    await step(30 * 60);
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/harvest`)).status).toBe(200);
+    const wood = await inv('odun');
+    const ap = await req(C, 'POST', `/api/parcels/${p.id}/apply`, { kind: 'soku' });
+    expect(ap.status).toBe(200);
+    await step(16); await step(31); await step(16);
+    const a = (await db.query('SELECT status FROM land_applications WHERE id=$1', [ap.body.id])).rows[0];
+    expect(a.status).toBe('approved');
+    const q = (await db.query('SELECT orchard, tree_count FROM parcels WHERE id=$1', [p.id])).rows[0];
+    expect(q.orchard).toBeNull();
+    expect(q.tree_count).toBe(0);
+    expect(await inv('odun')).toBeGreaterThan(wood);
+    // boş tarlaya fidan dikilir
+    const f = await req(C, 'POST', `/api/parcels/${p.id}/orchard`, { orchard: 'visne' });
+    expect(f.status).toBe(200);
+    expect(f.body.trees).toBeGreaterThan(0);
+    expect((await req(C, 'POST', `/api/parcels/${p.id}/harvest`)).body.code).toBe('NOT_READY');
+  });
+
+  it('ARZ-06 hazine tarlası satılmaz, kiralanır; kira her sezon tahsil edilir; mera kiralanamaz; kiralıkta fidan dikilemez', async () => {
+    const h = await findParcel((x) => x.zoning === 'tarim' && x.owner_type === 'hazine' && !x.lessee_id);
+    expect(h.status).toBe('state');
+    expect((await req(C, 'POST', `/api/parcels/${h.id}/buy`, {})).status).toBe(409);
+    const ap = await req(C, 'POST', `/api/parcels/${h.id}/apply`, { kind: 'kiralama' });
+    expect(ap.status).toBe(200);
+    await step(16); await step(31); await step(6);
+    const lease = (await db.query(`SELECT * FROM land_leases WHERE parcel_id=$1 AND status='active'`, [h.id])).rows[0];
+    expect(lease.company_id).toBe(coC);
+    const rent = Number(lease.rent_per_season);
+    expect(await acct('638')).toBe(rent);
+    expect((await req(C, 'POST', `/api/parcels/${h.id}/orchard`, { orchard: 'elma' })).body.code).toBe('LEASED_NO_TREES');
+    const det = (await req(C, 'GET', `/api/parcels/${h.id}`)).body;
+    expect(det.lessee).toBe(true);
+    const crop = det.options.ekim.fields.find((f: any) => f.allowed);
+    expect((await req(C, 'POST', `/api/parcels/${h.id}/plant`, { crop: crop.id })).status).toBe(200);
+    await step(30 * 60);
+    expect(await acct('638')).toBe(rent * 2);
+    expect((await req(C, 'POST', `/api/parcels/${h.id}/end-lease`)).status).toBe(200);
+    expect((await db.query(`SELECT status FROM plantings WHERE parcel_id=$1 ORDER BY planted_at DESC LIMIT 1`, [h.id])).rows[0].status).toBe('abandoned');
+    const mera = await findParcel((x) => x.zoning === 'mera').catch(() => null);
+    if (mera) expect((await req(C, 'POST', `/api/parcels/${mera.id}/apply`, { kind: 'kiralama' })).status).toBe(409);
+    const ov = (await req(C, 'GET', '/api/land')).body;
+    expect(ov.applications.length).toBeGreaterThan(3);
+    expect(ov.parcels.length).toBeGreaterThan(3);
+    const s = await req(C, 'GET', '/api/company');
+    expect(s.body.kpi.balanced).toBe(true);
     const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
     expect(r.rowCount).toBe(0);
   });

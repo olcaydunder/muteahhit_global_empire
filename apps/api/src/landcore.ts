@@ -1,0 +1,172 @@
+/**
+ * Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler
+ * (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
+ */
+import {
+  ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, imarChance, imarRights,
+  isProtectedSoil, rng, scaleArea, toLatLon, type ApplicationKind,
+} from '@mge/domain';
+import { WORLD_ID, withTx, type Db, type Tx } from './db';
+import { cashOf, post } from './ledger';
+import { addInventory } from './production';
+import { districtDef, ilceOf, mahalleOf } from './trgeo';
+
+const SQL_NOTIFY = 'INSERT INTO notifications(company_id,severity,message,ref,dedupe_key) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (company_id,dedupe_key) DO NOTHING';
+const notify = (c: Tx, coId: string, sev: string, msg: string, ref: string | null, key: string) => c.query(SQL_NOTIFY, [coId, sev, msg, ref, key]);
+
+/** Mahalle/köy parsellerini ilk açılışta üretir (yarış güvenli, deterministik). */
+export async function ensureMahalle(db: Db, mahalleId: string, now: number) {
+  const m = mahalleOf(mahalleId);
+  if (!m) return null;
+  const done = await db.query('SELECT 1 FROM generated_mahalle WHERE id=$1', [mahalleId]);
+  if (done.rowCount) return m;
+  const il = ilceOf(m.ilceId)!;
+  await withTx(db, async (c) => {
+    const parcels = generateMahalleParcels({ id: m.id, kind: m.rural ? 'k' : 'm', pop: m.pop, lat: m.lat, lon: m.lon, plate: il.plate, cityId: il.cityId, districtId: il.id, dist: il.def, urban: il.urban, now });
+    const ins = await c.query('INSERT INTO generated_mahalle(id,district_id,parcel_count) VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING RETURNING id', [m.id, il.id, parcels.length]);
+    if (!ins.rowCount) return; // başka istek üretti
+    const rows = parcels.map((p) => ({
+      id: p.id, world_id: WORLD_ID, city_id: p.cityId, district_id: p.districtId, mahalle_id: p.mahalleId, no: p.no, area_m2: p.areaM2, frontage_m: p.frontageM, depth_m: p.depthM,
+      corner: p.corner, slope: p.slope, view_factor: p.view, zoning: p.zoning, kaks: p.kaks, taks: p.taks, max_floors: p.maxFloors, ground_risk: p.groundRisk,
+      asking_price: p.askingPrice, reserve_price: p.reservePrice, transit: p.transit, status: p.status, owner_type: p.ownerType, orchard: p.orchard, tree_count: p.treeCount,
+      trees_planted_at: p.treesPlantedAt ? new Date(p.treesPlantedAt).toISOString() : null, soil_class: p.soilClass, irrigated: p.irrigated, value_factor: p.valueFactor, geom: p.geom,
+    }));
+    await c.query(
+      `INSERT INTO parcels(id,world_id,city_id,district_id,mahalle_id,no,x,y,w,d,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,
+                           asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom)
+       SELECT id,world_id,city_id,district_id,mahalle_id,no,0,0,0,0,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,
+              asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom
+       FROM jsonb_to_recordset($1::jsonb) AS x(id text, world_id text, city_id text, district_id text, mahalle_id text, no text, area_m2 numeric, frontage_m numeric, depth_m numeric,
+            corner boolean, slope int, view_factor numeric, zoning text, kaks numeric, taks numeric, max_floors int, ground_risk int, asking_price bigint, reserve_price bigint, transit text,
+            status text, owner_type text, orchard text, tree_count int, trees_planted_at timestamptz, soil_class int, irrigated boolean, value_factor numeric, geom jsonb)
+       ON CONFLICT (id) DO NOTHING`, [JSON.stringify(rows)]);
+  });
+  return m;
+}
+
+/** Parselin bağlı olduğu mahalle türü (şehir mahallesi / köy); hazır semt parsellerinde null. */
+export const mahalleKind = (p: { mahalle_id: string | null }) => (p.mahalle_id ? (mahalleOf(p.mahalle_id)?.rural ? 'k' : 'm') : null) as 'm' | 'k' | null;
+export const urbanOf = (p: { district_id: string }) => ilceOf(p.district_id)?.urban ?? 0.8;
+
+/** İmar sonrası tahmini arsa değeri (minor). */
+export function zonedValue(p: any, area: number, target: 'konut' | 'sanayi') {
+  const d = districtDef(p.district_id);
+  const village = mahalleKind(p) === 'k';
+  return Math.round(area * d.landM2 * Number(p.value_factor ?? 1) * (target === 'sanayi' ? 0.55 : 1) * (village ? 0.3 : 1));
+}
+
+// ---------------- zamanla ilerleyen süreçler ----------------
+export async function settleLand(c: Tx, co: any, now: number, tf: number) {
+  const ms = (sec: number) => Math.max(1000, Math.round(sec * 1000 * tf));
+  const season = Math.max(1000, Math.round(LAND.seasonMs * tf));
+
+  // 1) başvurular
+  const apps = (await c.query(`SELECT * FROM land_applications WHERE company_id=$1 AND status='pending' AND next_at <= $2 ORDER BY next_at FOR UPDATE`, [co.id, new Date(now)])).rows;
+  for (const a of apps) {
+    const def = APPLICATIONS[a.kind as ApplicationKind];
+    let stage = a.stage as number;
+    let at = new Date(a.next_at).getTime();
+    const history: any[] = Array.isArray(a.history) ? a.history : [];
+    let status: 'pending' | 'approved' | 'rejected' = 'pending';
+    let reason: string | null = null;
+    for (let guard = 0; guard < 10 && status === 'pending' && at <= now; guard++) {
+      const st = def.stages[stage];
+      const p = (await c.query('SELECT * FROM parcels WHERE id=$1 FOR UPDATE', [a.parcel_id])).rows[0];
+      const mineOrState = a.kind === 'kiralama' ? p.owner_type === 'hazine' : p.owner_company_id === co.id && p.status === 'owned';
+      if (!mineOrState) { status = 'rejected'; reason = 'Parsel artık bu başvuruya uygun değil (el değiştirdi veya kullanımda)'; break; }
+      let ok = true;
+      if (st.check === 'soil' && isProtectedSoil(p.soil_class)) { ok = false; reason = `Toprak Koruma Kurulu olumsuz görüş verdi: ${p.soil_class}. sınıf mutlak tarım arazisi tarım dışı kullanılamaz.`; }
+      if (st.check === 'meclis') {
+        const chance = imarChance({ mahalleKind: mahalleKind(p), urban: urbanOf(p), reputation: co.reputation, orchard: !!p.orchard });
+        if (rng(`imar:${a.id}`)() >= chance) { ok = false; reason = `Belediye meclisi plan değişikliğini reddetti (onay şansı %${Math.round(chance * 100)} idi). Kamu yararı ve altyapı yetersiz bulundu.`; }
+      }
+      if (st.check === 'itiraz' && rng(`itiraz:${a.id}`)() < IMAR_ITIRAZ) { ok = false; reason = 'Askı süresinde yapılan itiraz kabul edildi; plan değişikliği iptal oldu.'; }
+      if (st.check === 'zeytin' && p.orchard === 'zeytin' && rng(`zeytin:${a.id}`)() >= ZEYTIN_SOKUM_CHANCE) { ok = false; reason = 'Zeytinlikler kanunla korunur; il müdürlüğü söküm izni vermedi.'; }
+      if (st.check === 'free') {
+        const busy = await c.query(`SELECT 1 FROM land_leases WHERE parcel_id=$1 AND status='active'`, [p.id]);
+        if (busy.rowCount) { ok = false; reason = 'Arazi başka bir şirkete kiralandı (önce başvuran kazandı).'; }
+      }
+      if (ok && st.check === 'finish') {
+        const res = await finish(c, co, a, p, at, season);
+        if (res) { ok = false; reason = res; }
+      }
+      history.push({ stage, name: st.name, at: new Date(at).toISOString(), ok, note: ok ? 'tamamlandı' : reason });
+      if (!ok) { status = 'rejected'; break; }
+      if (stage >= def.stages.length - 1) { status = 'approved'; break; }
+      stage++;
+      at += ms(def.stages[stage].sec);
+    }
+    await c.query(`UPDATE land_applications SET stage=$2, next_at=$3, history=$4, status=$5, reason=$6, decided_at=CASE WHEN $5<>'pending' THEN $7::timestamptz ELSE NULL END WHERE id=$1`,
+      [a.id, stage, new Date(at), JSON.stringify(history), status, reason, new Date(Math.min(at, now))]);
+    if (status !== 'pending') {
+      const par = (await c.query('SELECT no FROM parcels WHERE id=$1', [a.parcel_id])).rows[0];
+      await notify(c, co.id, status === 'approved' ? 'firsat' : 'dikkat', status === 'approved' ? `${def.emoji} ${def.name} onaylandı: ${par.no}` : `${def.emoji} ${def.name} reddedildi: ${reason}`, `parcel:${a.parcel_id}`, `app-${a.id}`);
+    }
+  }
+
+  // 2) hazine kiraları (her sezon peşin)
+  const leases = (await c.query(`SELECT * FROM land_leases WHERE company_id=$1 AND status='active' AND next_rent_at <= $2 FOR UPDATE`, [co.id, new Date(now)])).rows;
+  for (const l of leases) {
+    let next = new Date(l.next_rent_at).getTime();
+    let paid = l.seasons_paid as number;
+    let ended = false;
+    for (let guard = 0; guard < 48 && next <= now; guard++) {
+      const rent = Number(l.rent_per_season);
+      if ((await cashOf(c, co.id)) < rent) { ended = true; break; }
+      paid++;
+      await post(c, co.id, next, { source: 'land-rent', sourceId: `${l.id}:${paid}`, description: `Hazine arazisi kirası (${paid}. sezon)`, lines: [{ acct: ACCOUNTS.LAND_RENT, debit: rent }, { acct: ACCOUNTS.CASH, credit: rent }] });
+      next += season;
+    }
+    if (ended) {
+      await c.query(`UPDATE land_leases SET status='ended', end_reason='Kira ödenmedi; sözleşme feshedildi', ended_at=$2, seasons_paid=$3 WHERE id=$1`, [l.id, new Date(now), paid]);
+      await abandonPlanting(c, co.id, l.parcel_id, now, 'kira ödenmediği için');
+      await notify(c, co.id, 'kritik', 'Hazine kirası ödenemedi: kira sözleşmen feshedildi, arazideki ürün kaybedildi.', `parcel:${l.parcel_id}`, `lease-end-${l.id}`);
+    } else await c.query('UPDATE land_leases SET next_rent_at=$2, seasons_paid=$3 WHERE id=$1', [l.id, new Date(next), paid]);
+  }
+
+  // 3) yetişen ürünler
+  const ready = (await c.query(`UPDATE plantings SET status='ready' WHERE company_id=$1 AND status='growing' AND ready_at <= $2 RETURNING id, parcel_id, crop`, [co.id, new Date(now)])).rows;
+  for (const g of ready) await notify(c, co.id, 'firsat', `🌾 Hasat zamanı: ekili ürün yetişti. Arazi ekranından hasat et.`, `parcel:${g.parcel_id}`, `ready-${g.id}`);
+}
+
+export async function abandonPlanting(c: Tx, coId: string, parcelId: string, now: number, why: string) {
+  const g = (await c.query(`UPDATE plantings SET status='abandoned', harvested_at=$3 WHERE parcel_id=$1 AND company_id=$2 AND status IN ('growing','ready') RETURNING *`, [parcelId, coId, new Date(now)])).rows[0];
+  if (g && Number(g.cost) > 0)
+    await post(c, coId, now, { source: 'land-crop-loss', sourceId: g.id, description: `Ekili ürün zayi (${why})`, lines: [{ acct: ACCOUNTS.OPEX, debit: Number(g.cost) }, { acct: ACCOUNTS.CROP_WIP, credit: Number(g.cost) }] });
+}
+
+/** Son aşama: başvurunun sonucu araziye işlenir. Hata metni dönerse başvuru reddedilir. */
+async function finish(c: Tx, co: any, a: any, p: any, at: number, season: number): Promise<string | null> {
+  if (a.kind === 'imar') {
+    const target = a.params?.target === 'sanayi' ? 'sanayi' : 'konut';
+    const dop = Math.round(between(rng(`dop:${a.id}`), LAND.dopMin, LAND.dopMax) * 1000) / 1000;
+    const area = Math.round(Number(p.area_m2) * (1 - dop));
+    const rights = imarRights(target, districtDef(p.district_id), mahalleKind(p));
+    let geom = p.geom;
+    if (Array.isArray(geom) && geom.length >= 3) { const g = fromLatLon(geom); geom = toLatLon(scaleArea(g.P, 1 - dop), g.lat, g.lon); }
+    const k = Math.sqrt(1 - dop);
+    await c.query(
+      `UPDATE parcels SET zoning=$2, kaks=$3, taks=$4, max_floors=$5, area_m2=$6, frontage_m=$7, depth_m=$8, geom=$9, dop_pct=$10, version=version+1 WHERE id=$1`,
+      [p.id, rights.zoning, rights.kaks, rights.taks, rights.maxFloors, area, Math.round(Number(p.frontage_m) * k * 10) / 10, Math.round(Number(p.depth_m) * k * 10) / 10, JSON.stringify(geom), dop]);
+    return null;
+  }
+  if (a.kind === 'soku') {
+    const trees = Number(p.tree_count);
+    const wood = Math.round(trees * 0.15 * 1000) / 1000;
+    if (wood > 0) await addInventory(c, co.id, 'odun', wood, 0);
+    await c.query(`UPDATE parcels SET orchard=NULL, tree_count=0, trees_planted_at=NULL, last_harvest_at=NULL, version=version+1 WHERE id=$1`, [p.id]);
+    return null;
+  }
+  // kiralama
+  const rent = Number(a.params?.rent ?? 0);
+  if (rent <= 0) return 'Kira bedeli belirlenemedi';
+  if ((await cashOf(c, co.id)) < rent) return 'İlk sezon kirası için nakit yetersiz; sözleşme imzalanamadı.';
+  const busy = await c.query(`SELECT 1 FROM land_leases WHERE parcel_id=$1 AND status='active'`, [p.id]);
+  if (busy.rowCount) return 'Arazi başka bir şirkete kiralandı.';
+  const l = (await c.query(`INSERT INTO land_leases(company_id,parcel_id,rent_per_season,started_at,next_rent_at) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [co.id, p.id, rent, new Date(at), new Date(at + season)])).rows[0];
+  await post(c, co.id, at, { source: 'land-rent', sourceId: `${l.id}:1`, description: `Hazine arazisi kirası (1. sezon): ${p.no}`, lines: [{ acct: ACCOUNTS.LAND_RENT, debit: rent }, { acct: ACCOUNTS.CASH, credit: rent }] });
+  return null;
+}
+
+export const orchardAge = (p: any, now: number, tf = 1) => (p.trees_planted_at ? Math.max(0, Math.floor((now - new Date(p.trees_planted_at).getTime()) / Math.max(1000, LAND.seasonMs * tf))) : 0);
+export const ORCHARD_DEF = ORCHARD;

@@ -31,6 +31,9 @@ const SKU_ROWS: [string, string, Unit, number, number, boolean?][] = [
   ['mantar', 'Kültür mantarı', 'ton', 60000, 80, true], ['cilek', 'Çilek', 'ton', 40000, 120, true], ['mercimek', 'Mercimek', 'ton', 30000, 200, true],
   ['nohut', 'Nohut', 'ton', 32000, 200, true], ['pirinc', 'Çeltik/pirinç', 'ton', 28000, 300, true], ['tutun', 'Tütün yaprağı', 'ton', 90000, 60, true],
   ['lavanta', 'Lavanta', 'ton', 70000, 40, true], ['fidan', 'Fidan', 'adet', 60, 50000, true], ['cicek', 'Kesme çiçek', 'adet', 15, 200000, true],
+  ['visne', 'Vişne', 'ton', 30000, 150, true], ['kiraz', 'Kiraz', 'ton', 60000, 120, true], ['kayisi', 'Kayısı', 'ton', 40000, 150, true],
+  ['antep-fistigi', 'Antep fıstığı', 'ton', 500000, 30, true], ['gul-cicegi', 'Yağ gülü çiçeği', 'ton', 80000, 40, true], ['ceviz', 'Ceviz', 'ton', 150000, 60, true],
+  ['incir', 'İncir', 'ton', 50000, 100, true], ['nar', 'Nar', 'ton', 20000, 200, true],
   // hayvancılık ve su ürünleri
   ['yem', 'Hayvan yemi', 'ton', 12000, 1200, true], ['sut', 'Çiğ süt', 'ton', 15000, 900, true], ['yumurta', 'Yumurta (koli 360)', 'koli', 1100, 8000, true],
   ['tavuk', 'Tavuk eti', 'ton', 70000, 300, true], ['kirmizi-et', 'Kırmızı et', 'ton', 400000, 120, true], ['yun', 'Yün', 'ton', 40000, 120, true],

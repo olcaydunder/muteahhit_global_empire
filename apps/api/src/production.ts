@@ -16,7 +16,7 @@ export async function researchLevel(c: Tx, companyId: string, category: string):
   return r.rowCount ? r.rows[0].level : 0;
 }
 
-async function addInventory(c: Tx, companyId: string, sku: string, qty: number, value: number) {
+export async function addInventory(c: Tx, companyId: string, sku: string, qty: number, value: number) {
   await c.query(
     `INSERT INTO inventory(company_id,sku,qty,value) VALUES ($1,$2,$3,$4)
      ON CONFLICT (company_id,sku) DO UPDATE SET qty=inventory.qty+EXCLUDED.qty, value=inventory.value+EXCLUDED.value`,
