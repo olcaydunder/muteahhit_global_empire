@@ -19,7 +19,8 @@ export const LAND = {
   sokumFee: TL(2_500), sokumPerTree: TL(150),
   kiraFee: TL(1_500),
   fidanLabor: TL(40), // fidan başına dikim işçiliği (fidan bedeli dünya pazarından)
-  maxParcelsPerMahalle: 60,
+  maxParcelsPerMahalle: 200,
+  generatorVersion: 2,
 } as const;
 
 // ---------------- ürünler ----------------
@@ -307,104 +308,118 @@ const URBAN_TRANSIT = ['Ana caddeye 120 m', 'Otobüs durağına 150 m', 'Okula 3
 const RURAL_TRANSIT = ['Köy yoluna cepheli', 'Asfalt yola 150 m', 'Stabilize yola cepheli', 'Sulama kanalına 80 m', 'Köy merkezine 400 m', 'Dere kenarı', 'Tarla yoluna cepheli', 'Pınara 200 m'];
 const round100 = (v: number) => Math.max(10000, Math.round(v / 10000) * 10000);
 
-/** Mahalle (şehir) veya köy için deterministik parsel üretimi. */
-export function generateMahalleParcels(m: MahalleInput): LandParcel[] {
-  const r = rng(`mahalle:${m.id}:v1`);
+/** Mahalle (şehir) veya köy için deterministik parsel üretimi (v2: yoğun; şehir mahallesi 4–16 ada, köyde ~20 ev arsası + 11 tarla/bahçe kümesi).
+ *  Küme, en yakın komşu mahalleye taşmayacak şekilde (nn/2) ölçeklenir. */
+export function generateMahalleParcels(m: MahalleInput & { nn?: number }): LandParcel[] {
+  const r = rng(`mahalle:${m.id}:v2`);
   const reg = regionOf(m.plate);
   const theta = between(r, -0.6, 0.6);
   const popF = clamp(Math.log10(m.pop + 50) / 4.6, 0, 1);
   const vf = clamp(0.45 + 0.4 * m.urban + 0.3 * popF, 0.5, 1.15);
+  const soilRoll = () => clamp(Math.round(4.3 - 2.4 * reg.fertility + (r() - 0.5) * 2.6), 1, 6);
+  type Piece = { P: V[]; ang: number; t: 'home' | 'village' | 'agri' | 'hazine' | 'park'; corner?: boolean };
+  const pieces: Piece[] = [];
+  const at = (cx: number, cy: number, ang: number, w: number, h: number) => blockShape(w, h, r).map((p) => rot(p, ang, rot([cx, cy], theta, [0, 0])));
+  const split = (B: V[], k: number, lo = 0.6, hi = 1.5) => subdivide(B, Array.from({ length: k }, () => between(r, lo, hi)), r);
+
+  if (m.kind === 'm') {
+    const outskirts = m.urban < 0.55 || m.pop < 2500;
+    const n = clamp(Math.round(4 + popF * 12), 4, 16);
+    const cols = Math.ceil(Math.sqrt(n * 1.3)), rows = Math.ceil(n / cols);
+    const W = between(r, 70, 95), H = between(r, 50, 70), road = 12;
+    let parkDone = r() > 0.7;
+    let bi = 0;
+    for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+      if (bi++ >= n) break;
+      const cx = (col - (cols - 1) / 2) * (W + road), cy = (row - (rows - 1) / 2) * (H + road);
+      const edge = row === 0 || col === 0 || row === rows - 1 || col === cols - 1;
+      const B = at(cx, cy, theta, W, H);
+      if (outskirts && edge && r() < 0.45) { split(B, 2 + Math.floor(r() * 3)).forEach((P) => pieces.push({ P, ang: theta, t: 'agri' })); continue; }
+      const avg = 480 * (1.3 - 0.45 * m.urban);
+      const parts = split(B, clamp(Math.round(polyArea(B) / avg), 5, 14));
+      parts.forEach((P, i) => {
+        if (!parkDone && i === 0) { parkDone = true; pieces.push({ P, ang: theta, t: 'park' }); return; }
+        pieces.push({ P, ang: theta, t: 'home', corner: i === 0 || i === parts.length - 1 });
+      });
+    }
+  } else {
+    // köy / kırsal mahalle: 2×2 köy evi adası, iç çemberde 4, dış çemberde 7 tarla-bahçe kümesi
+    for (const [cx, cy] of [[-31, -26], [31, -26], [-31, 26], [31, 26]] as V[]) {
+      const B = at(cx, cy, theta, between(r, 50, 58), between(r, 40, 46));
+      split(B, 4 + Math.floor(r() * 3), 0.7, 1.4).forEach((P, i) => pieces.push({ P, ang: theta, t: 'village', corner: i === 0 }));
+    }
+    const ring = (count: number, dist: number, off: number, hazineAt: number) => {
+      for (let b = 0; b < count; b++) {
+        const w = between(r, 130, 210), h = between(r, 110, 170);
+        const a = off + (b * 2 * Math.PI) / count + between(r, -0.15, 0.15);
+        const ang = theta + between(r, -0.5, 0.5);
+        const B = blockShape(w, h, r).map((p) => rot(p, ang, [Math.cos(a) * dist, Math.sin(a) * dist]));
+        split(B, 4 + Math.floor(r() * 6), 0.5, 1.7).forEach((P, i) => pieces.push({ P, ang, t: b === hazineAt && i === 0 ? 'hazine' : 'agri' }));
+      }
+    };
+    ring(4, 205, Math.PI / 4, 1);
+    ring(7, 465, 0, 4);
+  }
+  // komşu mahalleye taşmasın: en yakın komşunun yarı mesafesine sığdır
+  let ext = 1;
+  for (const q of pieces) for (const p of q.P) ext = Math.max(ext, Math.hypot(p[0], p[1]));
+  const lim = Math.max(120, ((m.nn ?? 5000) / 2) * 0.94);
+  if (ext > lim) { const f = lim / ext; for (const q of pieces) q.P = q.P.map((p) => [p[0] * f, p[1] * f] as V); }
+
   const out: LandParcel[] = [];
   let n = 0;
-  const soilRoll = () => clamp(Math.round(4.3 - 2.4 * reg.fertility + (r() - 0.5) * 2.6), 1, 6);
   const add = (Pm: V[], ang: number, o: Omit<LandParcel, 'id' | 'cityId' | 'districtId' | 'mahalleId' | 'no' | 'areaM2' | 'frontageM' | 'depthM' | 'geom' | 'corner' | 'view' | 'reservePrice'> & { corner?: boolean }) => {
     n++;
     const area = Math.round(polyArea(Pm));
     const fd = frontDepth(Pm, ang);
-    const shown = inset(Pm, area > 4000 ? 2.5 : 1.6);
     out.push({
-      ...o, id: `${m.id}-${String(n).padStart(2, '0')}`, cityId: m.cityId, districtId: m.districtId, mahalleId: m.id,
+      ...o, id: `${m.id}-${String(n).padStart(3, '0')}`, cityId: m.cityId, districtId: m.districtId, mahalleId: m.id,
       no: `Ada ${100 + Math.floor(r() * 900)} / Parsel ${1 + Math.floor(r() * 60)}`, areaM2: area, frontageM: fd.frontage, depthM: fd.depth,
       corner: !!o.corner, view: Math.round(between(r, 0.97, 1.05) * 100) / 100, reservePrice: round100(o.askingPrice * between(r, 0.88, 0.96)),
-      geom: toLatLon(shown, m.lat, m.lon),
+      geom: toLatLon(inset(Pm, area > 4000 ? 2.5 : 1.4), m.lat, m.lon),
     });
   };
-  const agri = (P: V[], ang: number, forceHazine = false) => {
-    const area = polyArea(P);
-    const roll = forceHazine ? 0.05 : r();
+  const d = m.dist;
+  for (const q of pieces) {
+    if (out.length >= LAND.maxParcelsPerMahalle) break;
+    const area = polyArea(q.P);
+    if (q.t === 'park') { add(q.P, q.ang, { zoning: 'park', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(area * d.landM2), transit: 'Mahalle parkı', status: 'restricted', ownerType: 'hazine', orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, valueFactor: vf, slope: 0 }); continue; }
+    if (q.t === 'home' || q.t === 'village') {
+      const village = q.t === 'village';
+      const slope = Math.round(between(r, 0, village ? 10 : 6));
+      const z = d.zoning === 'sanayi' ? 'konut' : d.zoning;
+      const price = area * d.landM2 * (village ? 0.22 : 1) * vf * (q.corner ? 1.06 : 1) * between(r, 0.9, 1.1) * (slope > 10 ? 0.93 : 1);
+      add(q.P, q.ang, {
+        zoning: village ? 'konut' : z, kaks: village ? 0.4 : d.kaks, taks: village ? 0.25 : d.taks, maxFloors: village ? 2 : d.maxFloors, groundRisk: d.groundRisk,
+        askingPrice: round100(price), transit: (village ? RURAL_TRANSIT : URBAN_TRANSIT)[Math.floor(r() * 8)], status: r() < 0.72 ? 'listed' : 'restricted', ownerType: 'ozel',
+        orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, valueFactor: vf, slope, corner: q.corner,
+      });
+      continue;
+    }
+    // tarım: mera / hazine tarlası / bahçe / tarla
+    const roll = q.t === 'hazine' ? 0.1 : r();
     const irrigated = r() < 0.38;
     const soil = soilRoll();
     const slope = Math.round(between(r, 0, 14));
-    if (roll < 0.07) { // mera: hazine, kiralanamaz
-      add(P, ang, { zoning: 'mera', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(area * TL(20)), transit: 'Köy merasına bitişik', status: 'state', ownerType: 'hazine', orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: Math.max(soil, 5), irrigated: false, valueFactor: 0, slope });
-    } else if (roll < 0.25) { // hazine tarlası: kiralanabilir
-      add(P, ang, { zoning: 'tarim', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(area * agriValuePerM2(m.plate, irrigated, soil)), transit: RURAL_TRANSIT[Math.floor(r() * RURAL_TRANSIT.length)], status: 'state', ownerType: 'hazine', orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: soil, irrigated, valueFactor: vf, slope });
+    if (roll < 0.07) {
+      add(q.P, q.ang, { zoning: 'mera', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(area * TL(20)), transit: 'Köy merasına bitişik', status: 'state', ownerType: 'hazine', orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: Math.max(soil, 5), irrigated: false, valueFactor: 0, slope });
+    } else if (roll < 0.25) {
+      add(q.P, q.ang, { zoning: 'tarim', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(area * agriValuePerM2(m.plate, irrigated, soil)), transit: RURAL_TRANSIT[Math.floor(r() * RURAL_TRANSIT.length)], status: 'state', ownerType: 'hazine', orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: soil, irrigated, valueFactor: vf, slope });
     } else {
       const bahce = roll < 0.52 && reg.orchards.length > 0;
       const o = bahce ? ORCHARD[reg.orchards[Math.floor(r() * reg.orchards.length)]] : null;
-      const spec = m.dist.landM2 * (m.kind === 'm' ? 0.2 : 0.035) * vf;
+      const spec = d.landM2 * (m.kind === 'm' ? 0.2 : 0.035) * vf;
       const perM2 = o ? orchardValuePerM2(o, soil) + agriValuePerM2(m.plate, irrigated, soil) : Math.max(agriValuePerM2(m.plate, irrigated, soil), spec);
       const ageSeasons = o ? Math.floor(between(r, 1, 22)) : 0;
-      add(P, ang, {
+      add(q.P, q.ang, {
         zoning: 'tarim', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(area * perM2 * between(r, 0.9, 1.12)),
         transit: RURAL_TRANSIT[Math.floor(r() * RURAL_TRANSIT.length)], status: r() < 0.68 ? 'listed' : 'restricted', ownerType: 'ozel',
         orchard: o?.id ?? null, treeCount: o ? Math.max(1, Math.round((o.perDa * area) / 1000 * between(r, 0.8, 1.05))) : 0,
         treesPlantedAt: o ? m.now - ageSeasons * LAND.seasonMs : null, soilClass: soil, irrigated, valueFactor: vf, slope,
       });
     }
-  };
-  const d = m.dist;
-  const homeLot = (P: V[], ang: number, village: boolean, corner: boolean) => {
-    const area = polyArea(P);
-    const slope = Math.round(between(r, 0, village ? 10 : 6));
-    const z = d.zoning === 'sanayi' ? 'konut' : d.zoning;
-    const price = area * d.landM2 * (village ? 0.22 : 1) * vf * (corner ? 1.06 : 1) * between(r, 0.9, 1.1) * (slope > 10 ? 0.93 : 1);
-    add(P, ang, {
-      zoning: village ? 'konut' : z, kaks: village ? 0.4 : d.kaks, taks: village ? 0.25 : d.taks, maxFloors: village ? 2 : d.maxFloors, groundRisk: d.groundRisk,
-      askingPrice: round100(price), transit: (village ? RURAL_TRANSIT : URBAN_TRANSIT)[Math.floor(r() * 8)], status: r() < 0.72 ? 'listed' : 'restricted', ownerType: 'ozel',
-      orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, valueFactor: vf, slope, corner,
-    });
-  };
-  const place = (w: number, h: number, cx: number, cy: number, ang: number) => blockShape(w, h, r).map((p) => rot(p, ang, rot([cx, cy], theta, [0, 0])));
-
-  if (m.kind === 'm') {
-    // şehir mahallesi: 2×2 ada, aralarında 14 m yol; dış mahallelerde bir ada tarım
-    const outskirts = m.urban < 0.55 || m.pop < 2500;
-    const W = between(r, 100, 140), H = between(r, 70, 100), road = 14;
-    const centers: V[] = [[-(W + road) / 2, -(H + road) / 2], [(W + road) / 2, -(H + road) / 2], [-(W + road) / 2, (H + road) / 2], [(W + road) / 2, (H + road) / 2]];
-    let parkDone = r() > 0.6;
-    centers.forEach(([cx, cy], bi) => {
-      const B = place(W, H, cx, cy, theta);
-      if (outskirts && bi === 3) {
-        const k = 2 + Math.floor(r() * 3);
-        subdivide(B, Array.from({ length: k }, () => between(r, 0.6, 1.5)), r).forEach((P) => agri(P, theta));
-        return;
-      }
-      const avg = 600 * (1.35 - 0.5 * m.urban);
-      const k = clamp(Math.round(polyArea(B) / avg), 4, 10);
-      const parts = subdivide(B, Array.from({ length: k }, () => between(r, 0.6, 1.5)), r);
-      parts.forEach((P, i) => {
-        if (!parkDone && i === 0) { parkDone = true; add(P, theta, { zoning: 'park', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(polyArea(P) * d.landM2), transit: 'Mahalle parkı', status: 'restricted', ownerType: 'hazine', orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, valueFactor: vf, slope: 0 }); return; }
-        homeLot(P, theta, false, i === 0 || i === parts.length - 1);
-      });
-    });
-  } else {
-    // köy: yerleşik alan (köy evleri) + çevresinde 3–4 tarla/bahçe kümesi
-    const core = place(between(r, 60, 85), between(r, 50, 70), 0, 0, theta);
-    const k = 4 + Math.floor(r() * 3);
-    subdivide(core, Array.from({ length: k }, () => between(r, 0.7, 1.4)), r).forEach((P, i) => homeLot(P, theta, true, i === 0));
-    const nb = 3 + (r() < 0.5 ? 1 : 0);
-    for (let b = 0; b < nb; b++) {
-      const w = between(r, 160, 290), h = between(r, 130, 230), diag = Math.hypot(w, h);
-      const a = (b * 2 * Math.PI) / nb + between(r, -0.3, 0.3);
-      const dist = 95 + 0.55 * diag;
-      const ang = theta + between(r, -0.5, 0.5);
-      const B = blockShape(w, h, r).map((p) => rot(p, ang, [Math.cos(a) * dist, Math.sin(a) * dist]));
-      const cnt = 3 + Math.floor(r() * 4);
-      subdivide(B, Array.from({ length: cnt }, () => between(r, 0.55, 1.6)), r).forEach((P, i) => agri(P, ang, b === nb - 1 && i === 0));
-    }
   }
-  return out.slice(0, LAND.maxParcelsPerMahalle);
+  return out;
 }
 
 /** Eski (hazır) semt parsellerini kare yerine gerçekçi şekle çevirir: alanları korunur. */

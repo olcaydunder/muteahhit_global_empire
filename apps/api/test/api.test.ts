@@ -933,6 +933,29 @@ describe('Arazi: il → ilçe → mahalle, tarım, başvurular', () => {
     expect((await db.query(`SELECT count(*)::int n FROM parcels WHERE mahalle_id IS NULL AND geom IS NULL`)).rows[0].n).toBe(0);
   });
 
+  it('ARZ-07 yoğun parselleme: mahalle başına 50+ parsel; eski sürüm üretilen mahalle dokunulmamışsa yenilenir, dokunulmuşsa korunur', async () => {
+    const v = villages[5], u = villages[6];
+    const a = (await req(C, 'GET', `/api/map/mahalle/${v.id}`)).body.parcels;
+    expect(a.length).toBeGreaterThanOrEqual(50);
+    expect(a[0].id).toMatch(/-\d{3}$/);
+    // eski sürüm taklidi: dokunulmamış → yeniden üretilir (aynı deterministik sonuç)
+    await db.query(`UPDATE generated_mahalle SET version=1 WHERE id=$1`, [v.id]);
+    await db.query(`UPDATE parcels SET transit='ESKI' WHERE mahalle_id=$1`, [v.id]);
+    const b = (await req(C, 'GET', `/api/map/mahalle/${v.id}`)).body.parcels;
+    expect(b.map((p: any) => p.id)).toEqual(a.map((p: any) => p.id));
+    expect(b.some((p: any) => p.transit === 'ESKI')).toBe(false);
+    expect((await db.query('SELECT version FROM generated_mahalle WHERE id=$1', [v.id])).rows[0].version).toBe(2);
+    // dokunulmuş (sahipli parsel var) → korunur
+    const c1 = (await req(C, 'GET', `/api/map/mahalle/${u.id}`)).body.parcels;
+    const pick = c1.find((p: any) => p.status === 'listed');
+    expect((await req(C, 'POST', `/api/parcels/${pick.id}/buy`, {})).status).toBe(200);
+    await db.query(`UPDATE generated_mahalle SET version=1 WHERE id=$1`, [u.id]);
+    await db.query(`UPDATE parcels SET transit='ESKI' WHERE mahalle_id=$1`, [u.id]);
+    const c2 = (await req(C, 'GET', `/api/map/mahalle/${u.id}`)).body.parcels;
+    expect(c2.every((p: any) => p.transit === 'ESKI')).toBe(true);
+    expect(c2.find((p: any) => p.id === pick.id).owner_company_id).toBe(coC);
+  });
+
   it('ARZ-02 imarsız tarlaya bina yapılamaz; imar başvurusu aşama aşama ilerler, sonuç kurala uyar, DOP düşer, sonra proje açılır', async () => {
     await db.query('UPDATE companies SET reputation=100 WHERE id=$1', [coC]);
     const ilceUrban = (await req(C, 'GET', `/api/geo/ilce/${(await db.query(`SELECT district_id FROM parcels WHERE mahalle_id=$1 LIMIT 1`, [villages[0].id])).rows[0].district_id}`)).body.ilce.urban;

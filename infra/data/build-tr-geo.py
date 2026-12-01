@@ -184,6 +184,25 @@ for d in sorted(dists, key=lambda x: (x['provinceId'], x['name'])):
         'mh': [[n['id'], n['name'], kind, n.get('population') or 0, r6(y), r6(x)] for (kind, n, x, y) in out_m],
     })
 
+# Her mahalle/köy noktasının en yakın komşusuna uzaklığı (m): parsel kümeleri birbirine binmesin
+pts = [(d, i, m[4], m[5]) for d in result['districts'] for i, m in enumerate(d['mh'])]
+cell = 0.02
+grid = {}
+for k, (_, _, la, lo) in enumerate(pts):
+    grid.setdefault((int(la / cell), int(lo / cell)), []).append(k)
+for k, (d, i, la, lo) in enumerate(pts):
+    kx = math.cos(math.radians(la)) * 111_320
+    best = 5000.0
+    ci, cj = int(la / cell), int(lo / cell)
+    for a in range(ci - 2, ci + 3):
+        for b in range(cj - 2, cj + 3):
+            for q in grid.get((a, b), []):
+                if q == k:
+                    continue
+                dy = (pts[q][2] - la) * 111_320; dx = (pts[q][3] - lo) * kx
+                best = min(best, math.hypot(dx, dy))
+    d['mh'][i].append(int(best))
+
 json.dump(result, open(out, 'w'), ensure_ascii=False, separators=(',', ':'))
 tot = sum(len(d['mh']) for d in result['districts'])
 print('il', len(result['provinces']), 'ilçe', len(result['districts']), 'mahalle+köy', tot, 'girdi', len(neigh) + len(vill))

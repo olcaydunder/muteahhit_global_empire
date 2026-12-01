@@ -8,12 +8,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DISTRICTS, PROVINCES, type DistrictDef } from '@mge/domain';
 
-interface RawDistrict { id: number; plate: number; name: string; pop: number; km2: number; center: [number, number]; outline: [number, number][]; mh: [number, string, 'm' | 'k' | 'r', number, number, number][] }
+interface RawDistrict { id: number; plate: number; name: string; pop: number; km2: number; center: [number, number]; outline: [number, number][]; mh: [number, string, 'm' | 'k' | 'r', number, number, number, number?][] }
 interface Raw { provinces: { plate: number; name: string; lat: number; lon: number; coastal: boolean; metro: boolean; pop: number }[]; districts: RawDistrict[] }
 
 export interface Ilce { id: string; plate: number; cityId: string; name: string; pop: number; km2: number; center: [number, number]; outline: [number, number][]; urban: number; def: DistrictDef }
 /** kind: m = şehir mahallesi, r = kırsal mahalle (büyükşehirde eski köy), k = köy. rural: köy düzeninde üretilir. */
-export interface Mahalle { id: string; ilceId: string; name: string; kind: 'm' | 'k' | 'r'; rural: boolean; pop: number; lat: number; lon: number }
+export interface Mahalle { id: string; ilceId: string; name: string; kind: 'm' | 'k' | 'r'; rural: boolean; pop: number; lat: number; lon: number; nn: number }
 
 let cache: { ilceler: Ilce[]; byId: Map<string, Ilce>; byCity: Map<string, Ilce[]>; mahalle: Map<string, Mahalle>; byIlce: Map<string, Mahalle[]> } | null = null;
 
@@ -48,7 +48,7 @@ function load() {
     };
     const il: Ilce = { id, plate: d.plate, cityId, name: d.name, pop: d.pop, km2: d.km2, center: d.center, outline: d.outline, urban: f, def };
     ilceler.push(il);
-    const list: Mahalle[] = d.mh.map(([mid, name, kind, pop, lat, lon]) => ({ id: `${kind === 'k' ? 'ky' : 'mh'}-${mid}`, ilceId: id, name, kind, rural: kind !== 'm', pop, lat, lon }));
+    const list: Mahalle[] = d.mh.map(([mid, name, kind, pop, lat, lon, nn]) => ({ id: `${kind === 'k' ? 'ky' : 'mh'}-${mid}`, ilceId: id, name, kind, rural: kind !== 'm', pop, lat, lon, nn: nn ?? 5000 }));
     list.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
     for (const m of list) mahalle.set(m.id, m);
     byIlce.set(id, list);

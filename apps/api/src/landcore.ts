@@ -18,13 +18,28 @@ const notify = (c: Tx, coId: string, sev: string, msg: string, ref: string | nul
 export async function ensureMahalle(db: Db, mahalleId: string, now: number) {
   const m = mahalleOf(mahalleId);
   if (!m) return null;
-  const done = await db.query('SELECT 1 FROM generated_mahalle WHERE id=$1', [mahalleId]);
-  if (done.rowCount) return m;
+  const done = (await db.query('SELECT version FROM generated_mahalle WHERE id=$1', [mahalleId])).rows[0];
+  if (done && done.version >= LAND.generatorVersion) return m;
   const il = ilceOf(m.ilceId)!;
   await withTx(db, async (c) => {
-    const parcels = generateMahalleParcels({ id: m.id, kind: m.rural ? 'k' : 'm', pop: m.pop, lat: m.lat, lon: m.lon, plate: il.plate, cityId: il.cityId, districtId: il.id, dist: il.def, urban: il.urban, now });
-    const ins = await c.query('INSERT INTO generated_mahalle(id,district_id,parcel_count) VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING RETURNING id', [m.id, il.id, parcels.length]);
-    if (!ins.rowCount) return; // başka istek üretti
+    const parcels = generateMahalleParcels({ id: m.id, kind: m.rural ? 'k' : 'm', pop: m.pop, lat: m.lat, lon: m.lon, plate: il.plate, cityId: il.cityId, districtId: il.id, dist: il.def, urban: il.urban, now, nn: m.nn });
+    if (done) {
+      // eski sürüm: hiç dokunulmamışsa yeniden üret; dokunulmuşsa (alım, kira, başvuru, ekim, teklif) olduğu gibi bırak
+      const g = (await c.query('SELECT version FROM generated_mahalle WHERE id=$1 FOR UPDATE', [m.id])).rows[0];
+      if (!g || g.version >= LAND.generatorVersion) return;
+      const touched = await c.query(
+        `SELECT 1 FROM parcels p WHERE p.mahalle_id=$1 AND (p.owner_company_id IS NOT NULL OR p.project_id IS NOT NULL
+           OR EXISTS (SELECT 1 FROM parcel_offers o WHERE o.parcel_id=p.id) OR EXISTS (SELECT 1 FROM land_applications a WHERE a.parcel_id=p.id)
+           OR EXISTS (SELECT 1 FROM land_leases l WHERE l.parcel_id=p.id) OR EXISTS (SELECT 1 FROM plantings x WHERE x.parcel_id=p.id)
+           OR EXISTS (SELECT 1 FROM land_harvests h WHERE h.parcel_id=p.id) OR EXISTS (SELECT 1 FROM market_listings ml WHERE ml.parcel_id=p.id)
+           OR EXISTS (SELECT 1 FROM facilities f WHERE f.parcel_id=p.id) OR EXISTS (SELECT 1 FROM projects pr WHERE pr.parcel_id=p.id)) LIMIT 1`, [m.id]);
+      if (touched.rowCount) { await c.query('UPDATE generated_mahalle SET version=$2 WHERE id=$1', [m.id, LAND.generatorVersion]); return; }
+      await c.query('DELETE FROM parcels WHERE mahalle_id=$1', [m.id]);
+      await c.query('UPDATE generated_mahalle SET version=$2, parcel_count=$3, generated_at=now() WHERE id=$1', [m.id, LAND.generatorVersion, parcels.length]);
+    } else {
+      const ins = await c.query('INSERT INTO generated_mahalle(id,district_id,parcel_count,version) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING RETURNING id', [m.id, il.id, parcels.length, LAND.generatorVersion]);
+      if (!ins.rowCount) return; // başka istek üretti
+    }
     const rows = parcels.map((p) => ({
       id: p.id, world_id: WORLD_ID, city_id: p.cityId, district_id: p.districtId, mahalle_id: p.mahalleId, no: p.no, area_m2: p.areaM2, frontage_m: p.frontageM, depth_m: p.depthM,
       corner: p.corner, slope: p.slope, view_factor: p.view, zoning: p.zoning, kaks: p.kaks, taks: p.taks, max_floors: p.maxFloors, ground_risk: p.groundRisk,

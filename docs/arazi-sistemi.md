@@ -12,7 +12,7 @@ Mahallelerin gerçek koordinatı kaynakta yok: şehir mahalleleri ilçe merkezi 
 Parsel sınırları, fiyatlar ve tapu bilgileri oyun için üretilir; gerçek tapu kaydı değildir.
 
 ## Oyun kuralları (özet)
-- 973 gerçek ilçe oyunda semt kaydıdır (`ilc-<id>`); 50.405 mahalle/köy (`mh-`, `ky-`) ilk açıldığında parsellenir.
+- 973 gerçek ilçe oyunda semt kaydıdır (`ilc-<id>`); 50.405 mahalle/köy (`mh-`, `ky-`) ilk açıldığında parsellenir: mahalle başına 50–200 (ort. ~100), toplam ~5,1 milyon parsel. Küme en yakın komşu mahalleye taşmayacak şekilde ölçeklenir; eski sürümde üretilmiş ve dokunulmamış mahalleler yeniden üretilir.
 - Arazi nitelikleri: imarlı arsa, tarla (imarsız), bahçe (yöresel ağaçlarla), hazine tarlası (kiralanır), mera (kiralanamaz), park.
 - Toprak sınıfı I–VI; I–II mutlak tarım arazisi: imar başvurusu kurum görüşünde reddedilir.
 - Tarla ürünü 20 dk'da yetişir; bahçe her sezon (30 dk) bir kez hasat edilir. Ürünler stoğa girer, dünya pazarında satılır.
