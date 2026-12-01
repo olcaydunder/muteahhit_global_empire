@@ -457,3 +457,36 @@ body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 }
 /* dar ekranlar: araç çubuğu yatay kaydırılsın */
 @media (max-width: 900px) { .map-tools { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; } .map-tools > * { flex: none; } }
+
+/* görev defteri */
+.gorevscreen { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+.gorevscreen .seg { width: fit-content; }
+.gbody { min-height: 0; overflow: hidden; }
+.gbody > .rewards { height: 100%; }
+.questbook { height: 100%; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 10px; min-height: 0; }
+.qchapters { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; min-height: 0; }
+.qhead { display: grid; gap: 6px; }
+.qhead small { color: var(--muted); }
+.chlist { overflow: auto; display: grid; gap: 4px; align-content: start; }
+.ch { display: grid; text-align: left; padding: 6px 9px; gap: 1px; }
+.ch small { color: var(--muted); font-size: 11px; }
+.ch small em { color: var(--ok); font-style: normal; }
+.ch.on { border-color: var(--acc); background: #22344a; }
+.qmain { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; }
+.tutor { background: linear-gradient(135deg, #24395a, #1a2a40); border: 1px solid var(--acc); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.tutor h3 { margin: 0; }
+.tutor p { margin: 0; color: #d4deea; line-height: 1.5; }
+.tstep { font-size: 11px; color: var(--acc2); text-transform: uppercase; letter-spacing: .6px; }
+.tbar { display: grid; gap: 3px; } .tbar small { color: var(--muted); }
+.qtools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .qtools h3 { margin: 0; flex: 1; }
+.qlist { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; align-content: start; }
+.quest { background: var(--bg2); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 10px; display: grid; gap: 5px; align-content: start; }
+.quest.ready { border-color: var(--ok); box-shadow: 0 0 0 1px var(--ok) inset; }
+.quest.claimed { opacity: .6; }
+.quest.locked { opacity: .5; }
+.qtitle { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; text-align: left; background: none; border: none; padding: 0; }
+.qtitle b { font-size: 13px; }
+.qtitle small { color: var(--acc2); font-size: 11px; white-space: nowrap; }
+.quest .lesson { margin: 0; font-size: 12px; color: #c9d6e4; line-height: 1.45; background: var(--panel); border-radius: 8px; padding: 7px 9px; }
+.qact { display: flex; gap: 6px; flex-wrap: wrap; }
+@media (max-height: 520px) { .questbook { grid-template-columns: 190px minmax(0, 1fr); } .tutor p { font-size: 12px; } .qlist { grid-template-columns: 1fr; } }

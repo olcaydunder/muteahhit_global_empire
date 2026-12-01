@@ -101,8 +101,27 @@ find $BACKUP_DIR -name 'gunluk-*.dump' -mtime +14 -delete
 EOF
 chmod +x /etc/cron.daily/muteahhit-yedek
 
+# GitHub'dan otomatik güncelleme: 5 dakikada bir yeni sürüm kontrolü
+cat > /etc/systemd/system/muteahhit-guncelle.service <<EOF
+[Unit]
+Description=Muteahhit otomatik guncelleme
+[Service]
+Type=oneshot
+ExecStart=/bin/bash $APP_DIR/infra/auto-update.sh
+EOF
+cat > /etc/systemd/system/muteahhit-guncelle.timer <<EOF
+[Unit]
+Description=Muteahhit otomatik guncelleme (5 dk)
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+EOF
+
 systemctl daemon-reload
 systemctl enable muteahhit >/dev/null
+systemctl enable --now muteahhit-guncelle.timer >/dev/null
 systemctl restart muteahhit
 
 if command -v ufw >/dev/null && ufw status | grep -q active; then ufw allow "$PORT"/tcp >/dev/null; fi

@@ -11,6 +11,7 @@ import * as A5 from './a5';
 import * as A6 from './a6';
 import * as A7 from './a7';
 import * as A8 from './a8';
+import * as QB from './quests';
 import type { Ctx } from './game';
 
 const COOKIE = 'mge_oturum';
@@ -185,6 +186,11 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/rewards/login', async (req) => { const a = await auth(req); return A7.claimLogin(ctx, a.id); });
   app.post('/api/rewards/missions/:id', async (req) => { const a = await auth(req); return A7.claimMission(ctx, a.id, P(req).id); });
   app.get('/api/league', async (req) => { const a = await auth(req); return A7.leagueOverview(ctx, a.id); });
+
+  // ---- Görev defteri ----
+  app.get('/api/quests', async (req) => { const a = await auth(req); return QB.questBook(ctx, a.id); });
+  app.post('/api/quests/claim-all', async (req) => { const a = await auth(req); return QB.claimAllQuests(ctx, a.id); });
+  app.post('/api/quests/:id/claim', async (req) => { const a = await auth(req); return QB.claimQuest(ctx, a.id, P(req).id); });
 
   // ---- A8: sosyal giriş, KVKK ----
   app.get('/api/auth/providers', async () => A8.providers(oauthEnv));

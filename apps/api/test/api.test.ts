@@ -860,3 +860,25 @@ describe('A8: sosyal giriş ve KVKK', () => {
     expect(r.rowCount).toBe(0);
   });
 });
+
+describe('Görev defteri', () => {
+  it('QB-01 1.200+ görev; eğitim sırayla açılır; tamamlanmamış alınamaz; hepsini al bir kez öder', async () => {
+    const b = (await req(A, 'GET', '/api/quests')).body;
+    expect(b.total).toBeGreaterThanOrEqual(1200);
+    expect(b.tutorialNext.id).toBe('t-giris');
+    expect((await req(A, 'POST', '/api/quests/t-harita/claim')).body.code).toBe('LOCKED');
+    expect((await req(A, 'POST', '/api/quests/k-units-1000/claim')).body.code).toBe('NOT_DONE');
+    expect((await req(A, 'POST', '/api/quests/yok/claim')).status).toBe(404);
+    expect((await req(A, 'POST', '/api/quests/t-giris/claim')).status).toBe(200);
+    expect((await req(A, 'POST', '/api/quests/t-giris/claim')).body.code).toBe('ALREADY_CLAIMED');
+    const all = (await req(A, 'POST', '/api/quests/claim-all')).body;
+    expect(all.count).toBeGreaterThan(5);
+    const again = (await req(A, 'POST', '/api/quests/claim-all')).body;
+    expect(again.count).toBe(0);
+    const b2 = (await req(A, 'GET', '/api/quests')).body;
+    expect(b2.claimed).toBe(all.count + 1);
+    expect(b2.quests.find((q: any) => q.id === 's-bugday-ciftligi-kur').claimed).toBe(true);
+    const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
+    expect(r.rowCount).toBe(0);
+  });
+});

@@ -11,6 +11,7 @@ import { IndustryView } from './screens/Industry';
 import { CountriesView } from './screens/Countries';
 import { TendersView } from './screens/Tenders';
 import { LeagueView, RewardsView, SocialView } from './screens/Social';
+import { QuestBookView } from './screens/Quests';
 
 export type Me = Awaited<ReturnType<typeof loadMe>>;
 const loadMe = () => get<any>('/api/auth/me');
@@ -213,7 +214,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         {screen === 'pazar' && <MarketView me={me} refresh={refresh} />}
         {screen === 'finans' && <FinanceView me={me} refresh={refresh} />}
         {screen === 'siralama' && <Ranking me={me} />}
-        {screen === 'gorev' && <RewardsView refresh={refresh} />}
+        {screen === 'gorev' && <GorevScreen refresh={refresh} go={(s) => setScreen(s as Screen)} />}
         {screen === 'lig' && <LeagueView />}
         {screen === 'sosyal' && <SocialView me={me} refresh={refresh} />}
       </main>
@@ -320,6 +321,16 @@ function AccountDrawer({ me, onClose }: { me: any; onClose: () => void }) {
         <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="SİL" />
         <button className="danger-btn" disabled={!!busy || confirm.trim().toLocaleUpperCase('tr') !== 'SİL'} onClick={() => run('del', () => post('/api/account/delete', { confirm }), 'Hesabın silindi').then((r) => r && setTimeout(() => location.reload(), 1200))}>Hesabımı kalıcı olarak sil</button>
       </details>
+    </div>
+  );
+}
+
+function GorevScreen({ refresh, go }: { refresh: () => void; go: (s: string) => void }) {
+  const [tab, setTab] = useState<'defter' | 'gunluk'>('defter');
+  return (
+    <div className="gorevscreen">
+      <div className="seg">{([['defter', '📚 Görev defteri (1.200+)'], ['gunluk', '🎁 Günlük ödül ve görevler']] as const).map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
+      <div className="gbody">{tab === 'defter' ? <QuestBookView refresh={refresh} go={go} /> : <RewardsView refresh={refresh} />}</div>
     </div>
   );
 }
