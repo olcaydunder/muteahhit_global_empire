@@ -18,3 +18,10 @@
 - **Dünya pazarı:** Tüm oyuncuların o gün sattığı miktar arttıkça fiyat düşer (%110 → en az %50). Ertesi oyun günü talep yenilenir. İthal alım taban fiyatın %120'si.
 - **Otomasyon:** Tesis başına "eksik girdiyi otomatik al" ve "üretileni otomatik sat".
 - **Muhasebe:** Kurulum ve yükseltme "Tesis ve makineler" aktifine yazılır, günlük %0,08 amortisman. Kapatılınca defter değerinin %60'ı nakde döner.
+
+## Ülkeler ve ihaleler (A6)
+- **30 ülke**, her birinde bir şehir ve 4 semt (merkez, kıyı, yeni konut, sanayi). Fiyatlar ülke endeksiyle; tüm muhasebe TL'dir, yerel para birimi yalnız bilgi amaçlıdır.
+- **Şube:** Kademeye göre şart: 1 teslim + 50 itibar + 5 Mn ₺ / 2 teslim + 60 itibar + 25 Mn ₺ / 3 teslim + 70 itibar + 60 Mn ₺.
+- **Başlangıç limitleri:** Yeni ülkede aynı anda 1 proje ve 2 tesis, yerel itibar 50. O ülkede her teslimle proje sınırı +1, tesis sınırı +2. Merkez ülkede 3 proje / 6 tesis ile başlar.
+- **Kamu ihalesi:** Her ülkede sürekli 3 açık ihale. Kapalı zarf. Geçerli aralık: yaklaşık maliyetin %75'i–%110'u. En düşük geçerli teklif kazanır. Geçici teminat %3; kaybedene açılışta, kazanana iş bitince iade edilir.
+- **Taahhüt:** İş süreyle ilerler. İdare ilerleme oranında öder; gerçek maliyet (yaklaşık maliyetin %84–100'ü, şantiye şefiyle %10'a kadar düşer) aynı oranda kasadan çıkar. Bitince itibar +4 ve iş deneyimi.

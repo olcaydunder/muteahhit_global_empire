@@ -15,8 +15,13 @@ Arsa → tasarım → ruhsat → inşaat → tamamlanma → satış/pazarlık �
 - Dünya pazarı arz-talep fiyatı, ithal alım, depo, Ar-Ge, tesis seviyesi, durdur/başlat/kapat, otomatik alım-satım.
 - Denge otomatik kalibre edilir: her sektör ithal girdiyle bile kârlı ve kurulumunu 25–72 oyun gününde çıkarır (test edildi).
 
+## A6 eklendi
+- 30 ülke ve dünya haritası; şube açma; ülke bazlı itibar ve başlangıç limitleri.
+- Kamu ihaleleri: dünya genelinde sürekli 90 açık ihale, kapalı zarf, teminat, aşırı düşük teklif elemesi, süreyle ilerleyen taahhüt ve hakediş.
+
 ## Gerçekten çalıştırılan testler
-- `npm test`: 54 test geçti (22 alan kuralı + 32 gerçek PostgreSQL 16 entegrasyon testi), art arda 3 çalıştırmada kararlı.
+- `npm test`: 61 test geçti (22 alan kuralı + 39 gerçek PostgreSQL 16 entegrasyon testi).
+- Playwright ile Ülkeler, şube açma, İhale ve Bakü haritası denendi; konsolda yalnız beklenen 403 (itibar şartı uyarısı) görüldü.
 - Playwright ile Sanayi ekranı (katalog, kurulum, dünya pazarı, depo, Ar-Ge, telefon yatay) denendi; konsolda hata yok.
 - Playwright ile Ekip, Satış yetkisi, Kiralama ve Pazar ekranları tarayıcıda denendi; konsolda hata yok.
 - Playwright (Chrome) ile tarayıcıda uçtan uca akış: kayıt → şirket → arsa alımı → tasarım → ruhsat → inşaat → satış → pazarlık → finans → sıralama. Masaüstü 1366×768, telefon yatay 844×390, telefon dikey 390×844 ekran görüntüsü alındı. Konsolda yalnızca beklenen 401 (giriş öncesi oturum kontrolü) görüldü.

@@ -22,11 +22,62 @@ export const SALES = {
   maxRounds: 3,
 };
 
-export interface Country { code: string; name: string; currency: string; costIndex: number; taxRate: number; loanRateAnnual: number; openRequirement?: { deliveredProjects: number; reputation: number } }
-export const COUNTRIES: Country[] = [
-  { code: 'TR', name: 'Türkiye', currency: 'TRY', costIndex: 1, taxRate: 0.2, loanRateAnnual: 0.36 },
-  { code: 'DE', name: 'Almanya', currency: 'EUR', costIndex: 1, taxRate: 0.3, loanRateAnnual: 0.055, openRequirement: { deliveredProjects: 2, reputation: 60 } },
+export interface Country {
+  code: string; name: string; flag: string; region: string; currency: string; fx: number; // fx: 1 yerel birim kaç TL (yalnız gösterim)
+  lat: number; lon: number; priceIndex: number; buildIndex: number; taxRate: number; loanRateAnnual: number;
+  tier: 0 | 1 | 2 | 3; openRequirement: { deliveredProjects: number; reputation: number; fee: MoneyMinor };
+  city: string; districts: [string, string, string, string];
+}
+const REQ = {
+  0: { deliveredProjects: 0, reputation: 0, fee: 0 },
+  1: { deliveredProjects: 1, reputation: 50, fee: 5_000_000_00 },
+  2: { deliveredProjects: 2, reputation: 60, fee: 25_000_000_00 },
+  3: { deliveredProjects: 3, reputation: 70, fee: 60_000_000_00 },
+} as const;
+// [kod, ad, bayrak, bölge, para, kur(TL), enlem, boylam, fiyat endeksi, yapım endeksi, vergi, kredi faizi, kademe, şehir, 4 semt adı]
+type CRow = [string, string, string, string, string, number, number, number, number, number, number, number, 0 | 1 | 2 | 3, string, [string, string, string, string]];
+const COUNTRY_ROWS: CRow[] = [
+  ['TR', 'Türkiye', '🇹🇷', 'Avrupa-Asya', 'TRY', 1, 41.0, 29.0, 1, 1, 0.2, 0.36, 0, 'İstanbul', ['', '', '', '']],
+  ['AZ', 'Azerbaycan', '🇦🇿', 'Kafkasya', 'AZN', 20.6, 40.4, 49.9, 0.8, 0.85, 0.2, 0.18, 1, 'Bakü', ['Sahilboyu', 'Yeni Şehir', 'Eski Kale', 'Sanayi Ovası']],
+  ['GE', 'Gürcistan', '🇬🇪', 'Kafkasya', 'GEL', 13, 41.7, 44.8, 0.75, 0.8, 0.15, 0.14, 1, 'Tiflis', ['Nehir Kıyısı', 'Yeni Vadi', 'Tarihi Çarşı', 'Lojistik Bölgesi']],
+  ['BG', 'Bulgaristan', '🇧🇬', 'Avrupa', 'BGN', 19.4, 42.7, 23.3, 0.9, 0.95, 0.1, 0.07, 1, 'Sofya', ['Merkez Bulvar', 'Dağ Eteği', 'Yeşil Banliyö', 'Sanayi Zonu']],
+  ['RO', 'Romanya', '🇷🇴', 'Avrupa', 'RON', 7.6, 44.4, 26.1, 1.1, 1.05, 0.16, 0.07, 1, 'Bükreş', ['Merkez Meydan', 'Göl Kenarı', 'Yeni Konut', 'Sanayi Parkı']],
+  ['GR', 'Yunanistan', '🇬🇷', 'Avrupa', 'EUR', 38, 37.98, 23.7, 1.4, 1.2, 0.22, 0.05, 1, 'Atina', ['Tarihi Merkez', 'Kıyı Şeridi', 'Kuzey Banliyö', 'Liman Sanayi']],
+  ['KZ', 'Kazakistan', '🇰🇿', 'Orta Asya', 'KZT', 0.07, 43.24, 76.9, 0.85, 0.85, 0.2, 0.16, 1, 'Almatı', ['Merkez', 'Dağ Yamacı', 'Yeni Mahalle', 'Sanayi Bölgesi']],
+  ['UZ', 'Özbekistan', '🇺🇿', 'Orta Asya', 'UZS', 0.0028, 41.3, 69.24, 0.7, 0.75, 0.15, 0.2, 1, 'Taşkent', ['Merkez', 'Kanal Boyu', 'Yeni Şehir', 'Sanayi Bölgesi']],
+  ['EG', 'Mısır', '🇪🇬', 'Afrika', 'EGP', 0.7, 30.04, 31.24, 0.65, 0.7, 0.22, 0.26, 1, 'Kahire', ['Nil Kıyısı', 'Yeni Başkent', 'Tarihi Kahire', 'Sanayi Şehri']],
+  ['MA', 'Fas', '🇲🇦', 'Afrika', 'MAD', 3.5, 33.57, -7.59, 0.75, 0.75, 0.2, 0.06, 1, 'Kazablanka', ['Merkez', 'Okyanus Kıyısı', 'Yeni Konut', 'Liman Sanayi']],
+  ['DE', 'Almanya', '🇩🇪', 'Avrupa', 'EUR', 38, 52.52, 13.4, 3.1, 2.6, 0.3, 0.055, 2, 'Berlin', ['Mittepark', 'Seeufer', 'Neuwald', 'Industriehof']],
+  ['NL', 'Hollanda', '🇳🇱', 'Avrupa', 'EUR', 38, 52.37, 4.9, 3.6, 2.8, 0.25, 0.05, 2, 'Amsterdam', ['Kanallar', 'Liman Kıyısı', 'Yeni Polder', 'Lojistik Park']],
+  ['AT', 'Avusturya', '🇦🇹', 'Avrupa', 'EUR', 38, 48.2, 16.37, 3.2, 2.7, 0.24, 0.05, 2, 'Viyana', ['İç Şehir', 'Tuna Kıyısı', 'Yeni Banliyö', 'Sanayi Bölgesi']],
+  ['PL', 'Polonya', '🇵🇱', 'Avrupa', 'PLN', 9, 52.23, 21.0, 1.6, 1.5, 0.19, 0.08, 2, 'Varşova', ['Merkez', 'Vistül Kıyısı', 'Yeni Konut', 'Sanayi Bölgesi']],
+  ['IT', 'İtalya', '🇮🇹', 'Avrupa', 'EUR', 38, 45.46, 9.19, 3.0, 2.5, 0.24, 0.05, 2, 'Milano', ['Duomo', 'Navigli', 'Yeni Porta', 'Sanayi Bölgesi']],
+  ['ES', 'İspanya', '🇪🇸', 'Avrupa', 'EUR', 38, 40.42, -3.7, 2.6, 2.2, 0.25, 0.05, 2, 'Madrid', ['Merkez', 'Park Kıyısı', 'Yeni Kuzey', 'Sanayi Güney']],
+  ['FR', 'Fransa', '🇫🇷', 'Avrupa', 'EUR', 38, 48.86, 2.35, 4.2, 3.0, 0.25, 0.05, 2, 'Paris', ['Merkez Bulvar', 'Nehir Kıyısı', 'Yeni Banliyö', 'Sanayi Bölgesi']],
+  ['AE', 'Birleşik Arap Emirlikleri', '🇦🇪', 'Körfez', 'AED', 9.5, 25.2, 55.27, 3.4, 2.0, 0.09, 0.06, 2, 'Dubai', ['Marina', 'Kumsal Hattı', 'Çöl Vahası', 'Serbest Bölge']],
+  ['SA', 'Suudi Arabistan', '🇸🇦', 'Körfez', 'SAR', 9.3, 24.71, 46.68, 2.2, 1.7, 0.2, 0.06, 2, 'Riyad', ['Merkez', 'Vadi', 'Yeni Kuzey', 'Sanayi Şehri']],
+  ['QA', 'Katar', '🇶🇦', 'Körfez', 'QAR', 9.6, 25.29, 51.53, 2.8, 1.9, 0.1, 0.06, 2, 'Doha', ['Körfez Kıyısı', 'İnci Adası', 'Yeni Doha', 'Sanayi Bölgesi']],
+  ['GB', 'Birleşik Krallık', '🇬🇧', 'Avrupa', 'GBP', 45, 51.5, -0.12, 5.6, 3.6, 0.25, 0.06, 3, 'Londra', ['City', 'Thames Kıyısı', 'Yeni Doğu', 'Sanayi Kıyısı']],
+  ['CH', 'İsviçre', '🇨🇭', 'Avrupa', 'CHF', 40, 47.37, 8.54, 6.4, 4.2, 0.2, 0.03, 3, 'Zürih', ['Göl Kıyısı', 'Eski Şehir', 'Yamaç Konutları', 'Sanayi Vadisi']],
+  ['US', 'ABD', '🇺🇸', 'Amerika', 'USD', 35, 40.71, -74.0, 6.0, 3.8, 0.21, 0.07, 3, 'New York', ['Midtown', 'Nehir Kıyısı', 'Yeni Banliyö', 'Sanayi Limanı']],
+  ['CA', 'Kanada', '🇨🇦', 'Amerika', 'CAD', 25, 43.65, -79.38, 4.0, 3.0, 0.26, 0.06, 3, 'Toronto', ['Merkez', 'Göl Kıyısı', 'Yeni Kuzey', 'Sanayi Batı']],
+  ['BR', 'Brezilya', '🇧🇷', 'Amerika', 'BRL', 6.2, -23.55, -46.63, 1.4, 1.3, 0.34, 0.12, 3, 'São Paulo', ['Paulista', 'Park Kıyısı', 'Yeni Güney', 'Sanayi ABC']],
+  ['MX', 'Meksika', '🇲🇽', 'Amerika', 'MXN', 1.9, 19.43, -99.13, 1.3, 1.2, 0.3, 0.11, 3, 'Meksiko', ['Merkez', 'Park Çevresi', 'Yeni Güney', 'Sanayi Kuzey']],
+  ['CN', 'Çin', '🇨🇳', 'Asya', 'CNY', 4.8, 31.23, 121.47, 3.2, 1.6, 0.25, 0.04, 3, 'Şanghay', ['Bund', 'Nehir Doğusu', 'Yeni Bölge', 'Serbest Ticaret Bölgesi']],
+  ['JP', 'Japonya', '🇯🇵', 'Asya', 'JPY', 0.23, 35.68, 139.69, 3.8, 3.0, 0.3, 0.02, 3, 'Tokyo', ['Merkez', 'Körfez Kıyısı', 'Batı Banliyö', 'Sanayi Körfezi']],
+  ['KR', 'Güney Kore', '🇰🇷', 'Asya', 'KRW', 0.025, 37.57, 126.98, 3.6, 2.6, 0.24, 0.05, 3, 'Seul', ['Gangnam', 'Nehir Kıyısı', 'Yeni Şehir', 'Sanayi Kompleksi']],
+  ['AU', 'Avustralya', '🇦🇺', 'Okyanusya', 'AUD', 23, -33.87, 151.21, 4.4, 3.4, 0.3, 0.06, 3, 'Sidney', ['Liman', 'Plaj Hattı', 'Batı Banliyö', 'Sanayi Bölgesi']],
 ];
+export const COUNTRIES: Country[] = COUNTRY_ROWS.map(([code, name, flag, region, currency, fx, lat, lon, priceIndex, buildIndex, taxRate, loanRateAnnual, tier, city, districts]) => ({
+  code, name, flag, region, currency, fx, lat, lon, priceIndex, buildIndex, taxRate, loanRateAnnual, tier, openRequirement: { ...REQ[tier] }, city, districts,
+}));
+export const COUNTRY = Object.fromEntries(COUNTRIES.map((c) => [c.code, c])) as Record<string, Country>;
+/** Ülkeye göre şube sınırları ("başlangıç limitleri"): her yeni ülkede sıfırdan başlar, teslim edilen projeyle büyür. */
+export function branchLimits(isHome: boolean, localDelivered: number) {
+  return isHome
+    ? { projects: 3 + localDelivered, facilities: 6 + 2 * localDelivered }
+    : { projects: 1 + localDelivered, facilities: 2 + 2 * localDelivered };
+}
 
 export type DistrictType = 'merkez' | 'sahil' | 'yeni' | 'sanayi' | 'universite' | 'eski' | 'orman' | 'aks';
 export interface DistrictDef {
@@ -38,10 +89,12 @@ export interface DistrictDef {
 }
 export interface CityDef { id: string; countryCode: string; name: string; currency: string; seed: string }
 
-export const CITIES: CityDef[] = [
-  { id: 'ist', countryCode: 'TR', name: 'İstanbul', currency: 'TRY', seed: 'istanbul-v1' },
-  { id: 'ber', countryCode: 'DE', name: 'Berlin', currency: 'EUR', seed: 'berlin-v1' },
-];
+const slug = (v: string) => v.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, '').slice(0, 8);
+export const CITIES: CityDef[] = COUNTRIES.map((k) => ({
+  id: k.code === 'TR' ? 'ist' : k.code === 'DE' ? 'ber' : slug(k.city) || k.code.toLowerCase(),
+  countryCode: k.code, name: k.city, currency: k.currency, seed: k.code === 'TR' ? 'istanbul-v1' : `${slug(k.city)}-v1`,
+}));
+export const cityOfCountry = (code: string) => CITIES.find((c) => c.countryCode === code)!;
 
 const TL = (v: number) => Math.round(v * 100);
 export const DISTRICTS: DistrictDef[] = [
@@ -53,10 +106,25 @@ export const DISTRICTS: DistrictDef[] = [
   { id: 'ist-eski', cityId: 'ist', name: 'Çarşıiçi', type: 'eski', saleM2: TL(30000), landM2: TL(9000), buildM2: TL(14200), rentYield: 0.06, kaks: 2.0, taks: 0.5, maxFloors: 5, groundRisk: 2, demand: 0.95, zoning: 'karma', blurb: 'Eski yoğun yapılaşma; dönüşüm potansiyeli (kentsel dönüşüm A6).' },
   { id: 'ist-orman', cityId: 'ist', name: 'Ormanyaka', type: 'orman', saleM2: TL(45000), landM2: TL(10500), buildM2: TL(14500), rentYield: 0.04, kaks: 0.8, taks: 0.3, maxFloors: 3, groundRisk: 1, demand: 0.85, zoning: 'konut', blurb: 'Yeşil alan kenarı; düşük yoğunluk, villa ve sıra ev.' },
   { id: 'ist-aks', cityId: 'ist', name: 'Metro Aksı', type: 'aks', saleM2: TL(41000), landM2: TL(9800), buildM2: TL(14000), rentYield: 0.055, kaks: 2.0, taks: 0.4, maxFloors: 6, groundRisk: 2, demand: 1.0, zoning: 'konut', blurb: 'Ulaşım aksı; çalışanlar için erişim avantajı.' },
-  { id: 'ber-mitte', cityId: 'ber', name: 'Mittepark', type: 'merkez', saleM2: 820000, landM2: 260000, buildM2: 310000, rentYield: 0.035, kaks: 2.5, taks: 0.5, maxFloors: 7, groundRisk: 1, demand: 0.95, zoning: 'karma', blurb: 'Kurgusal merkez semt; şube açınca erişilir.' },
-  { id: 'ber-see', cityId: 'ber', name: 'Seeufer', type: 'sahil', saleM2: 640000, landM2: 170000, buildM2: 300000, rentYield: 0.038, kaks: 1.4, taks: 0.35, maxFloors: 5, groundRisk: 1, demand: 1.0, zoning: 'konut', blurb: 'Göl kıyısı konut bölgesi.' },
-  { id: 'ber-neu', cityId: 'ber', name: 'Neuwald', type: 'yeni', saleM2: 520000, landM2: 110000, buildM2: 290000, rentYield: 0.042, kaks: 1.5, taks: 0.4, maxFloors: 5, groundRisk: 1, demand: 1.05, zoning: 'konut', blurb: 'Yeni konut alanı.' },
+  ...COUNTRIES.filter((k) => k.code !== 'TR').flatMap((k) => foreignDistricts(k)),
 ];
+
+/** Yabancı şehir semtleri: İstanbul şablonlarından ülke fiyat ve yapım endeksiyle türetilir. Tüm tutarlar TL (minor). */
+function foreignDistricts(k: Country): DistrictDef[] {
+  const city = CITIES.find((c) => c.countryCode === k.code)!;
+  const T: [DistrictType, number, number, number, number, number, number, number, 1 | 2 | 3, number, 'konut' | 'karma' | 'sanayi', string][] = [
+    // tip, satış, arsa, yapım (TL/m², İstanbul tabanı), kira, kaks, taks, kat, zemin, talep, imar, açıklama
+    ['merkez', 70000, 26000, 15000, 0.045, 2.2, 0.45, 7, 2, 0.95, 'karma', 'Şehir merkezi; prestijli ve pahalı.'],
+    ['sahil', 52000, 16000, 14500, 0.05, 1.6, 0.38, 6, 2, 1.0, 'konut', 'Su kıyısı konut bölgesi.'],
+    ['yeni', 36000, 7200, 13800, 0.058, 1.5, 0.4, 5, 1, 1.1, 'konut', 'Yeni gelişen konut alanı; yeni şube için en uygun başlangıç.'],
+    ['sanayi', 21000, 4200, 11000, 0.07, 1.0, 0.5, 3, 1, 0.5, 'sanayi', 'Sanayi ve lojistik bölgesi; fabrikalar için.'],
+  ];
+  return T.map(([type, sale, land, build, ry, kaks, taks, mf, gr, dem, zoning, blurb], i) => ({
+    id: `${city.id}-${type}`, cityId: city.id, name: k.districts[i], type,
+    saleM2: TL(sale * k.priceIndex), landM2: TL(land * k.priceIndex), buildM2: TL(build * k.buildIndex),
+    rentYield: ry, kaks, taks, maxFloors: mf, groundRisk: gr, demand: dem, zoning, blurb,
+  }));
+}
 
 export const SCENARIOS = [
   { id: 'sifir', name: 'Sıfırdan müteahhit', cash: TL(12_000_000), note: 'Düşük genel gider, küçük proje. Kredi limiti düşük.', overheadDay: TL(12_000), creditMult: 0.8 },
@@ -110,17 +178,17 @@ export const FIRST_NAMES = ['Ayşe', 'Mehmet', 'Elif', 'Can', 'Zeynep', 'Burak',
 export const LAST_NAMES = ['Kaya', 'Demir', 'Şahin', 'Yıldız', 'Arslan', 'Çelik', 'Aydın', 'Koç', 'Öztürk', 'Kılıç', 'Aksoy', 'Erdem', 'Polat', 'Ateş', 'Uçar'];
 
 export const ACCOUNTS = {
-  CASH: '100', LAND: '150', WIP: '151', STOCK: '152', GOODS: '153', PLANT: '254',
+  CASH: '100', BOND: '126', LAND: '150', WIP: '151', STOCK: '152', GOODS: '153', PLANT: '254',
   LOAN: '300', PAYABLE: '320', TAX_PAYABLE: '360', INTEREST_PAYABLE: '381',
   EQUITY: '500',
-  REVENUE: '600', RENT_REVENUE: '601', ASSET_GAIN: '602', GOODS_REVENUE: '603', COGS: '620', GOODS_COGS: '621', OPEX: '635', DEPRECIATION: '636', RND: '750', OVERHEAD: '632', SALARY: '633', COMMISSION: '634', FINANCE: '660', TAX: '691',
+  REVENUE: '600', RENT_REVENUE: '601', ASSET_GAIN: '602', GOODS_REVENUE: '603', CONTRACT_REVENUE: '604', COGS: '620', GOODS_COGS: '621', CONTRACT_COST: '622', BRANCH_FEE: '637', OPEX: '635', DEPRECIATION: '636', RND: '750', OVERHEAD: '632', SALARY: '633', COMMISSION: '634', FINANCE: '660', TAX: '691',
 } as const;
 export const ACCOUNT_NAMES: Record<string, string> = {
-  '100': 'Nakit ve banka', '150': 'Arsa varlıkları', '151': 'Devam eden proje maliyeti', '152': 'Tamamlanmış gayrimenkul stoku', '153': 'Hammadde ve mamul stoku', '254': 'Tesis ve makineler',
+  '100': 'Nakit ve banka', '126': 'Verilen teminatlar', '150': 'Arsa varlıkları', '151': 'Devam eden proje maliyeti', '152': 'Tamamlanmış gayrimenkul stoku', '153': 'Hammadde ve mamul stoku', '254': 'Tesis ve makineler',
   '300': 'Banka kredisi', '320': 'Ticari borç (hakediş)', '360': 'Ödenecek oyun vergisi', '381': 'Faiz borcu', '500': 'Özkaynak (sermaye)',
-  '600': 'Satış geliri', '601': 'Kira geliri', '602': 'Varlık satış kârı/zararı', '603': 'Ürün ve hizmet satış geliri', '621': 'Satılan ürün maliyeti', '635': 'İşletme giderleri', '636': 'Amortisman', '750': 'Ar-Ge gideri', '620': 'Satılan gayrimenkul maliyeti', '632': 'Genel yönetim gideri', '633': 'Personel maaşları', '634': 'Pazar komisyonu', '660': 'Finansman gideri', '691': 'Oyun içi vergi gideri',
+  '600': 'Satış geliri', '601': 'Kira geliri', '602': 'Varlık satış kârı/zararı', '603': 'Ürün ve hizmet satış geliri', '604': 'Taahhüt (ihale) geliri', '622': 'Taahhüt maliyeti', '637': 'Şube açılış gideri', '621': 'Satılan ürün maliyeti', '635': 'İşletme giderleri', '636': 'Amortisman', '750': 'Ar-Ge gideri', '620': 'Satılan gayrimenkul maliyeti', '632': 'Genel yönetim gideri', '633': 'Personel maaşları', '634': 'Pazar komisyonu', '660': 'Finansman gideri', '691': 'Oyun içi vergi gideri',
 };
-export const ASSET_ACCOUNTS = ['100', '150', '151', '152', '153', '254'];
+export const ASSET_ACCOUNTS = ['100', '126', '150', '151', '152', '153', '254'];
 export const LIABILITY_ACCOUNTS = ['300', '320', '360', '381'];
-export const INCOME_ACCOUNTS = ['600', '601', '602', '603'];
-export const EXPENSE_ACCOUNTS = ['620', '621', '632', '633', '634', '635', '636', '660', '691', '750'];
+export const INCOME_ACCOUNTS = ['600', '601', '602', '603', '604'];
+export const EXPENSE_ACCOUNTS = ['620', '621', '622', '632', '633', '634', '635', '636', '637', '660', '691', '750'];

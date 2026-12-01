@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CITIES, DISTRICTS, cityBounds, districtBlock } from '@mge/domain';
+import { CITIES, COUNTRY, DISTRICTS, cityBounds, districtBlock } from '@mge/domain';
 import { get, post } from '../api';
 import { MoneyInput, STATUS_TR, Stat, m2, tl, useAction, usePoll } from '../ui';
 
 const ZONING_TR: Record<string, string> = { konut: 'Konut', karma: 'Karma (konut + ticaret)', sanayi: 'Sanayi', park: 'Yeşil alan' };
 
-export function MapView({ me, refresh, openProject }: { me: any; refresh: () => void; openProject: (id: string) => void }) {
-  const [city, setCity] = useState('ist');
+export function MapView({ me, refresh, openProject, city, setCity }: { me: any; refresh: () => void; openProject: (id: string) => void; city: string; setCity: (c: string) => void }) {
   const { data, reload } = usePoll(() => get(`/api/map/${city}`), 8000, [city]);
   const [sel, setSel] = useState<string | null>(null);
   const [filter, setFilter] = useState<'hepsi' | 'satilik' | 'benim'>('hepsi');
@@ -19,7 +18,8 @@ export function MapView({ me, refresh, openProject }: { me: any; refresh: () => 
   const parcels: any[] = data?.parcels ?? [];
   const parcel = parcels.find((p) => p.id === sel);
   const cityDef = CITIES.find((c) => c.id === city)!;
-  const locked = cityDef.countryCode !== me.company.homeCountry;
+  const branchCodes: string[] = (me.branches ?? []).map((b: any) => b.country_code);
+  const locked = !branchCodes.includes(cityDef.countryCode);
 
   const toLocal = (cx: number, cy: number) => {
     const r = svgRef.current!.getBoundingClientRect();
@@ -78,7 +78,9 @@ export function MapView({ me, refresh, openProject }: { me: any; refresh: () => 
   return (
     <div className="mapwrap">
       <div className="map-tools">
-        <div className="seg">{CITIES.map((c) => <button key={c.id} className={city === c.id ? 'on' : ''} onClick={() => setCity(c.id)}>{c.name}{c.countryCode !== me.company.homeCountry && ' 🔒'}</button>)}</div>
+        <select className="citysel" value={city} onChange={(e) => setCity(e.target.value)}>
+          {CITIES.map((c) => <option key={c.id} value={c.id}>{COUNTRY[c.countryCode].flag} {c.name}{branchCodes.includes(c.countryCode) ? '' : ' 🔒'}</option>)}
+        </select>
         <div className="seg">{(['hepsi', 'satilik', 'benim'] as const).map((f) => <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f === 'hepsi' ? 'Hepsi' : f === 'satilik' ? 'Satılık' : 'Benim'}</button>)}</div>
         <div className="seg"><button onClick={() => zoom(0.75)} aria-label="Yakınlaş">＋</button><button onClick={() => zoom(1.33)} aria-label="Uzaklaş">－</button><button onClick={() => setView({ x: 0, y: 0, w: bounds.w, h: bounds.h })}>Sığdır</button></div>
         <div className="legend"><i style={{ background: '#2f5b45' }} />Satılık <i style={{ background: me.company.color }} />Senin <i style={{ background: '#5c5a52' }} />Sanayi <i className="pk" />Yeşil alan</div>
@@ -135,7 +137,7 @@ export function MapView({ me, refresh, openProject }: { me: any; refresh: () => 
               <h3>{cityDef.name}</h3>
               <p>Bir parsele dokun: imar bilgisi, fiyat ve satın alma seçenekleri burada görünür.</p>
               <p className="muted">Sürükle: kaydır · Tekerlek/iki parmak: yakınlaştır</p>
-              {locked && <p className="warn">Bu ülkede işlem için şube gerekir: 2 teslim edilmiş proje ve 60 itibar (A6 fazı).</p>}
+              {locked && <p className="warn">Bu ülkede işlem için şube gerekir: {COUNTRY[cityDef.countryCode].openRequirement.deliveredProjects} teslim, {COUNTRY[cityDef.countryCode].openRequirement.reputation} itibar. Ülkeler ekranından aç.</p>}
               <div className="row2"><Stat label="Satılık parsel" value={parcels.filter((p) => p.status === 'listed').length} /><Stat label="Senin parselin" value={parcels.filter((p) => p.owner_company_id === me.company.id).length} /></div>
             </div>
           )}
@@ -174,7 +176,7 @@ function ParcelPanel({ p, me, locked, onChange, openProject }: { p: any; me: any
       {p.status === 'listed' && (
         <div className="buybox">
           <Stat label="Satış fiyatı" value={tl(p.asking_price)} sub={`${tl(Number(p.asking_price) / area)}/m²`} />
-          {locked ? <p className="warn">Bu ülke kilitli: önce şube açmalısın.</p> : (
+          {locked ? <p className="warn">Bu ülke kilitli: önce Ülkeler ekranından şube açmalısın.</p> : (
             <>
               <button className="primary wide" disabled={!!busy || me.kpi.cash < Number(p.asking_price)} onClick={() => run('buy', () => post(`/api/parcels/${p.id}/buy`, {}, true), 'Arsa satın alındı').then((r) => r && onChange())}>
                 {me.kpi.cash < Number(p.asking_price) ? 'Nakit yetersiz' : 'Hemen satın al'}

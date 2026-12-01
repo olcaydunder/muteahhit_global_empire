@@ -566,3 +566,121 @@ describe('A5 otomasyon', () => {
     expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
   });
 });
+
+describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
+  const MIN = 60_000;
+  const coId = async (name: string) => (await db.query('SELECT id FROM companies WHERE name=$1', [name])).rows[0].id;
+  const acct = async (company: string, code: string) => Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0)::bigint v FROM journal_lines WHERE company_id=$1 AND account_code=$2`, [company, code])).rows[0].v);
+  it('CTRY-01 30 ülke, her birinde şehir ve parseller; Türkiye ana şube', async () => {
+    const o = (await req(A, 'GET', '/api/countries')).body;
+    expect(o.countries.length).toBe(30);
+    expect(o.countries.find((k: any) => k.code === 'TR').branch).not.toBeNull();
+    const cities = (await db.query('SELECT count(DISTINCT city_id)::int n, count(*)::int p FROM parcels')).rows[0];
+    expect(cities.n).toBe(30);
+    expect(cities.p).toBe(30 * 4 * 12 + 4 * 12);
+  });
+  it('CTRY-02 şube açma şartları; yeni ülkede başlangıç limitleri sıfırdan', async () => {
+    expect((await req(B, 'POST', '/api/branches', { country: 'AZ' })).body.code).toBe('REQUIREMENTS');
+    expect((await req(A, 'POST', '/api/branches', { country: 'DE' })).body.code).toBe('REQUIREMENTS');
+    const cash0 = (await req(A, 'GET', '/api/company')).body.kpi.cash;
+    const r = await req(A, 'POST', '/api/branches', { country: 'AZ' });
+    expect(r.status).toBe(200);
+    expect(r.body.limits).toEqual({ projects: 1, facilities: 2 });
+    expect((await req(A, 'GET', '/api/company')).body.kpi.cash).toBe(cash0 - 5_000_000_00);
+    expect((await req(A, 'POST', '/api/branches', { country: 'AZ' })).body.code).toBe('BRANCH_EXISTS');
+    const az = (await req(A, 'GET', '/api/countries')).body.countries.find((k: any) => k.code === 'AZ');
+    expect(az.branch.reputation).toBe(50);
+    expect(az.branch.delivered).toBe(0);
+    // Bakü'de parsel al, bir proje aç; ikinci proje sınıra takılır
+    const ps = (await req(A, 'GET', `/api/map/${az.cityId}`)).body.parcels.filter((x: any) => x.status === 'listed' && x.zoning !== 'sanayi' && x.zoning !== 'park').sort((a: any, b: any) => Number(a.asking_price) - Number(b.asking_price));
+    expect((await req(A, 'POST', `/api/parcels/${ps[0].id}/buy`)).status).toBe(200);
+    expect((await req(A, 'POST', `/api/parcels/${ps[1].id}/buy`)).status).toBe(200);
+    expect((await req(A, 'POST', '/api/projects', { parcelId: ps[0].id })).status).toBe(200);
+    expect((await req(A, 'POST', '/api/projects', { parcelId: ps[1].id })).body.code).toBe('BRANCH_LIMIT');
+    // B'nin Bakü şubesi yok
+    const p3 = (await req(B, 'GET', `/api/map/${az.cityId}`)).body.parcels.find((x: any) => x.status === 'listed');
+    expect((await req(B, 'POST', `/api/parcels/${p3.id}/buy`)).body.code).toBe('BRANCH_REQUIRED');
+    expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+  });
+  it('TND-01 dünya her ülkede açık ihale tutar; gerçek maliyet istemciye gitmez', async () => {
+    const { ensureTenders } = await import('../src/a6');
+    await ensureTenders(ctx);
+    await ensureTenders(ctx);
+    const n = (await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open'`)).rows[0].n;
+    expect(n).toBe(30 * 3);
+    const o = await req(A, 'GET', '/api/tenders');
+    expect(o.body.open.length).toBeGreaterThan(0);
+    expect(JSON.stringify(o.body)).not.toContain('real_cost');
+  });
+  it('TND-02 kapalı zarf: en düşük geçerli teklif kazanır; aşırı düşük elenir; teminatlar doğru', async () => {
+    const { closeTenders } = await import('../src/a6');
+    const id = 'TR-TEST1';
+    await db.query(`INSERT INTO tenders(id,world_id,country_code,seq,type_id,name,category,estimate,real_cost,duration_ms,min_reputation,min_delivered,opens_at,closes_at)
+      VALUES ($1,'ana-dunya','TR',100000,'okul','Test İlkokulu','Eğitim',2000000000,1700000000,$2,0,0,$3,$4)`, [id, 60 * MIN, new Date(T), new Date(T + 30 * MIN)]);
+    const a = await coId('Kaya Yapı'), b = await coId('Demir İnşaat');
+    const aCash0 = (await req(A, 'GET', '/api/company')).body.kpi.cash;
+    expect((await req(A, 'POST', `/api/tenders/${id}/bid`, { amount: 1_800_000_000 })).body.bond).toBe(54_000_000);
+    expect((await req(A, 'GET', '/api/company')).body.kpi.cash).toBe(aCash0 - 54_000_000);
+    const low = await req(A, 'POST', `/api/tenders/${id}/bid`, { amount: 1_400_000_000 });
+    expect(low.body.warning).toContain('aşırı düşük');
+    expect(await acct(a, '126')).toBe(42_000_000);
+    // B'nin nakdi az olabilir: kredi ile teminat
+    const bs = (await req(B, 'GET', '/api/company')).body;
+    if (bs.kpi.cash < 50_000_000) await req(B, 'POST', '/api/finance/loan/draw', { amount: Math.min(bs.loan.available, 100_000_000) });
+    expect((await req(B, 'POST', `/api/tenders/${id}/bid`, { amount: 1_600_000_000 })).status).toBe(200);
+    expect((await req(A, 'POST', `/api/tenders/${id}/bid`, { amount: 0 })).status).toBe(400);
+    T += 31 * MIN;
+    expect((await req(A, 'POST', `/api/tenders/${id}/bid`, { amount: 1_500_000_000 })).body.code).toBe('TENDER_CLOSED');
+    await closeTenders(ctx);
+    const t = (await db.query('SELECT * FROM tenders WHERE id=$1', [id])).rows[0];
+    expect(t.status).toBe('awarded');
+    expect(t.winner_company_id).toBe(b);
+    expect(Number(t.winning_bid)).toBe(1_600_000_000);
+    expect(await acct(a, '126')).toBe(0);
+    expect((await db.query(`SELECT status FROM tender_bids WHERE tender_id=$1 AND company_id=$2`, [id, a])).rows[0].status).toBe('invalid');
+    expect(await acct(b, '126')).toBe(48_000_000);
+  });
+  it('TND-03 taahhüt süreyle ilerler; idare teklif kadar öder; bitince teminat iadesi ve itibar', async () => {
+    const id = 'TR-TEST1';
+    const b = await coId('Demir İnşaat');
+    const rep0 = (await db.query('SELECT reputation, delivered_projects FROM companies WHERE id=$1', [b])).rows[0];
+    T += 30 * MIN;
+    await req(B, 'GET', '/api/tenders');
+    let t = (await db.query('SELECT * FROM tenders WHERE id=$1', [id])).rows[0];
+    expect(Number(t.progress)).toBeGreaterThan(0.4);
+    expect(Number(t.progress)).toBeLessThan(0.7);
+    T += 40 * MIN;
+    await req(B, 'GET', '/api/tenders');
+    t = (await db.query('SELECT * FROM tenders WHERE id=$1', [id])).rows[0];
+    expect(t.status).toBe('completed');
+    expect(await acct(b, '604')).toBe(-1_600_000_000);
+    expect(await acct(b, '622')).toBe(Number(t.contract_cost));
+    expect(await acct(b, '126')).toBe(0);
+    const rep1 = (await db.query('SELECT reputation, delivered_projects FROM companies WHERE id=$1', [b])).rows[0];
+    expect(rep1.delivered_projects).toBe(rep0.delivered_projects + 1);
+    expect(rep1.reputation).toBe(Math.min(100, rep0.reputation + 4));
+    expect((await db.query(`SELECT delivered FROM branches WHERE company_id=$1 AND country_code='TR'`, [b])).rows[0].delivered).toBe(1);
+    expect((await req(B, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+    // iş deneyimi kazanan B artık şube açabilir
+    expect((await req(B, 'GET', '/api/countries')).body.countries.find((k: any) => k.code === 'AZ').eligible).toBe(true);
+  });
+  it('TND-04 teklif geri çekilince teminat iade edilir; şubesiz ülkenin ihalesine teklif verilemez', async () => {
+    const { ensureTenders, closeTenders } = await import('../src/a6');
+    await closeTenders(ctx); await ensureTenders(ctx);
+    expect((await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open' AND country_code='DE'`)).rows[0].n).toBe(3);
+    const t = (await req(A, 'GET', '/api/tenders?country=TR')).body.open.find((x: any) => x.min_reputation <= 50 && x.min_delivered <= 1);
+    const a = await coId('Kaya Yapı');
+    if (t) {
+      expect((await req(A, 'POST', `/api/tenders/${t.id}/bid`, { amount: Number(t.estimate) })).status).toBe(200);
+      expect(await acct(a, '126')).toBeGreaterThan(0);
+      expect((await req(A, 'POST', `/api/tenders/${t.id}/withdraw`)).status).toBe(200);
+      expect(await acct(a, '126')).toBe(0);
+    }
+    const de = (await req(A, 'GET', '/api/tenders?country=DE')).body.open[0];
+    expect((await req(A, 'POST', `/api/tenders/${de.id}/bid`, { amount: Number(de.estimate) })).body.code).toBe('BRANCH_REQUIRED');
+  });
+  it('tüm defter dengede (A6 sonrası)', async () => {
+    const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
+    expect(r.rowCount).toBe(0);
+  });
+});

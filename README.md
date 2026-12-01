@@ -18,6 +18,7 @@ Kalıcı, çok oyunculu, sunucu otoriteli inşaat ve iş imparatorluğu oyunu. T
 - Arsa pazarı (A4): oyuncular arası arsa alım-satımı, %2 komisyon.
 - Kiralama (A4): satılmamış daireden günlük kira geliri.
 - Sanayi (A5): 188 sektör, üretim zinciri, dünya pazarı, depo, Ar-Ge, otomatik alım-satım.
+- Ülkeler ve ihaleler (A6): 30 ülke, şube, ülke bazlı limitler, kamu ihaleleri.
 
 ## Çalıştırma (geliştirme)
 ```

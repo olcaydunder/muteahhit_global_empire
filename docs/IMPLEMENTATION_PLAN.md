@@ -7,6 +7,6 @@
 | A3 | İnşaat WBS, hakediş, tamamlanma, satış kuyruğu, pazarlık, finans, sıralama | Bitti |
 | A4 | Ekip (satış danışmanı, mimar, şantiye şefi), satış yetkisi devri, oyuncular arası arsa pazarı, kiralama | Bitti |
 | A5 | 188 sektör (tarım, hayvancılık, orman, maden, yapı malzemesi, metal, kimya, tekstil, mobilya, gıda, enerji, otomotiv, lojistik, turizm, perakende, teknoloji, sağlık, eğitim, hizmet), 194 ürün, üretim zinciri, dünya pazarı, Ar-Ge, otomasyon | Bitti |
-| A6 | Ülkeler/şubeler (30 ülke), kamu ihaleleri | Planlı |
+| A6 | 30 ülke (her birinde şehir ve 4 semt), şube açma, ülke bazlı itibar ve başlangıç limitleri, kamu ihaleleri (kapalı zarf, teminat, taahhüt) | Bitti |
 | A7 | Lig, turnuva, mesajlaşma, arkadaşlık | Planlı |
 | A8 | Android APK, sosyal giriş, reklam/mağaza (ayrı izinle) | Planlı |

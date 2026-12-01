@@ -8,6 +8,7 @@ import { accountFromToken, login, logout, logoutAll, rateLimit, register } from 
 import * as G from './game';
 import * as A4 from './a4';
 import * as A5 from './a5';
+import * as A6 from './a6';
 import type { Ctx } from './game';
 
 const COOKIE = 'mge_oturum';
@@ -145,6 +146,13 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/research', async (req) => { const a = await auth(req); return A5.doResearch(ctx, a.id, B(req).category); });
   app.post('/api/goods/sell', async (req) => { const a = await auth(req); return A5.sellGoods(ctx, a.id, B(req).sku, B(req).qty); });
   app.post('/api/goods/buy', async (req) => { const a = await auth(req); return A5.buyGoods(ctx, a.id, B(req).sku, B(req).qty); });
+
+  // ---- A6: ülkeler, şubeler, kamu ihaleleri ----
+  app.get('/api/countries', async (req) => { const a = await auth(req); return A6.countriesOverview(ctx, a.id); });
+  app.post('/api/branches', async (req) => { const a = await auth(req); return A6.openBranch(ctx, a.id, B(req).country); });
+  app.get('/api/tenders', async (req) => { const a = await auth(req); return A6.tendersOverview(ctx, a.id, (req.query as any)?.country); });
+  app.post('/api/tenders/:id/bid', async (req) => { const a = await auth(req); return A6.submitBid(ctx, a.id, P(req).id, B(req).amount); });
+  app.post('/api/tenders/:id/withdraw', async (req) => { const a = await auth(req); return A6.withdrawBid(ctx, a.id, P(req).id); });
 
   app.all('/api/*', async () => { throw new DomainError('NOT_FOUND', 'Uç nokta bulunamadı', 404); });
 

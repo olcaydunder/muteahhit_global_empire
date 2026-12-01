@@ -8,7 +8,7 @@ import {
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
 import { cashOf, post } from './ledger';
-import { companyOf, settleCompany, type Ctx } from './game';
+import { branchUsage, companyOf, countryOfCity, requireBranch, settleCompany, type Ctx } from './game';
 import { cycleMs, researchLevel, sellToWorld, takeInventory } from './production';
 
 const BUILD_MIN = 10; // tesis kurulum süresi (gerçek dakika × zaman katsayısı)
@@ -35,7 +35,7 @@ export async function industryOverview(ctx: Ctx, accountId: string) {
   const res = new Map<string, number>((await ctx.db.query('SELECT category, level FROM research WHERE company_id=$1', [coId])).rows.map((r) => [r.category, r.level]));
   const sold = await soldToday(ctx.db as any, gameDay(now));
   const parcels = (await ctx.db.query(
-    `SELECT p.id, p.no, p.district_id FROM parcels p WHERE p.owner_company_id=$1 AND p.status='owned' AND p.zoning='sanayi'
+    `SELECT p.id, p.no, p.district_id, p.city_id FROM parcels p WHERE p.owner_company_id=$1 AND p.status='owned' AND p.zoning='sanayi'
        AND NOT EXISTS (SELECT 1 FROM facilities f WHERE f.parcel_id=p.id AND f.status<>'closed')
        AND NOT EXISTS (SELECT 1 FROM market_listings m WHERE m.parcel_id=p.id AND m.status='active')`, [coId])).rows;
   return {
@@ -47,7 +47,7 @@ export async function industryOverview(ctx: Ctx, accountId: string) {
       const spec = cycleSpec(s, f.level, r);
       const period = cycleMs(s.cycleMin, ctx.timeFactor);
       return {
-        id: f.id, name: f.name, sectorId: s.id, sectorName: s.name, category: s.category, site: f.site, siteName: SITE_NAMES[f.site as keyof typeof SITE_NAMES],
+        id: f.id, name: f.name, countryCode: f.country_code, sectorId: s.id, sectorName: s.name, category: s.category, site: f.site, siteName: SITE_NAMES[f.site as keyof typeof SITE_NAMES],
         parcelId: f.parcel_id, level: f.level, status: f.status, starved: f.starved, bookValue: Number(f.book_value), produced: Number(f.produced),
         readyAt: f.ready_at, nextCycleAt: new Date(new Date(f.last_cycle_at).getTime() + period).toISOString(), cycleMs: period,
         output: { sku: s.output, name: SKU[s.output].name, unit: SKU[s.output].unit, perCycle: spec.out, service: SKU[s.output].service },
@@ -107,6 +107,14 @@ export async function buildFacility(ctx: Ctx, accountId: string, b: any) {
   return withTx(ctx.db, async (c) => {
     const co = await companyOf(c, accountId, true);
     if (co.reputation < s.minReputation) throw new DomainError('REPUTATION_REQUIRED', `Bu sektör için en az ${s.minReputation} itibar gerekir (şu an ${co.reputation})`, 403);
+    let country = typeof b?.countryCode === 'string' ? b.countryCode : co.home_country;
+    if (parcelId) {
+      const pc = (await c.query('SELECT city_id FROM parcels WHERE id=$1', [parcelId])).rows[0];
+      if (pc) country = countryOfCity(pc.city_id).code;
+    }
+    await requireBranch(c, co, country);
+    const usage = await branchUsage(c, co, country);
+    if (usage.facilities >= usage.limits.facilities) throw new DomainError('BRANCH_LIMIT', `Bu ülkede en çok ${usage.limits.facilities} tesis işletebilirsin; proje teslim ettikçe sınır artar`, 409);
     if (parcelId) {
       if (s.site !== 'osb') throw new DomainError('VALIDATION', 'Kendi sanayi parselin yalnız fabrika türü tesisler için kullanılır');
       const p = (await c.query('SELECT * FROM parcels WHERE id=$1 FOR UPDATE', [parcelId])).rows[0];
@@ -123,8 +131,8 @@ export async function buildFacility(ctx: Ctx, accountId: string, b: any) {
     let r;
     try {
       r = await c.query(
-        `INSERT INTO facilities(company_id,sector_id,name,site,parcel_id,book_value,ready_at,last_cycle_at,opened_day) VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8) RETURNING id`,
-        [co.id, s.id, name, s.site, parcelId, s.setupCost, new Date(ready), gameDay(now)]);
+        `INSERT INTO facilities(company_id,sector_id,name,site,parcel_id,book_value,ready_at,last_cycle_at,opened_day,country_code) VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) RETURNING id`,
+        [co.id, s.id, name, s.site, parcelId, s.setupCost, new Date(ready), gameDay(now), country]);
     } catch (e: any) { if (e?.code === '23505') throw new DomainError('PARCEL_BUSY', 'Bu parselde zaten tesis var', 409); throw e; }
     await post(c, co.id, now, { source: 'facility-build', sourceId: r.rows[0].id, description: `${name} kurulumu (${s.name})`, lines: [{ acct: ACCOUNTS.PLANT, debit: s.setupCost }, { acct: ACCOUNTS.CASH, credit: s.setupCost }] });
     return { id: r.rows[0].id, name, readyAt: new Date(ready).toISOString() };

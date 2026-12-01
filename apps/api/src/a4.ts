@@ -8,7 +8,7 @@ import {
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
 import { cashOf, post } from './ledger';
-import { STEP, closeQueue, companyOf, districtOf, notify, ownProject, sellUnit, staffSkill, type Ctx } from './game';
+import { STEP, closeQueue, companyOf, districtOf, notify, ownProject, projectReputation, sellUnit, staffSkill, type Ctx } from './game';
 
 // ---------------- ekip ----------------
 export async function staffInfo(ctx: Ctx, accountId: string) {
@@ -107,6 +107,7 @@ export async function autoSales(ctx: Ctx) {
       if (!q || !p.auto_sales) return;
       const skill = await staffSkill(c, co.id, 'satis');
       if (!skill) return;
+      const projRep = await projectReputation(c, co.id, p.id);
       const now = ctx.now();
       const leads = (await c.query(`SELECT * FROM leads WHERE project_id=$1 AND status='WAITING' AND expires_at > $2 ORDER BY seq FOR UPDATE`, [p.id, new Date(now)])).rows;
       let pending = q.pending_count;
@@ -127,7 +128,7 @@ export async function autoSales(ctx: Ctx) {
         let price = list;
         for (let round = 0; round < SALES.maxRounds; round++) {
           if (customer >= floor && customer >= price - STEP) { price = customer; result = 'sold'; reason = 'Danışman müşteri teklifini kabul etti'; break; }
-          const d = decideOffer({ leadId: l.id, round, price, fair: Number(u.market_value), hidden: Number(l.hidden_budget), lastCustomerOffer: customer, fit: u.layout === l.pref_layout ? Number(l.fit) : 0.5, urgency: Number(l.urgency), reputation: co.reputation / 100, salesSkill: effects.salesSkill(skill), financingRisk: l.credit ? 0.3 : 0.1, patience: l.patience, step: STEP });
+          const d = decideOffer({ leadId: l.id, round, price, fair: Number(u.market_value), hidden: Number(l.hidden_budget), lastCustomerOffer: customer, fit: u.layout === l.pref_layout ? Number(l.fit) : 0.5, urgency: Number(l.urgency), reputation: projRep, salesSkill: effects.salesSkill(skill), financingRisk: l.credit ? 0.3 : 0.1, patience: l.patience, step: STEP });
           await c.query('INSERT INTO lead_offers(lead_id,round,price,unit_id,outcome,counter,probability,reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING', [l.id, round, price, u.id, d.outcome, d.counter ?? null, d.p, d.reason]);
           if (d.outcome === 'accept') { result = 'sold'; reason = d.reason; break; }
           if (d.outcome === 'reject') { reason = d.reason; break; }

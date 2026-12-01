@@ -8,16 +8,20 @@ import { FinanceView } from './screens/Finance';
 import { StaffView } from './screens/Staff';
 import { MarketView } from './screens/Market';
 import { IndustryView } from './screens/Industry';
+import { CountriesView } from './screens/Countries';
+import { TendersView } from './screens/Tenders';
 
 export type Me = Awaited<ReturnType<typeof loadMe>>;
 const loadMe = () => get<any>('/api/auth/me');
 
-type Screen = 'genel' | 'harita' | 'projeler' | 'sanayi' | 'ekip' | 'pazar' | 'finans' | 'siralama';
+type Screen = 'genel' | 'harita' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'siralama';
 const NAV: { id: Screen; label: string; icon: string }[] = [
   { id: 'genel', label: 'Genel', icon: '◧' },
   { id: 'harita', label: 'Harita', icon: '⌖' },
   { id: 'projeler', label: 'Projeler', icon: '▥' },
   { id: 'sanayi', label: 'Sanayi', icon: '⚙' },
+  { id: 'ihale', label: 'İhale', icon: '⚖' },
+  { id: 'ulkeler', label: 'Ülkeler', icon: '◍' },
   { id: 'ekip', label: 'Ekip', icon: '☺' },
   { id: 'pazar', label: 'Pazar', icon: '⇄' },
   { id: 'finans', label: 'Finans', icon: '₺' },
@@ -25,8 +29,6 @@ const NAV: { id: Screen; label: string; icon: string }[] = [
 ];
 // Sonraki fazlar: dürüstçe kilitli gösterilir, sahte içerik yok.
 const LOCKED = [
-  { label: 'Ülkeler', icon: '◍', phase: 'A6', note: 'Şube açma ve Almanya/Berlin pazarı' },
-  { label: 'İhale', icon: '⚖', phase: 'A6', note: 'Kamu ihaleleri ve yüklenici puanı' },
   { label: 'Lig', icon: '🏆', phase: 'A7', note: 'Sezonluk ligler ve turnuvalar' },
   { label: 'Mesaj', icon: '✉', phase: 'A7', note: 'Arkadaşlar, sohbet ve ortaklık teklifleri' },
 ];
@@ -147,6 +149,7 @@ function CompanySetup({ me, onDone }: { me: any; onDone: () => void }) {
 function Shell({ me, refresh }: { me: any; refresh: () => void }) {
   const [screen, setScreen] = useState<Screen>(() => (localStorage.getItem('mge.screen') as Screen) || 'genel');
   const [projectId, setProjectId] = useState<string | null>(null);
+  const [mapCity, setMapCity] = useState('ist');
   const [lockedInfo, setLockedInfo] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
   const now = useNow(1000);
@@ -185,7 +188,9 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
       </nav>
       <main className="center">
         {screen === 'genel' && <Overview me={me} go={setScreen} openProject={openProject} />}
-        {screen === 'harita' && <MapView me={me} refresh={refresh} openProject={openProject} />}
+        {screen === 'harita' && <MapView me={me} refresh={refresh} openProject={openProject} city={mapCity} setCity={setMapCity} />}
+        {screen === 'ulkeler' && <CountriesView me={me} refresh={refresh} goMap={(c) => { setMapCity(c); setScreen('harita'); }} />}
+        {screen === 'ihale' && <TendersView me={me} refresh={refresh} />}
         {screen === 'projeler' && <ProjectsView me={me} refresh={refresh} projectId={projectId} setProjectId={setProjectId} goMap={() => setScreen('harita')} />}
         {screen === 'sanayi' && <IndustryView me={me} refresh={refresh} />}
         {screen === 'ekip' && <StaffView refresh={refresh} />}
@@ -202,7 +207,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         <div className="drawer" role="dialog" aria-label="Bildirimler">
           <header><b>Bildirimler</b><button className="ghost icon" onClick={() => setBell(false)}>✕</button></header>
           {me.notifications.length ? me.notifications.map((n: any) => (
-            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref === 'market') setScreen('pazar'); else if (n.ref === 'facilities') setScreen('sanayi'); }}>
+            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref === 'market') setScreen('pazar'); else if (n.ref === 'facilities') setScreen('sanayi'); else if (n.ref === 'tenders') setScreen('ihale'); }}>
               <b>{n.message}</b><small>{new Date(n.created_at).toLocaleString('tr-TR')}</small>
             </button>
           )) : <Empty title="Bildirim yok" />}

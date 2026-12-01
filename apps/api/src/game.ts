@@ -3,13 +3,14 @@
  * Kilit sırası: şirket → satış kuyruğu → proje → parsel/daire/müşteri.
  */
 import {
-  ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, DISTRICTS, DomainError, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS,
+  ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, COUNTRY, DISTRICTS, DomainError, branchLimits, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS,
   checkDesign, decideOffer, defaultDesign, estimateCost, gameDay, generateUnits, generateWbs, makeLead,
   onSlotFreed, projectQuality, queueArrivals, rng, unitMarketValue, effects, roleSkill, dailyRent, type DesignInput, type ParcelGeom, type StaffRole,
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { balance, balances, cashOf, post, statements } from './ledger';
 import { accrueFacilitiesDay, settleProduction } from './production';
+import { settleContracts } from './contracts';
 
 export interface Ctx { db: Db; now: () => number; timeFactor: number }
 
@@ -30,7 +31,7 @@ function parcelGeom(p: any): ParcelGeom {
   return { areaM2: Number(p.area_m2), frontageM: Number(p.frontage_m), depthM: Number(p.depth_m), kaks: Number(p.kaks), taks: Number(p.taks), maxFloors: p.max_floors, zoning: p.zoning, groundRisk: p.ground_risk };
 }
 export const districtOf = (id: string) => DISTRICTS.find((d) => d.id === id)!;
-const countryOfCity = (cityId: string) => COUNTRIES.find((k) => k.code === CITIES.find((c) => c.id === cityId)!.countryCode)!;
+export const countryOfCity = (cityId: string) => COUNTRIES.find((k) => k.code === CITIES.find((c) => c.id === cityId)!.countryCode)!;
 
 export async function idem<T>(c: Tx, companyId: string, kind: string, key: string | undefined, payload: unknown, fn: () => Promise<T>): Promise<T> {
   if (!key) return fn();
@@ -44,6 +45,33 @@ export async function idem<T>(c: Tx, companyId: string, kind: string, key: strin
   const res = await fn();
   await c.query('INSERT INTO idempotency_keys(company_id,kind,key,request_hash,response) VALUES ($1,$2,$3,$4,$5)', [companyId, kind, key, h, JSON.stringify(res ?? null)]);
   return res;
+}
+
+/** Şube (ülke) kaydı; yoksa null. */
+export async function branchOf(c: Tx | Db, companyId: string, countryCode: string) {
+  return (await c.query('SELECT * FROM branches WHERE company_id=$1 AND country_code=$2', [companyId, countryCode])).rows[0] ?? null;
+}
+export async function requireBranch(c: Tx, co: any, countryCode: string) {
+  const b = await branchOf(c, co.id, countryCode);
+  if (!b) {
+    const k = COUNTRY[countryCode];
+    const r = k.openRequirement;
+    throw new DomainError('BRANCH_REQUIRED', `${k.flag} ${k.name} için önce şube açmalısın (Ülkeler ekranı: ${r.deliveredProjects} teslim, ${r.reputation} itibar)`, 403);
+  }
+  return b;
+}
+/** Projenin bulunduğu ülkedeki şube itibarı (0..1). */
+export async function projectReputation(c: Tx, companyId: string, projectId: string) {
+  const r = await c.query(`SELECT b.reputation FROM projects p JOIN parcels pa ON pa.id=p.parcel_id JOIN cities ci ON ci.id=pa.city_id JOIN branches b ON b.company_id=p.company_id AND b.country_code=ci.country_code WHERE p.id=$1 AND p.company_id=$2`, [projectId, companyId]);
+  return (r.rows[0]?.reputation ?? 50) / 100;
+}
+/** Ülkedeki aktif proje ve tesis sayısı, başlangıç limitleriyle. */
+export async function branchUsage(c: Tx | Db, co: any, countryCode: string) {
+  const b = await branchOf(c, co.id, countryCode);
+  const projects = Number((await c.query(`SELECT count(*) FROM projects p JOIN parcels pa ON pa.id=p.parcel_id JOIN cities ci ON ci.id=pa.city_id WHERE p.company_id=$1 AND ci.country_code=$2 AND p.status NOT IN ('completed','cancelled')`, [co.id, countryCode])).rows[0].count);
+  const facilities = Number((await c.query(`SELECT count(*) FROM facilities WHERE company_id=$1 AND country_code=$2 AND status<>'closed'`, [co.id, countryCode])).rows[0].count);
+  const limits = branchLimits(countryCode === co.home_country, b?.delivered ?? 0);
+  return { branch: b, projects, facilities, limits };
 }
 
 /** Şirketin roldeki etkin beceri puanı (0..100). */
@@ -76,6 +104,7 @@ export async function createCompany(ctx: Ctx, accountId: string, b: any) {
       throw e;
     }
     const co = r.rows[0];
+    await c.query('INSERT INTO branches(company_id,country_code,reputation,delivered) VALUES ($1,$2,$3,0)', [co.id, co.home_country, co.reputation]);
     await post(c, co.id, now, { source: 'opening', sourceId: co.id, description: `Başlangıç sermayesi (${sc.name})`, lines: [{ acct: ACCOUNTS.CASH, debit: sc.cash }, { acct: ACCOUNTS.EQUITY, credit: sc.cash }] });
     await notify(c, co.id, 'bilgi', 'Şirketin kuruldu. Haritadan bir arsa seçerek ilk projeni başlat.', 'map', 'welcome');
     return co;
@@ -134,6 +163,7 @@ export async function settleCompany(ctx: Ctx, companyId: string) {
     const co = (await c.query('SELECT * FROM companies WHERE id=$1 FOR UPDATE', [companyId])).rows[0];
     if (!co) return;
     await settleProduction(c, co.id, now, ctx.timeFactor);
+    await settleContracts(c, co, now);
     await accrue(c, co, now);
     const ps = (await c.query(`SELECT * FROM projects WHERE company_id=$1 AND status IN ('permit_pending','construction') ORDER BY created_at FOR UPDATE`, [companyId])).rows;
     for (const p of ps) {
@@ -207,7 +237,9 @@ async function completeProject(c: Tx, co: any, p: any, at: number) {
   await post(c, co.id, at, { source: 'complete', sourceId: p.id, projectId: p.id, description: `${p.name}: tamamlandı, stoka aktarıldı`, lines: [{ acct: ACCOUNTS.STOCK, debit: wip }, { acct: ACCOUNTS.WIP, credit: wip }] });
   await c.query(`UPDATE projects SET status='ready', completed_at=$2, quality=$3 WHERE id=$1`, [p.id, new Date(at), q]);
   await c.query('INSERT INTO sales_queues(project_id) VALUES ($1) ON CONFLICT DO NOTHING', [p.id]);
-  await c.query('UPDATE companies SET delivered_projects=delivered_projects+1, reputation=LEAST(100, reputation + $2) WHERE id=$1', [co.id, q >= 70 ? 3 : q >= 55 ? 1 : -2]);
+  const repDelta = q >= 70 ? 3 : q >= 55 ? 1 : -2;
+  await c.query('UPDATE companies SET delivered_projects=delivered_projects+1, reputation=LEAST(100, GREATEST(0, reputation + $2)) WHERE id=$1', [co.id, repDelta]);
+  await c.query(`UPDATE branches b SET delivered=delivered+1, reputation=LEAST(100, GREATEST(0, b.reputation + $3)) FROM cities ci WHERE ci.id=$2 AND b.company_id=$1 AND b.country_code=ci.country_code`, [co.id, parcel.city_id, repDelta]);
   await notify(c, co.id, 'firsat', `${p.name} tamamlandı (kalite ${q}). Daireleri fiyatla ve satışa aç.`, `project:${p.id}`, `done-${p.id}`);
 }
 
@@ -217,7 +249,7 @@ async function buyParcelTx(c: Tx, co: any, parcelId: string, price: number | nul
   if (!p) throw new DomainError('NOT_FOUND', 'Parsel bulunamadı', 404);
   if (p.status !== 'listed') throw new DomainError('PARCEL_NOT_AVAILABLE', p.owner_company_id === co.id ? 'Bu parsel zaten senin' : 'Bu parsel satışta değil', 409);
   const country = countryOfCity(p.city_id);
-  if (country.code !== co.home_country) throw new DomainError('BRANCH_REQUIRED', `${country.name} için önce şube açmalısın (2 teslim edilmiş proje ve 60 itibar; A6 fazında açılıyor)`, 403);
+  await requireBranch(c, co, country.code);
   const amount = price ?? Number(p.asking_price);
   const cash = await cashOf(c, co.id);
   if (cash < amount) throw new DomainError('INSUFFICIENT_CASH', 'Nakit yetersiz', 409);
@@ -271,6 +303,8 @@ export async function createProject(ctx: Ctx, accountId: string, parcelId: strin
     const p = (await c.query('SELECT * FROM parcels WHERE id=$1 FOR UPDATE', [parcelId])).rows[0];
     if (!p || p.owner_company_id !== co.id) throw new DomainError('NOT_OWNER', 'Bu parsel senin değil', 403);
     if (p.status !== 'owned') throw new DomainError('PARCEL_IN_PROJECT', 'Bu parselde aktif bir proje var', 409);
+    const usage = await branchUsage(c, co, countryOfCity(p.city_id).code);
+    if (usage.projects >= usage.limits.projects) throw new DomainError('BRANCH_LIMIT', `Bu ülkede aynı anda en çok ${usage.limits.projects} proje yürütebilirsin; teslim ettikçe sınır artar`, 409);
     const onMarket = await c.query(`SELECT 1 FROM market_listings WHERE parcel_id=$1 AND status='active'`, [p.id]);
     if (onMarket.rowCount) throw new DomainError('PARCEL_ON_MARKET', 'Parsel pazarda satışta; önce ilanı kaldır', 409);
     if (p.zoning === 'sanayi') throw new DomainError('INVALID_ZONING', 'Sanayi parselinde konut projesi yapılamaz (fabrikalar A5 fazında)', 409);
@@ -522,7 +556,7 @@ export async function respondLead(ctx: Ctx, accountId: string, leadId: string, b
     if (!Number.isSafeInteger(price) || price <= 0) throw new DomainError('INVALID_AMOUNT', 'Geçersiz fiyat');
     const last = (await c.query('SELECT * FROM lead_offers WHERE lead_id=$1 ORDER BY round DESC LIMIT 1', [l.id])).rows[0];
     if (last && Number(last.price) === price && last.unit_id === u.id) return { outcome: last.outcome, counter: last.counter, p: Number(last.probability), reason: last.reason, repeated: true };
-    const reputation = co.reputation / 100;
+    const reputation = await projectReputation(c, co.id, l.project_id);
     const d = decideOffer({ leadId: l.id, round: l.rounds, price, fair: Number(u.market_value), hidden: Number(l.hidden_budget), lastCustomerOffer: Number(l.customer_offer), fit: u.layout === l.pref_layout ? Number(l.fit) : 0.5, urgency: Number(l.urgency), reputation, salesSkill: effects.salesSkill(await staffSkill(c, co.id, 'satis')), financingRisk: l.credit ? 0.3 : 0.1, patience: l.patience, step: STEP });
     await c.query('INSERT INTO lead_offers(lead_id,round,price,unit_id,outcome,counter,probability,reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [l.id, l.rounds, price, u.id, d.outcome, d.counter ?? null, d.p, d.reason]);
     if (d.outcome === 'accept') { const r = await sellUnit(c, co, l, u, price, now); return { outcome: 'sold', p: d.p, reason: d.reason, ...r }; }
@@ -646,6 +680,7 @@ export async function summary(ctx: Ctx, accountId: string) {
     const projects = (await c.query('SELECT id,name,status FROM projects WHERE company_id=$1 AND status<>$2', [co.id, 'cancelled'])).rows;
     return {
       company: { id: co.id, name: co.name, shortName: co.short_name, color: co.color, scenario: co.scenario, reputation: co.reputation, deliveredProjects: co.delivered_projects, homeCountry: co.home_country },
+      branches: (await c.query('SELECT country_code, reputation, delivered FROM branches WHERE company_id=$1 ORDER BY opened_at', [co.id])).rows,
       kpi: { cash: b[ACCOUNTS.CASH] ?? 0, debt: loan.outstanding + payables + Math.max(0, -(b[ACCOUNTS.INTEREST_PAYABLE] ?? 0)), netWorth: st.netWorth, payables, activeProjects: projects.filter((p) => p.status !== 'completed').length, balanced: st.balanced },
       loan, statements: { ...st, balances: b }, notifications: notes, projects,
     };
@@ -749,6 +784,7 @@ export async function settleAll(ctx: Ctx) {
   const ids = (await ctx.db.query(
     `SELECT DISTINCT c.id FROM companies c LEFT JOIN projects p ON p.company_id=c.id AND p.status IN ('permit_pending','construction')
      WHERE p.id IS NOT NULL OR c.last_accrual_day < $1
+        OR EXISTS (SELECT 1 FROM tenders t WHERE t.winner_company_id=c.id AND t.status='awarded')
         OR EXISTS (SELECT 1 FROM facilities f WHERE f.company_id=c.id AND ((f.status='building' AND f.ready_at <= $2) OR (f.status='active' AND f.last_cycle_at <= $3)))`,
     [gameDay(now), new Date(now), new Date(now - Math.round(10 * 60_000 * ctx.timeFactor))])).rows;
   for (const r of ids) await settleCompany(ctx, r.id);

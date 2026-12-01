@@ -336,3 +336,24 @@ button.small { padding: 3px 8px; font-size: 12px; }
 @media (max-height: 520px) { .newfac { grid-template-columns: minmax(0, 1fr) 240px; } .io { grid-template-columns: 1fr; } }
 .autos { display: grid; gap: 4px; }
 .autos .check { font-size: 12px; color: var(--text); align-items: center; }
+
+/* ülkeler ve ihaleler */
+.countries, .tenders { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 10px; min-height: 0; }
+.worldmap { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; min-height: 0; }
+.wsvg { width: 100%; height: auto; max-height: 52vh; }
+.cont { fill: #4d6680; font: 600 11px var(--font); text-anchor: middle; pointer-events: none; }
+.cpin { cursor: pointer; }
+.cpin.sel circle { stroke: #fff; }
+.cname { fill: #e8eef5; font: 700 11px var(--font); pointer-events: none; paint-order: stroke; stroke: #0d141d; stroke-width: 3px; }
+.clist { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; align-content: start; }
+.citem { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; text-align: left; padding: 6px 8px; font-size: 12px; }
+.citem i { width: 10px; height: 10px; border-radius: 50%; }
+.citem.on { border-color: var(--acc); }
+.reqs { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+.tlist { overflow: auto; }
+.tlist select, .citysel { width: auto; }
+.contracts { display: grid; gap: 8px; margin-bottom: 12px; }
+.contract { display: grid; gap: 4px; background: var(--panel2); border: 1px solid var(--ok); border-radius: 8px; padding: 8px; }
+.contract small { color: var(--muted); }
+.res { padding: 3px 0; border-bottom: 1px solid var(--line); }
+@media (max-height: 520px) { .countries, .tenders { grid-template-columns: minmax(0, 1fr) 240px; } .wsvg { max-height: 40vh; } }

@@ -36,3 +36,9 @@ IND-06,Kendi sanayi parselinde fabrika; parsel başına bir tesis,a5.ts buildFac
 MKT-02,Dünya pazarı: arz-talebe göre fiyat; ithal alım,production.ts sellToWorld + a5.ts,api.test.ts MKT-02 + domain.test.ts,geçti
 BAL-01,Her sektör ithal girdiyle bile kârlı ve ≤120 günde amorti,sectors.ts calibrate,domain.test.ts,geçti
 AUTO-02,Otomatik girdi alımı ve otomatik satış,production.ts,api.test.ts AUTO-02,geçti
+CTRY-01,30 ülke; her ülkede şehir ve 48 parsel,packages/domain/src/catalog.ts + db.ts seed,api.test.ts CTRY-01,geçti
+CTRY-02,Şube şartları; yeni ülkede başlangıç limitleri sıfırdan (1 proje / 2 tesis / yerel itibar 50),a6.ts openBranch + game.ts branchUsage,api.test.ts CTRY-02,geçti
+TND-01,Her ülkede sürekli 3 açık ihale; gerçek maliyet gizli,a6.ts ensureTenders,api.test.ts TND-01,geçti
+TND-02,Kapalı zarf; en düşük geçerli teklif; aşırı düşük elenir; geçici teminat,a6.ts submitBid/closeTenders,api.test.ts TND-02,geçti
+TND-03,Taahhüt süreyle ilerler; hakediş; bitince teminat iadesi + itibar + iş deneyimi,contracts.ts,api.test.ts TND-03,geçti
+TND-04,Teklif geri çekme ve şubesiz ülke engeli,a6.ts withdrawBid,api.test.ts TND-04,geçti

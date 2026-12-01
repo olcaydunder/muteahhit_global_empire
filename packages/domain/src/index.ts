@@ -7,3 +7,4 @@ export * from './world';
 export * from './time';
 export * from './staff';
 export * from './sectors';
+export * from './tenders';
