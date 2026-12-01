@@ -40,7 +40,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   });
   app.addHook('onSend', async (_req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
-    reply.header('Referrer-Policy', 'same-origin');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin'); // harita sağlayıcıları Referer ister
     reply.header('X-Frame-Options', 'SAMEORIGIN');
     return payload;
   });

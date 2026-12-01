@@ -29,8 +29,10 @@ export function MapView({ me, refresh, openProject, city, setCity }: { me: any; 
     if (!boxRef.current || mapRef.current) return;
     const m = L.map(boxRef.current, { zoomControl: false, attributionControl: true, minZoom: 3, maxZoom: 19, preferCanvas: false });
     L.control.zoom({ position: 'bottomright' }).addTo(m);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları',
+    // CARTO Voyager: OpenStreetMap verisinden üretilmiş, uygulamalarda kullanılabilen ücretsiz döşemeler (API anahtarı yok)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19, subdomains: 'abcd', detectRetina: false,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
     }).addTo(m);
     layerRef.current = L.layerGroup().addTo(m);
     labelRef.current = L.layerGroup().addTo(m);
