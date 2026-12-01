@@ -31,6 +31,11 @@ Arsa → tasarım → ruhsat → inşaat → tamamlanma → satış/pazarlık �
 - Bekleyen (sahibinin hesabı gerekir): Google/Facebook geliştirici anahtarları, AdMob reklamları, Google Play üzerinden ücretli reklam kaldırma, Play Store yayını (imza anahtarı). Gerçek ödeme, belgedeki kural gereği ayrı onay olmadan açılmaz.
 - Hukuki not: Aydınlatma metnindeki veri sorumlusu bilgisi (ad/unvan, adres) yayından önce tamamlanmalıdır; bu metin hukuki danışmanlık değildir.
 
+## Yayın (1 Aralık 2026)
+- Hostinger VPS "OYUN SUNUCULARI" (Ubuntu 24.04) üzerine `infra/install.sh` ile kuruldu. Servis: `muteahhit` (port 8095), PostgreSQL 16 yerel, günlük yedek `/var/backups/muteahhit`.
+- HTTPS adres: https://muteahhit.201-18-215-185.sslip.io (Caddy, ayrı dosya `/etc/caddy/muteahhit.caddy`; diğer servislere dokunulmadı, hepsi çalışır durumda doğrulandı).
+- Android APK aynı sunucuda `infra/build-apk.sh` ile derleniyor; günlük `/var/log/muteahhit-apk.log`.
+
 ## Gerçekten çalıştırılan testler
 - `npm test`: 72 test geçti (22 alan kuralı + 50 gerçek PostgreSQL 16 entegrasyon testi). Google girişi testte sağlayıcı taklit edilerek denendi; gerçek Google/Facebook ile denenmedi.
 - Playwright ile iki ayrı hesapla arkadaşlık ve karşılıklı mesajlaşma, görevler ve lig ekranları denendi; konsolda hata yok.
