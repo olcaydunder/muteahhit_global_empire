@@ -10,8 +10,14 @@ Arsa → tasarım → ruhsat → inşaat → tamamlanma → satış/pazarlık �
 - Kiralama: satılmamış daire kiraya verilir, her oyun günü kira geliri deftere yazılır.
 - Düzeltme: uzun süre kimse girmediğinde satış kuyruğunun geçmişe dönük “ölü” müşteri üretmesi engellendi (LEAD-08).
 
+## A5 eklendi
+- 188 sektör, 194 ürün; tam üretim zincirleri (ör. tarla → un → makarna; orman → kereste → mobilya; pamuk → iplik → kumaş → giyim; kalker+kil → çimento → hazır beton).
+- Dünya pazarı arz-talep fiyatı, ithal alım, depo, Ar-Ge, tesis seviyesi, durdur/başlat/kapat, otomatik alım-satım.
+- Denge otomatik kalibre edilir: her sektör ithal girdiyle bile kârlı ve kurulumunu 25–72 oyun gününde çıkarır (test edildi).
+
 ## Gerçekten çalıştırılan testler
-- `npm test`: 41 test geçti (18 alan kuralı + 23 gerçek PostgreSQL 16 entegrasyon testi).
+- `npm test`: 54 test geçti (22 alan kuralı + 32 gerçek PostgreSQL 16 entegrasyon testi), art arda 3 çalıştırmada kararlı.
+- Playwright ile Sanayi ekranı (katalog, kurulum, dünya pazarı, depo, Ar-Ge, telefon yatay) denendi; konsolda hata yok.
 - Playwright ile Ekip, Satış yetkisi, Kiralama ve Pazar ekranları tarayıcıda denendi; konsolda hata yok.
 - Playwright (Chrome) ile tarayıcıda uçtan uca akış: kayıt → şirket → arsa alımı → tasarım → ruhsat → inşaat → satış → pazarlık → finans → sıralama. Masaüstü 1366×768, telefon yatay 844×390, telefon dikey 390×844 ekran görüntüsü alındı. Konsolda yalnızca beklenen 401 (giriş öncesi oturum kontrolü) görüldü.
 

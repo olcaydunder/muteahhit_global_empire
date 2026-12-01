@@ -19,7 +19,7 @@ export function FinanceView({ me, refresh }: { me: any; refresh: () => void }) {
           <div>
             <h4>Aktif</h4>
             <table className="tbl mini"><tbody>
-              {['100', '150', '151', '152'].map((c) => <tr key={c}><td>{ACCOUNT_NAMES[c]}</td><td>{tl(b(c))}</td></tr>)}
+              {['100', '150', '151', '152', '153', '254'].map((c) => <tr key={c}><td>{ACCOUNT_NAMES[c]}</td><td>{tl(b(c))}</td></tr>)}
               <tr className="sum"><td>Toplam aktif</td><td>{tl(st.assets)}</td></tr>
             </tbody></table>
           </div>

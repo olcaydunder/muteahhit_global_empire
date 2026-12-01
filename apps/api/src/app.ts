@@ -7,6 +7,7 @@ import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
 import { accountFromToken, login, logout, logoutAll, rateLimit, register } from './auth';
 import * as G from './game';
 import * as A4 from './a4';
+import * as A5 from './a5';
 import type { Ctx } from './game';
 
 const COOKIE = 'mge_oturum';
@@ -130,6 +131,20 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/market/:id/buy', async (req) => { const a = await auth(req); return A4.buyListing(ctx, a.id, P(req).id); });
   app.post('/api/units/:id/rent', async (req) => { const a = await auth(req); return A4.rentUnit(ctx, a.id, P(req).id); });
   app.post('/api/units/:id/unrent', async (req) => { const a = await auth(req); return A4.unrentUnit(ctx, a.id, P(req).id); });
+
+  // ---- A5: tesisler, sektörler, dünya pazarı, Ar-Ge ----
+  app.get('/api/sectors', async () => A5.sectorCatalog());
+  app.get('/api/industry', async (req) => { const a = await auth(req); return A5.industryOverview(ctx, a.id); });
+  app.get('/api/world-market', async (req) => { await auth(req); return A5.worldMarket(ctx); });
+  app.post('/api/facilities', async (req) => { const a = await auth(req); return A5.buildFacility(ctx, a.id, B(req)); });
+  app.post('/api/facilities/:id/upgrade', async (req) => { const a = await auth(req); return A5.upgradeFacility(ctx, a.id, P(req).id); });
+  app.post('/api/facilities/:id/pause', async (req) => { const a = await auth(req); return A5.setFacilityStatus(ctx, a.id, P(req).id, true); });
+  app.post('/api/facilities/:id/resume', async (req) => { const a = await auth(req); return A5.setFacilityStatus(ctx, a.id, P(req).id, false); });
+  app.post('/api/facilities/:id/close', async (req) => { const a = await auth(req); return A5.closeFacility(ctx, a.id, P(req).id); });
+  app.post('/api/facilities/:id/automation', async (req) => { const a = await auth(req); return A5.setAutomation(ctx, a.id, P(req).id, B(req)); });
+  app.post('/api/research', async (req) => { const a = await auth(req); return A5.doResearch(ctx, a.id, B(req).category); });
+  app.post('/api/goods/sell', async (req) => { const a = await auth(req); return A5.sellGoods(ctx, a.id, B(req).sku, B(req).qty); });
+  app.post('/api/goods/buy', async (req) => { const a = await auth(req); return A5.buyGoods(ctx, a.id, B(req).sku, B(req).qty); });
 
   app.all('/api/*', async () => { throw new DomainError('NOT_FOUND', 'Uç nokta bulunamadı', 404); });
 

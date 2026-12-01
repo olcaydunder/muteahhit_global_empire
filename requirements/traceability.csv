@@ -27,3 +27,12 @@ AUTO-01,Satış yetkisi: danışman aynı kurallarla görüşür; alt sınırın
 RENT-01,Kiralama: günlük kira geliri; kiradaki daire satılamaz,a4.ts rentUnit + game.ts accrue,api.test.ts RENT-01,geçti
 MKT-01,Oyuncular arası arsa satışı tek işlem; komisyon; eşzamanlı alımda tek kazanan,a4.ts buyListing,api.test.ts MKT-01,geçti
 LEAD-08,Uzun kesintiden sonra ölü müşteri üretilmez,game.ts processSales,api.test.ts LEAD-08,geçti
+IND-01,100+ sektör kataloğu ve itibar şartı,packages/domain/src/sectors.ts + a5.ts buildFacility,api.test.ts IND-01 + domain.test.ts,geçti (188 sektör)
+IND-02,Tesis kurulum süresi ve sunucu saatine göre üretim,production.ts settleProduction,api.test.ts IND-02,geçti
+IND-03,Üretim zinciri: girdi tüketimi ve maliyet aktarımı; hammadde bitince durur,production.ts,api.test.ts IND-03,geçti
+IND-04,Hizmet sektörü anında satar; günlük gider ve amortisman günde bir kez,production.ts accrueFacilitiesDay,api.test.ts IND-04,geçti
+IND-05,Ar-Ge / seviye / durdurma / kapatma (hurda değeri),a5.ts,api.test.ts IND-05,geçti
+IND-06,Kendi sanayi parselinde fabrika; parsel başına bir tesis,a5.ts buildFacility,api.test.ts IND-06,geçti
+MKT-02,Dünya pazarı: arz-talebe göre fiyat; ithal alım,production.ts sellToWorld + a5.ts,api.test.ts MKT-02 + domain.test.ts,geçti
+BAL-01,Her sektör ithal girdiyle bile kârlı ve ≤120 günde amorti,sectors.ts calibrate,domain.test.ts,geçti
+AUTO-02,Otomatik girdi alımı ve otomatik satış,production.ts,api.test.ts AUTO-02,geçti

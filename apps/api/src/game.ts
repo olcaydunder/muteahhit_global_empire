@@ -3,12 +3,13 @@
  * Kilit sırası: şirket → satış kuyruğu → proje → parsel/daire/müşteri.
  */
 import {
-  ACCOUNTS, CITIES, COUNTRIES, DISTRICTS, DomainError, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS,
+  ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, DISTRICTS, DomainError, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS,
   checkDesign, decideOffer, defaultDesign, estimateCost, gameDay, generateUnits, generateWbs, makeLead,
   onSlotFreed, projectQuality, queueArrivals, rng, unitMarketValue, effects, roleSkill, dailyRent, type DesignInput, type ParcelGeom, type StaffRole,
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { balance, balances, cashOf, post, statements } from './ledger';
+import { accrueFacilitiesDay, settleProduction } from './production';
 
 export interface Ctx { db: Db; now: () => number; timeFactor: number }
 
@@ -95,6 +96,7 @@ async function accrue(c: Tx, co: any, now: number) {
       if (gameDay(ms(u.rented_at)!) >= day) continue; // kira, kiralamadan sonraki ilk gün başlar
       await post(c, co.id, now, { source: 'rent', sourceId: `${u.id}:${day}`, description: `${u.name} ${u.code} kira geliri (gün ${day})`, lines: [{ acct: ACCOUNTS.CASH, debit: Number(u.rent_day) }, { acct: ACCOUNTS.RENT_REVENUE, credit: Number(u.rent_day) }] });
     }
+    await accrueFacilitiesDay(c, co.id, day, now);
     for (const e of staff) {
       if (e.hired_day >= day || (e.fired_day != null && e.fired_day <= day) || e.paid_through_day >= day) continue;
       const sal = Number(e.salary_day);
@@ -131,6 +133,7 @@ export async function settleCompany(ctx: Ctx, companyId: string) {
   await withTx(ctx.db, async (c) => {
     const co = (await c.query('SELECT * FROM companies WHERE id=$1 FOR UPDATE', [companyId])).rows[0];
     if (!co) return;
+    await settleProduction(c, co.id, now, ctx.timeFactor);
     await accrue(c, co, now);
     const ps = (await c.query(`SELECT * FROM projects WHERE company_id=$1 AND status IN ('permit_pending','construction') ORDER BY created_at FOR UPDATE`, [companyId])).rows;
     for (const p of ps) {
@@ -712,11 +715,16 @@ export async function mapData(ctx: Ctx, cityId: string) {
 export async function leaderboard(ctx: Ctx) {
   const rows = (await ctx.db.query(
     `SELECT c.id, c.name, c.short_name, c.color, c.reputation, c.delivered_projects,
-            COALESCE(SUM(CASE WHEN l.account_code IN ('100','150','151','152') THEN l.debit-l.credit ELSE 0 END),0)::bigint AS assets,
-            COALESCE(SUM(CASE WHEN l.account_code IN ('300','320','360','381') THEN l.credit-l.debit ELSE 0 END),0)::bigint AS liabilities,
-            COALESCE(SUM(CASE WHEN l.account_code='600' THEN l.credit-l.debit WHEN l.account_code IN ('601','602','620','632','633','634','660','691') THEN l.credit-l.debit ELSE 0 END),0)::bigint AS profit
-     FROM companies c LEFT JOIN journal_lines l ON l.company_id=c.id WHERE c.world_id=$1 GROUP BY c.id ORDER BY (COALESCE(SUM(CASE WHEN l.account_code IN ('100','150','151','152') THEN l.debit-l.credit ELSE 0 END),0) - COALESCE(SUM(CASE WHEN l.account_code IN ('300','320','360','381') THEN l.credit-l.debit ELSE 0 END),0)) DESC, c.created_at LIMIT 100`, [WORLD_ID])).rows;
-  return rows.map((r, i) => ({ rank: i + 1, id: r.id, name: r.name, shortName: r.short_name, color: r.color, reputation: r.reputation, delivered: r.delivered_projects, netWorth: Number(r.assets) - Number(r.liabilities), realizedProfit: Number(r.profit) }));
+            COALESCE(SUM(CASE WHEN l.account_code = ANY($2) THEN l.debit-l.credit ELSE 0 END),0)::bigint AS assets,
+            COALESCE(SUM(CASE WHEN l.account_code = ANY($3) THEN l.credit-l.debit ELSE 0 END),0)::bigint AS liabilities,
+            COALESCE(SUM(CASE WHEN l.account_code = ANY($4) THEN l.credit-l.debit ELSE 0 END),0)::bigint AS profit
+     FROM companies c LEFT JOIN journal_lines l ON l.company_id=c.id WHERE c.world_id=$1 GROUP BY c.id`,
+    [WORLD_ID, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, [...INCOME_ACCOUNTS, ...EXPENSE_ACCOUNTS]])).rows;
+  return rows
+    .map((r) => ({ id: r.id, name: r.name, shortName: r.short_name, color: r.color, reputation: r.reputation, delivered: r.delivered_projects, netWorth: Number(r.assets) - Number(r.liabilities), realizedProfit: Number(r.profit) }))
+    .sort((a, b) => b.netWorth - a.netWorth)
+    .slice(0, 100)
+    .map((r, i) => ({ rank: i + 1, ...r }));
 }
 
 export async function ledgerEntries(ctx: Ctx, accountId: string, limit = 60) {
@@ -737,6 +745,11 @@ export async function worldInfo() {
 
 /** Worker: zaman bağlı süreçleri tüm şirketler için yerleştirir. */
 export async function settleAll(ctx: Ctx) {
-  const ids = (await ctx.db.query(`SELECT DISTINCT c.id FROM companies c LEFT JOIN projects p ON p.company_id=c.id AND p.status IN ('permit_pending','construction') WHERE p.id IS NOT NULL OR c.last_accrual_day < $1`, [gameDay(ctx.now())])).rows;
+  const now = ctx.now();
+  const ids = (await ctx.db.query(
+    `SELECT DISTINCT c.id FROM companies c LEFT JOIN projects p ON p.company_id=c.id AND p.status IN ('permit_pending','construction')
+     WHERE p.id IS NOT NULL OR c.last_accrual_day < $1
+        OR EXISTS (SELECT 1 FROM facilities f WHERE f.company_id=c.id AND ((f.status='building' AND f.ready_at <= $2) OR (f.status='active' AND f.last_cycle_at <= $3)))`,
+    [gameDay(now), new Date(now), new Date(now - Math.round(10 * 60_000 * ctx.timeFactor))])).rows;
   for (const r of ids) await settleCompany(ctx, r.id);
 }

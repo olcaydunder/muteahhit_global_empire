@@ -406,3 +406,163 @@ describe('A4: ekip, satış yetkisi, pazar, kira', () => {
     expect(r.rowCount).toBe(0);
   });
 });
+
+describe('A5: tesisler, üretim zinciri, dünya pazarı, Ar-Ge', () => {
+  const MIN = 60_000;
+  let coA = '';
+  const inv = async (sku: string) => Number((await db.query('SELECT qty FROM inventory WHERE company_id=$1 AND sku=$2', [coA, sku])).rows[0]?.qty ?? 0);
+  const balanced = async () => expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+  beforeAll(async () => {
+    coA = (await db.query(`SELECT id FROM companies WHERE name='Kaya Yapı'`)).rows[0].id;
+    const { post } = await import('../src/ledger');
+    const c = await db.connect();
+    try { await post(c as any, coA, T, { source: 'test-capital', sourceId: 'a5', description: 'Test: ek sermaye', lines: [{ acct: '100', debit: 200_000_000_00 }, { acct: '500', credit: 200_000_000_00 }] }); } finally { c.release(); }
+  });
+  it('IND-01 katalogda 100+ sektör; itibar şartı uygulanır', async () => {
+    const cat = (await req(A, 'GET', '/api/sectors')).body;
+    expect(cat.sectors.length).toBeGreaterThanOrEqual(100);
+    expect((await req(A, 'POST', '/api/facilities', { sectorId: 'celik-fabrikasi' })).body.code).toBe('REPUTATION_REQUIRED');
+    expect((await req(A, 'POST', '/api/facilities', { sectorId: 'yok-boyle' })).status).toBe(400);
+  });
+  let farm = '', mill = '', rac = '';
+  it('IND-02 tarla kurulur, kurulum bitene kadar üretmez, sonra her döngüde stok artar', async () => {
+    const r = await req(A, 'POST', '/api/facilities', { sectorId: 'bugday-ciftligi' });
+    expect(r.status).toBe(200);
+    farm = r.body.id;
+    T += 5 * MIN;
+    let o = (await req(A, 'GET', '/api/industry')).body;
+    expect(o.facilities.find((f: any) => f.id === farm).status).toBe('building');
+    T += 5 * MIN + 1000;
+    o = (await req(A, 'GET', '/api/industry')).body;
+    const f = o.facilities.find((x: any) => x.id === farm);
+    expect(f.status).toBe('active');
+    // gübre yoksa üretemez → hammadde uyarısı
+    T += 31 * MIN;
+    await req(A, 'GET', '/api/industry');
+    expect(await inv('bugday')).toBe(0);
+    expect((await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.id === farm).starved).toBe(true);
+    expect((await req(A, 'POST', '/api/goods/buy', { sku: 'gubre', qty: 5 })).status).toBe(200);
+    T += 60 * MIN;
+    await req(A, 'GET', '/api/industry');
+    const per = f.output.perCycle;
+    expect(await inv('bugday')).toBeCloseTo(per * 2, 6);
+    await balanced();
+  });
+  it('IND-03 un fabrikası buğdayı tüketir, değer zincir boyunca taşınır, hammadde bitince durur', async () => {
+    expect((await req(A, 'POST', `/api/facilities/${farm}/pause`)).status).toBe(200);
+    const r = await req(A, 'POST', '/api/facilities', { sectorId: 'un-fabrikasi' });
+    mill = r.body.id;
+    T += 10 * MIN + 1000;
+    const spec = (await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.id === mill);
+    expect((await req(A, 'POST', '/api/goods/buy', { sku: 'bugday', qty: Math.ceil(spec.inputs[0].qty * 2.5) })).status).toBe(200);
+    const wheat0 = await inv('bugday');
+    T += 15 * MIN * 3;
+    await req(A, 'GET', '/api/industry');
+    const o = (await req(A, 'GET', '/api/industry')).body;
+    const m = o.facilities.find((x: any) => x.id === mill);
+    const flour = await inv('un');
+    expect(flour).toBeGreaterThan(0);
+    expect(await inv('bugday')).toBeLessThan(wheat0);
+    const needPer = m.inputs[0].qty;
+    expect(flour).toBeCloseTo(m.output.perCycle * Math.min(3, Math.floor(wheat0 / needPer + 1e-9)), 6); // eldeki buğday kadar döngü, sonra durur
+    expect(wheat0 - (await inv('bugday'))).toBeCloseTo((flour / m.output.perCycle) * needPer, 6);
+    expect(m.starved).toBe(Math.floor(wheat0 / needPer + 1e-9) < 3);
+    await balanced();
+  });
+  it('MKT-02 dünya pazarı: satış fiyatı satılan miktarla düşer; maliyet stoktan çıkar; ithal olmayan alınamaz', async () => {
+    const flour = await inv('un');
+    const a = await req(A, 'POST', '/api/goods/sell', { sku: 'un', qty: flour / 2 });
+    expect(a.status).toBe(200);
+    const big = await req(A, 'POST', '/api/goods/buy', { sku: 'un', qty: 2000 });
+    expect(big.status).toBe(200);
+    const s1 = await req(A, 'POST', '/api/goods/sell', { sku: 'un', qty: 1000 });
+    const s2 = await req(A, 'POST', '/api/goods/sell', { sku: 'un', qty: 1000 });
+    expect(s2.body.unitPrice).toBeLessThan(s1.body.unitPrice);
+    expect((await req(A, 'POST', '/api/goods/sell', { sku: 'un', qty: 1e8 })).body.code).toBe('INSUFFICIENT_STOCK');
+    expect((await req(A, 'POST', '/api/goods/buy', { sku: 'hazir-beton', qty: 1 })).status).toBe(400);
+    expect((await req(A, 'POST', '/api/goods/buy', { sku: 'gubre', qty: -1 })).status).toBe(400);
+    await balanced();
+  });
+  it('IND-04 hizmet sektörü (rent a car) üretimini anında satar; günlük gider ve amortisman günde bir kez', async () => {
+    rac = (await req(A, 'POST', '/api/facilities', { sectorId: 'rent-a-car' })).body.id;
+    await req(A, 'POST', '/api/goods/buy', { sku: 'akaryakit', qty: 5 });
+    T += 10 * MIN + 1000;
+    await req(A, 'GET', '/api/industry');
+    const before = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='goods-sale' AND description LIKE '%Araç kiralama%'`, [coA])).rows[0].n;
+    T += 30 * MIN;
+    await req(A, 'GET', '/api/industry');
+    const after = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='goods-sale' AND description LIKE '%Araç kiralama%'`, [coA])).rows[0].n;
+    expect(after).toBeGreaterThan(before);
+    T += 2 * 3_600_000;
+    await req(A, 'GET', '/api/company'); await req(A, 'GET', '/api/company');
+    const dup = (await db.query(`SELECT source_id, count(*) n FROM journal_entries WHERE company_id=$1 AND source IN ('facility-opex','depreciation') GROUP BY source, source_id HAVING count(*) > 1`, [coA])).rowCount;
+    expect(dup).toBe(0);
+    const opex = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='facility-opex'`, [coA])).rows[0].n;
+    expect(opex).toBeGreaterThanOrEqual(3);
+    await balanced();
+  });
+  it('IND-05 Ar-Ge çıktıyı artırır; yükseltme kapasiteyi artırır; durdurulan tesis üretmez; kapatınca hurda değeri alınır', async () => {
+    const before = (await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.id === farm).output.perCycle;
+    expect((await req(A, 'POST', `/api/facilities/${farm}/resume`)).status).toBe(200);
+    expect((await req(A, 'POST', '/api/research', { category: 'Tarım' })).status).toBe(200);
+    const afterR = (await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.id === farm).output.perCycle;
+    expect(afterR).toBeCloseTo(before * 1.08, 6);
+    expect((await req(A, 'POST', `/api/facilities/${farm}/upgrade`)).body.level).toBe(2);
+    const afterU = (await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.id === farm).output.perCycle;
+    expect(afterU).toBeGreaterThan(afterR * 1.5);
+    expect((await req(A, 'POST', `/api/facilities/${mill}/pause`)).status).toBe(200);
+    const flour0 = await inv('un');
+    await req(A, 'POST', '/api/goods/buy', { sku: 'bugday', qty: 100 });
+    T += 60 * MIN;
+    await req(A, 'GET', '/api/industry');
+    expect(await inv('un')).toBe(flour0);
+    const fac = (await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.id === rac);
+    const cash0 = (await req(A, 'GET', '/api/company')).body.kpi.cash;
+    const cl = await req(A, 'POST', `/api/facilities/${rac}/close`);
+    expect(cl.body.salvage).toBe(Math.round(fac.bookValue * 0.6));
+    expect((await req(A, 'GET', '/api/company')).body.kpi.cash).toBe(cash0 + cl.body.salvage);
+    expect((await req(A, 'POST', `/api/facilities/${rac}/close`)).status).toBe(404);
+    await balanced();
+  });
+  it('IND-06 kendi sanayi parselinde fabrika: aynı parsele ikinci tesis ve pazar ilanı engellenir', async () => {
+    const p = (await req(A, 'GET', '/api/map/ist')).body.parcels.find((x: any) => x.zoning === 'sanayi' && x.status === 'listed');
+    expect((await req(A, 'POST', `/api/parcels/${p.id}/buy`)).status).toBe(200);
+    expect((await req(A, 'POST', '/api/facilities', { sectorId: 'bugday-ciftligi', parcelId: p.id })).status).toBe(400);
+    expect((await req(A, 'POST', '/api/facilities', { sectorId: 'kereste-fabrikasi', parcelId: p.id })).status).toBe(200);
+    expect((await req(A, 'POST', '/api/facilities', { sectorId: 'palet-atolyesi', parcelId: p.id })).body.code).toBe('PARCEL_BUSY');
+    expect((await req(A, 'POST', '/api/market/list', { parcelId: p.id, price: 100_000 })).body.code).toBe('PARCEL_BUSY');
+    const f = (await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.parcelId === p.id);
+    const cat = (await req(A, 'GET', '/api/sectors')).body.sectors.find((x: any) => x.id === 'kereste-fabrikasi');
+    expect(f.opexDay).toBe(Math.round(cat.opexDay * 0.7));
+  });
+  it('tüm defter dengede (A5 sonrası)', async () => {
+    const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
+    expect(r.rowCount).toBe(0);
+    const neg = await db.query('SELECT 1 FROM inventory WHERE qty < 0 OR value < 0');
+    expect(neg.rowCount).toBe(0);
+  });
+});
+
+describe('A5 otomasyon', () => {
+  it('AUTO-02 otomatik girdi alımı ve otomatik satış: depo birikmez, defter dengede', async () => {
+    const MIN = 60_000;
+    const r = await req(A, 'POST', '/api/facilities', { sectorId: 'yem-fabrikasi' });
+    expect(r.status).toBe(200);
+    const id = r.body.id;
+    expect((await req(A, 'POST', `/api/facilities/${id}/automation`, { autoBuy: true, autoSell: true })).body).toEqual({ autoBuy: true, autoSell: true });
+    expect((await req(B, 'POST', `/api/facilities/${id}/automation`, { autoBuy: false })).status).toBe(404);
+    T += 10 * MIN + 1000;
+    await req(A, 'GET', '/api/industry');
+    T += 45 * MIN;
+    const o = (await req(A, 'GET', '/api/industry')).body;
+    const f = o.facilities.find((x: any) => x.id === id);
+    expect(f.produced).toBeCloseTo(f.output.perCycle * 3, 6);
+    expect(f.starved).toBe(false);
+    const coA = (await db.query(`SELECT id FROM companies WHERE name='Kaya Yapı'`)).rows[0].id;
+    const yem = Number((await db.query(`SELECT qty FROM inventory WHERE company_id=$1 AND sku='yem'`, [coA])).rows[0]?.qty ?? 0);
+    expect(yem).toBe(0);
+    const buys = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='goods-autobuy'`, [coA])).rows[0].n;
+    expect(buys).toBeGreaterThan(0);
+    expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+  });
+});

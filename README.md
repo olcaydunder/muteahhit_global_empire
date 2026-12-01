@@ -17,6 +17,7 @@ Kalıcı, çok oyunculu, sunucu otoriteli inşaat ve iş imparatorluğu oyunu. T
 - Ekip (A4): satış danışmanı, mimar, şantiye şefi; maaş ve tazminat; satış yetkisini danışmana devretme.
 - Arsa pazarı (A4): oyuncular arası arsa alım-satımı, %2 komisyon.
 - Kiralama (A4): satılmamış daireden günlük kira geliri.
+- Sanayi (A5): 188 sektör, üretim zinciri, dünya pazarı, depo, Ar-Ge, otomatik alım-satım.
 
 ## Çalıştırma (geliştirme)
 ```

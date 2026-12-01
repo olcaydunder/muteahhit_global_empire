@@ -9,3 +9,12 @@
 - **Vergi:** Satış kârı üzerinden ülke oranı (TR %20, oyun içi).
 - **Kredi:** Limit net varlık, itibar ve senaryo çarpanına bağlı. Faiz günlük tahakkuk eder. Kredi gelir, anapara ödemesi gider değildir.
 - **Gerçek para yoktur.** Mağaza, reklam ve Google/Facebook girişi Android fazında (A8) ayrı izinle eklenecek.
+
+## Sanayi (A5)
+- **Tesis:** Sektör seçilir, kurulum bedeli ödenir, 10 dakikada kurulur. Saha türü: organize sanayi (kira gider içinde), kırsal arazi veya ticari dükkân. Kendi sanayi parseline kurulan fabrikanın gideri %30 düşüktür; parsel başına bir tesis.
+- **Üretim:** Her döngüde (10–30 gerçek dakika) parti üretilir. Girdi yoksa üretim durur ve uyarı gelir. Hizmetler (otel, rent a car, kafe…) üretildiği anda satılır.
+- **Seviye:** 1–5. Her seviye kapasiteyi %60 artırır, gideri %35 artırır.
+- **Ar-Ge:** Kategori başına 5 seviye; seviye başına üretim +%8, girdi −%3.
+- **Dünya pazarı:** Tüm oyuncuların o gün sattığı miktar arttıkça fiyat düşer (%110 → en az %50). Ertesi oyun günü talep yenilenir. İthal alım taban fiyatın %120'si.
+- **Otomasyon:** Tesis başına "eksik girdiyi otomatik al" ve "üretileni otomatik sat".
+- **Muhasebe:** Kurulum ve yükseltme "Tesis ve makineler" aktifine yazılır, günlük %0,08 amortisman. Kapatılınca defter değerinin %60'ı nakde döner.

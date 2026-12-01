@@ -158,6 +158,8 @@ export async function listParcel(ctx: Ctx, accountId: string, parcelId: string, 
     const p = (await c.query('SELECT * FROM parcels WHERE id=$1 FOR UPDATE', [parcelId])).rows[0];
     if (!p || p.owner_company_id !== co.id) throw new DomainError('NOT_OWNER', 'Bu parsel senin değil', 403);
     if (p.status !== 'owned') throw new DomainError('PARCEL_IN_PROJECT', 'Projesi olan parsel satılamaz', 409);
+    const fac = await c.query(`SELECT 1 FROM facilities WHERE parcel_id=$1 AND status<>'closed'`, [p.id]);
+    if (fac.rowCount) throw new DomainError('PARCEL_BUSY', 'Üzerinde tesis olan parsel satılamaz; önce tesisi kapat', 409);
     try {
       const r = await c.query('INSERT INTO market_listings(parcel_id,seller_company_id,price) VALUES ($1,$2,$3) RETURNING id', [p.id, co.id, price]);
       return { listingId: r.rows[0].id };

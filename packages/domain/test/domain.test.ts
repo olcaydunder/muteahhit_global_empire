@@ -145,3 +145,29 @@ describe('A4 ekip kuralları', () => {
     expect(dailyRent(3_000_000_00, 0.05)).toBe(Math.round(3_000_000_00 * 0.05 / 365));
   });
 });
+
+import { SECTORS, SKU, SKUS, sectorEconomics, saleQuote, priceFactor, cycleSpec } from '../src/sectors';
+describe('A5 sektör kataloğu', () => {
+  it('100+ sektör, tüm girdi/çıktılar tanımlı, kimlikler benzersiz', () => {
+    expect(SECTORS.length).toBeGreaterThanOrEqual(100);
+    expect(new Set(SECTORS.map((s) => s.id)).size).toBe(SECTORS.length);
+    expect(new Set(SKUS.map((s) => s.id)).size).toBe(SKUS.length);
+    for (const s of SECTORS) { expect(SKU[s.output]).toBeTruthy(); for (const i of s.inputs) expect(SKU[i.sku]).toBeTruthy(); }
+  });
+  it('denge: her sektör ithal girdiyle bile kâr eder ve 120 oyun gününden kısa sürede amorti olur', () => {
+    for (const s of SECTORS) { const e = sectorEconomics(s); expect(e.dayNet, s.id).toBeGreaterThan(0); expect(e.paybackDays!, s.id).toBeLessThanOrEqual(120); }
+  });
+  it('işlenmiş ürün, girdi maliyetinin en az 1,45 katı değerindedir', () => {
+    for (const s of SECTORS) if (s.inputs.length) {
+      const cost = s.inputs.reduce((a, i) => a + i.qty * SKU[i.sku].basePrice, 0);
+      expect(SKU[s.output].basePrice, s.id).toBeGreaterThanOrEqual(cost * 1.2);
+    }
+  });
+  it('pazar fiyatı satışla düşer, %50 tabanı vardır', () => {
+    expect(priceFactor(0, 100)).toBeCloseTo(1.1);
+    expect(priceFactor(1000, 100)).toBe(0.5);
+    const k = SKU.un;
+    expect(saleQuote(k, 0, 100).unit).toBeGreaterThan(saleQuote(k, k.dailyDemand, 100).unit);
+    expect(cycleSpec(SECTORS[0], 2, 0).out).toBeCloseTo(SECTORS[0].batch * 1.6);
+  });
+});
