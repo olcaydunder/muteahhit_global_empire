@@ -5,22 +5,24 @@ import { Empty, STATUS_TR, Stat, tl, useAction, useNow, usePoll } from './ui';
 import { MapView } from './screens/MapView';
 import { ProjectsView } from './screens/Projects';
 import { FinanceView } from './screens/Finance';
+import { StaffView } from './screens/Staff';
+import { MarketView } from './screens/Market';
 
 export type Me = Awaited<ReturnType<typeof loadMe>>;
 const loadMe = () => get<any>('/api/auth/me');
 
-type Screen = 'genel' | 'harita' | 'projeler' | 'finans' | 'siralama';
+type Screen = 'genel' | 'harita' | 'projeler' | 'ekip' | 'pazar' | 'finans' | 'siralama';
 const NAV: { id: Screen; label: string; icon: string }[] = [
   { id: 'genel', label: 'Genel', icon: '◧' },
   { id: 'harita', label: 'Harita', icon: '⌖' },
   { id: 'projeler', label: 'Projeler', icon: '▥' },
+  { id: 'ekip', label: 'Ekip', icon: '☺' },
+  { id: 'pazar', label: 'Pazar', icon: '⇄' },
   { id: 'finans', label: 'Finans', icon: '₺' },
   { id: 'siralama', label: 'Sıralama', icon: '♛' },
 ];
 // Sonraki fazlar: dürüstçe kilitli gösterilir, sahte içerik yok.
 const LOCKED = [
-  { label: 'Pazar', icon: '⇄', phase: 'A4', note: 'Oyuncular arası pazar ve emanet (escrow)' },
-  { label: 'Ekip', icon: '☺', phase: 'A4', note: 'Satış danışmanı, mimar, şantiye şefi işe alımı ve yetki devri' },
   { label: 'Fabrika', icon: '⚙', phase: 'A5', note: 'Beton, tuğla, mobilya, tekstil, tarım üretim tesisleri' },
   { label: 'Ülkeler', icon: '◍', phase: 'A6', note: 'Şube açma ve Almanya/Berlin pazarı' },
   { label: 'İhale', icon: '⚖', phase: 'A6', note: 'Kamu ihaleleri ve yüklenici puanı' },
@@ -184,6 +186,8 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         {screen === 'genel' && <Overview me={me} go={setScreen} openProject={openProject} />}
         {screen === 'harita' && <MapView me={me} refresh={refresh} openProject={openProject} />}
         {screen === 'projeler' && <ProjectsView me={me} refresh={refresh} projectId={projectId} setProjectId={setProjectId} goMap={() => setScreen('harita')} />}
+        {screen === 'ekip' && <StaffView refresh={refresh} />}
+        {screen === 'pazar' && <MarketView me={me} refresh={refresh} />}
         {screen === 'finans' && <FinanceView me={me} refresh={refresh} />}
         {screen === 'siralama' && <Ranking me={me} />}
       </main>
@@ -196,7 +200,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         <div className="drawer" role="dialog" aria-label="Bildirimler">
           <header><b>Bildirimler</b><button className="ghost icon" onClick={() => setBell(false)}>✕</button></header>
           {me.notifications.length ? me.notifications.map((n: any) => (
-            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); }}>
+            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref === 'market') setScreen('pazar'); }}>
               <b>{n.message}</b><small>{new Date(n.created_at).toLocaleString('tr-TR')}</small>
             </button>
           )) : <Empty title="Bildirim yok" />}

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { createPool, migrate, seed } from './db';
 import { buildApp } from './app';
 import { processSales, settleAll, type Ctx } from './game';
+import { autoSales } from './a4';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const prod = process.env.NODE_ENV === 'production';
@@ -26,7 +27,7 @@ if (process.env.EMBEDDED_WORKER !== '0') {
   setInterval(async () => {
     if (busy) return;
     busy = true;
-    try { await processSales(ctx); await settleAll(ctx); } catch (e) { console.error('worker', e); } finally { busy = false; }
+    try { await processSales(ctx); await autoSales(ctx); await settleAll(ctx); } catch (e) { console.error('worker', e); } finally { busy = false; }
   }, 1000);
 }
 

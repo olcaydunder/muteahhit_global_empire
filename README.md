@@ -14,6 +14,9 @@ Kalıcı, çok oyunculu, sunucu otoriteli inşaat ve iş imparatorluğu oyunu. T
 - Satış: tam 10 sn’de bir müşteri, en çok 5 bekleyen; görüşme (en çok 3 eşzamanlı), karşı teklif, kabul/red. Aynı teklif her zaman aynı sonucu verir.
 - Finans: çift taraflı defter (değiştirilemez), bilanço, gelir tablosu, kredi kullan/öde, günlük faiz ve genel gider, borç ödeme.
 - Sıralama: net varlığa göre.
+- Ekip (A4): satış danışmanı, mimar, şantiye şefi; maaş ve tazminat; satış yetkisini danışmana devretme.
+- Arsa pazarı (A4): oyuncular arası arsa alım-satımı, %2 komisyon.
+- Kiralama (A4): satılmamış daireden günlük kira geliri.
 
 ## Çalıştırma (geliştirme)
 ```

@@ -281,3 +281,22 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; min-width
   .co b { max-width: 120px; }
   .sales, .site { grid-template-columns: 1fr; }
 }
+
+/* ekip ve pazar */
+.staff { height: 100%; overflow: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-content: start; }
+.staff .hero { grid-column: 1 / -1; }
+.role { display: grid; gap: 8px; align-content: start; }
+.role header { display: grid; gap: 2px; }
+.role-skill { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; }
+.people { display: grid; gap: 8px; }
+.person { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; padding: 8px; font-size: 12px; }
+.person small { color: var(--muted); grid-column: 1 / -1; }
+.person .bar { grid-column: 1 / -1; }
+.person button { grid-column: 1 / -1; padding: 5px; }
+.person.hired { border-color: var(--ok); }
+.market { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; min-height: 0; }
+.market > .panel { overflow: auto; }
+.pitem.on { border-color: var(--acc); }
+.field.inline { grid-template-columns: auto 90px; align-items: center; }
+button.small { padding: 3px 8px; font-size: 12px; }
+@media (max-height: 520px) { .staff { grid-template-columns: 1fr; } .market { grid-template-columns: minmax(0, 1fr) 230px; } }

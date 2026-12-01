@@ -229,6 +229,7 @@ function SalesTab({ d, onChange }: { d: any; onChange: () => void }) {
             );
           })}
         </div>
+        <AutoSales p={p} onChange={onChange} />
         {active.length >= SALES.maxActivePerPlayer && <p className="warn">Aynı anda en fazla {SALES.maxActivePerPlayer} görüşme yürütebilirsin.</p>}
         <div className="negs">
           {active.length ? active.map((l: any) => <Negotiation key={l.id} l={l} units={units} focus={sel === l.id} onChange={onChange} />) : <Empty title="Aktif görüşme yok">Kuyruktaki bir müşteriye “Görüş” de.</Empty>}
@@ -246,7 +247,7 @@ function SalesTab({ d, onChange }: { d: any; onChange: () => void }) {
           </div>
         </header>
         <table className="tbl">
-          <thead><tr><th>Daire</th><th>Tip</th><th>Cephe</th><th>Piyasa</th><th>İlan</th><th>Maliyet</th><th>Durum</th></tr></thead>
+          <thead><tr><th>Daire</th><th>Tip</th><th>Cephe</th><th>Piyasa</th><th>İlan</th><th>Maliyet</th><th>Durum</th><th /></tr></thead>
           <tbody>
             {units.map((u) => (
               <tr key={u.id} className={u.status}>
@@ -254,7 +255,9 @@ function SalesTab({ d, onChange }: { d: any; onChange: () => void }) {
                 <td>{tl(u.market_value, true)}</td>
                 <td>{u.status === 'sold' ? <b className="ok">{tl(u.sold_price, true)}</b> : tl(u.list_price, true)}</td>
                 <td>{tl(u.cost_basis, true)}</td>
-                <td>{u.status === 'sold' ? `Satıldı · ${u.buyer_name}` : { listed: 'İlanda', unlisted: 'İlanda değil' }[u.status as string] ?? u.status}</td>
+                <td>{u.status === 'sold' ? `Satıldı · ${u.buyer_name}` : u.status === 'rented' ? `Kirada · ${u.tenant_name} · ${tl(u.rent_day)}/gün` : { listed: 'İlanda', unlisted: 'İlanda değil' }[u.status as string] ?? u.status}</td>
+                <td>{['listed', 'unlisted'].includes(u.status) && <button className="ghost small" disabled={!!busy} onClick={() => run('rent', () => post<any>(`/api/units/${u.id}/rent`), (r: any) => `Kiraya verildi: ${r.tenant}, günlük ${tl(r.rentDay)}`).then((r) => r && onChange())}>Kirala</button>}
+                  {u.status === 'rented' && <button className="ghost small" disabled={!!busy} onClick={() => run('unrent', () => post(`/api/units/${u.id}/unrent`), 'Kiracı çıktı; daire satışa hazır').then((r) => r && onChange())}>Boşalt</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -322,6 +325,21 @@ function CostTab({ d }: { d: any }) {
       {unsoldValue > 0 && <p className="muted">Satılmamış dairelerin piyasa değeri: {tl(unsoldValue)}</p>}
       <p className="muted small">Kesin muhasebe kayıtları Finans → Defter’dedir. Daire maliyeti, proje toplam maliyetinin net m²’ye göre dağıtılmasıyla bulunur.</p>
       <p className="muted small">Sunucu saati: {new Date(serverNow()).toLocaleString('tr-TR')}</p>
+    </div>
+  );
+}
+
+function AutoSales({ p, onChange }: { p: any; onChange: () => void }) {
+  const { busy, run } = useAction();
+  const [pctv, setPct] = useState(Math.round(Number(p.auto_min_pct ?? 0.95) * 100));
+  const set = (enabled: boolean) => run('auto', () => post(`/api/projects/${p.id}/auto-sales`, { enabled, minPct: pctv / 100 }), enabled ? 'Satış yetkisi danışmana verildi' : 'Satış yetkisi geri alındı').then((r) => r && onChange());
+  return (
+    <div className={`callout ${p.auto_sales ? 'ok' : ''}`}>
+      <p><b>Satış yetkisi</b> — satış danışmanın bekleyen müşterilerle kendisi görüşür; ilan fiyatından başlar, alt sınırın altına inmez.</p>
+      <div className="actions">
+        <label className="field inline"><span>Alt sınır (ilan fiyatının %’si)</span><input type="number" min={50} max={150} value={pctv} onChange={(e) => setPct(Math.max(50, Math.min(150, Number(e.target.value) || 95)))} disabled={p.auto_sales} /></label>
+        {p.auto_sales ? <button disabled={!!busy} onClick={() => set(false)}>Yetkiyi geri al</button> : <button className="primary" disabled={!!busy} onClick={() => set(true)}>Danışmana devret</button>}
+      </div>
     </div>
   );
 }

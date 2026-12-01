@@ -38,8 +38,8 @@ export function FinanceView({ me, refresh }: { me: any; refresh: () => void }) {
       <div className="panel">
         <h3>Gelir tablosu</h3>
         <table className="tbl mini"><tbody>
-          <tr><td>Satış gelirleri</td><td>{tl(-b('600'))}</td></tr>
-          {['620', '632', '660', '691'].map((c) => <tr key={c}><td>{ACCOUNT_NAMES[c]}</td><td className={b(c) ? "bad" : ""}>{b(c) ? "−" : ""}{tl(b(c))}</td></tr>)}
+          {['600', '601', '602'].map((c) => <tr key={c}><td>{ACCOUNT_NAMES[c]}</td><td className={-b(c) < 0 ? 'bad' : ''}>{tl(-b(c) || 0)}</td></tr>)}
+          {['620', '632', '633', '634', '660', '691'].map((c) => <tr key={c}><td>{ACCOUNT_NAMES[c]}</td><td className={b(c) ? "bad" : ""}>{b(c) ? "−" : ""}{tl(b(c))}</td></tr>)}
           <tr className="sum"><td>Net kâr</td><td className={st.netIncome < 0 ? 'bad' : 'ok'}>{tl(st.netIncome)}</td></tr>
         </tbody></table>
         <p className="muted small">Kredi kullanımı gelir değildir; anapara geri ödemesi gider değildir.</p>

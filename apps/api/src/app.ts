@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
 import { accountFromToken, login, logout, logoutAll, rateLimit, register } from './auth';
 import * as G from './game';
+import * as A4 from './a4';
 import type { Ctx } from './game';
 
 const COOKIE = 'mge_oturum';
@@ -117,6 +118,18 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/finance/loan/repay', async (req) => { const a = await auth(req); return G.repayLoan(ctx, a.id, B(req).amount); });
   app.post('/api/finance/pay-payables', async (req) => { const a = await auth(req); return G.payPayables(ctx, a.id); });
   app.get('/api/finance/ledger', async (req) => { const a = await auth(req); return { entries: await G.ledgerEntries(ctx, a.id) }; });
+
+  // ---- A4: ekip, satış yetkisi, pazar, kira ----
+  app.get('/api/staff', async (req) => { const a = await auth(req); return A4.staffInfo(ctx, a.id); });
+  app.post('/api/staff/hire', async (req) => { const a = await auth(req); return A4.hire(ctx, a.id, B(req).key); });
+  app.post('/api/staff/:id/fire', async (req) => { const a = await auth(req); return A4.fire(ctx, a.id, P(req).id); });
+  app.post('/api/projects/:id/auto-sales', async (req) => { const a = await auth(req); return A4.setAutoSales(ctx, a.id, P(req).id, B(req)); });
+  app.get('/api/market', async (req) => { const a = await auth(req); return A4.marketListings(ctx, a.id); });
+  app.post('/api/market/list', async (req) => { const a = await auth(req); return A4.listParcel(ctx, a.id, String(B(req).parcelId ?? ''), B(req).price); });
+  app.post('/api/market/:id/cancel', async (req) => { const a = await auth(req); return A4.cancelListing(ctx, a.id, P(req).id); });
+  app.post('/api/market/:id/buy', async (req) => { const a = await auth(req); return A4.buyListing(ctx, a.id, P(req).id); });
+  app.post('/api/units/:id/rent', async (req) => { const a = await auth(req); return A4.rentUnit(ctx, a.id, P(req).id); });
+  app.post('/api/units/:id/unrent', async (req) => { const a = await auth(req); return A4.unrentUnit(ctx, a.id, P(req).id); });
 
   app.all('/api/*', async () => { throw new DomainError('NOT_FOUND', 'Uç nokta bulunamadı', 404); });
 

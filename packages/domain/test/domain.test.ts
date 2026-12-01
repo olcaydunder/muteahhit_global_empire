@@ -128,3 +128,20 @@ describe('Dünya', () => {
     expect(gameDay(TIME.worldEpochUtc + 3_600_000)).toBe(1);
   });
 });
+
+import { candidatesFor, effects, roleSkill, dailyRent } from '../src/staff';
+describe('A4 ekip kuralları', () => {
+  it('aday havuzu aynı gün aynı, ertesi gün farklı', () => {
+    expect(candidatesFor('x', 10, 'mimar')).toEqual(candidatesFor('x', 10, 'mimar'));
+    expect(candidatesFor('x', 10, 'mimar')).not.toEqual(candidatesFor('x', 11, 'mimar'));
+    for (const c of candidatesFor('x', 10, 'satis')) { expect(c.skill).toBeGreaterThanOrEqual(30); expect(c.skill).toBeLessThanOrEqual(92); expect(Number.isSafeInteger(c.salaryDay)).toBe(true); }
+  });
+  it('etkiler sınırlı ve monoton', () => {
+    expect(roleSkill([])).toBe(0);
+    expect(roleSkill([80, 60])).toBe(95);
+    expect(effects.permitTime(100)).toBe(0.6);
+    expect(effects.salesSkill(0)).toBe(0.35);
+    expect(effects.salesSkill(100)).toBe(0.95);
+    expect(dailyRent(3_000_000_00, 0.05)).toBe(Math.round(3_000_000_00 * 0.05 / 365));
+  });
+});

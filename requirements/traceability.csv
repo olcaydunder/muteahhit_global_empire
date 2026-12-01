@@ -20,3 +20,10 @@ FIN-01,Kredi gelir değil; günlük tahakkuk bir kez,game.ts drawLoan/accrue,api
 LED-01,Defter değiştirilemez,migrations/001_init.sql tetikleyiciler,api.test.ts,geçti
 LED-02,Aktif = pasif + özkaynak,ledger.ts statements,api.test.ts,geçti
 UI-01,Yatay ekran + dikeyde çevir uyarısı,apps/web/src/styles.css,Playwright ekran görüntüleri,elle doğrulandı
+STAFF-01,Ekip adayları deterministik; işe alım; rol sınırı 3,packages/domain/src/staff.ts + apps/api/src/a4.ts hire,api.test.ts STAFF-01 + domain.test.ts,geçti
+STAFF-02,Günlük maaş bir kez; çıkarmada tazminat,game.ts accrue + a4.ts fire,api.test.ts STAFF-02,geçti
+STAFF-03,Mimar/şantiye şefi/danışman etkileri,game.ts submitPermit/startConstruction/respondLead,domain.test.ts (etki sınırları),kısmen (sunucu etkisi için ayrı test yok)
+AUTO-01,Satış yetkisi: danışman aynı kurallarla görüşür; alt sınırın altına inmez,a4.ts autoSales,api.test.ts AUTO-01,geçti
+RENT-01,Kiralama: günlük kira geliri; kiradaki daire satılamaz,a4.ts rentUnit + game.ts accrue,api.test.ts RENT-01,geçti
+MKT-01,Oyuncular arası arsa satışı tek işlem; komisyon; eşzamanlı alımda tek kazanan,a4.ts buyListing,api.test.ts MKT-01,geçti
+LEAD-08,Uzun kesintiden sonra ölü müşteri üretilmez,game.ts processSales,api.test.ts LEAD-08,geçti

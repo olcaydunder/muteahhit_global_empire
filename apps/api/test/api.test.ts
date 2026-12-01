@@ -297,3 +297,112 @@ describe('Finans ve defter', () => {
     expect(lb[0].netWorth).toBeGreaterThanOrEqual(lb[1].netWorth);
   });
 });
+
+describe('A4: ekip, satış yetkisi, pazar, kira', () => {
+  const coId = async (name: string) => (await db.query('SELECT id FROM companies WHERE name=$1', [name])).rows[0].id;
+  it('STAFF-01 aday havuzu deterministik; işe alım ilk gün maaşını öder; aynı aday iki kez alınamaz; rol sınırı 3', async () => {
+    const s1 = (await req(A, 'GET', '/api/staff')).body;
+    const s2 = (await req(A, 'GET', '/api/staff')).body;
+    expect(s1.roles.map((r: any) => r.candidates)).toEqual(s2.roles.map((r: any) => r.candidates));
+    const satis = s1.roles.find((r: any) => r.id === 'satis');
+    expect(satis.candidates.length).toBe(4);
+    const cand = satis.candidates[0];
+    const cash0 = (await req(A, 'GET', '/api/company')).body.kpi.cash;
+    expect((await req(A, 'POST', '/api/staff/hire', { key: cand.key })).status).toBe(200);
+    expect((await req(A, 'POST', '/api/staff/hire', { key: cand.key })).body.code).toBe('CANDIDATE_GONE');
+    expect((await req(A, 'GET', '/api/company')).body.kpi.cash).toBe(cash0 - cand.salaryDay);
+    for (const c of satis.candidates.slice(1, 3)) expect((await req(A, 'POST', '/api/staff/hire', { key: c.key })).status).toBe(200);
+    expect((await req(A, 'POST', '/api/staff/hire', { key: satis.candidates[3].key })).body.code).toBe('STAFF_LIMIT');
+    expect((await req(A, 'POST', '/api/staff/hire', { key: 'uydurma' })).status).toBe(400);
+    const s3 = (await req(A, 'GET', '/api/staff')).body;
+    expect(s3.employees.length).toBe(3);
+    expect(s3.effects.salesSkill).toBeGreaterThan(0.35);
+  });
+  it('STAFF-02 maaş her gün bir kez tahakkuk eder; işten çıkarmada tazminat ödenir', async () => {
+    const id = await coId('Kaya Yapı');
+    const before = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='salary'`, [id])).rows[0].n;
+    T += 3_600_000 * 2;
+    await req(A, 'GET', '/api/company'); await req(A, 'GET', '/api/company');
+    const after = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='salary'`, [id])).rows[0].n;
+    expect(after - before).toBe(3 * 2);
+    const emp = (await req(A, 'GET', '/api/staff')).body.employees[2];
+    const f = await req(A, 'POST', `/api/staff/${emp.id}/fire`);
+    expect(f.body.severance).toBe(Number(emp.salary_day) * 3);
+    expect((await req(A, 'POST', `/api/staff/${emp.id}/fire`)).status).toBe(404);
+    expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+  });
+  it('AUTO-01 satış yetkisi: danışmansız açılamaz; açılınca bekleyen müşterilerle kendisi görüşür', async () => {
+    expect((await req(B, 'POST', `/api/projects/${projectId}/auto-sales`, { enabled: true })).status).toBe(404);
+    expect((await req(A, 'POST', `/api/projects/${projectId}/auto-sales`, { enabled: true, minPct: 0.9 })).status).toBe(200);
+    await req(A, 'POST', `/api/projects/${projectId}/listing`, { enabled: true });
+    const { autoSales } = await import('../src/a4');
+    for (let i = 0; i < 4; i++) { T += 10_000; await processSales(ctx); await autoSales(ctx); }
+    const d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    const handled = d.leads.filter((l: any) => l.handled_by === 'danisman');
+    expect(handled.length).toBeGreaterThan(0);
+    expect(handled.every((l: any) => ['CONTRACTED', 'LOST'].includes(l.status))).toBe(true);
+    for (const l of handled.filter((x: any) => x.status === 'CONTRACTED')) {
+      const u = d.units.find((x: any) => x.buyer_name === l.name);
+      expect(Number(u.sold_price)).toBeGreaterThanOrEqual(Math.round(Number(u.list_price) * 0.9 / 100000) * 100000 - 100000);
+    }
+    expect(d.queue.pending_count).toBeLessThanOrEqual(5);
+    expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+    await req(A, 'POST', `/api/projects/${projectId}/auto-sales`, { enabled: false });
+  });
+  it('RENT-01 kiraya verilen daire satılamaz, her gün kira geliri yazılır', async () => {
+    const d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    const u = d.units.find((x: any) => ['listed', 'unlisted'].includes(x.status));
+    if (!u) return; // hepsi satıldıysa atla
+    const r = await req(A, 'POST', `/api/units/${u.id}/rent`);
+    expect(r.status).toBe(200);
+    expect(r.body.rentDay).toBeGreaterThan(0);
+    T += 3_600_000 * 2;
+    await req(A, 'GET', '/api/company');
+    const n = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE source='rent' AND source_id LIKE $1`, [`${u.id}:%`])).rows[0].n;
+    expect(n).toBeGreaterThanOrEqual(1);
+    expect((await req(A, 'POST', `/api/units/${u.id}/rent`)).body.code).toBe('INVALID_STATE');
+    expect((await req(A, 'POST', `/api/units/${u.id}/unrent`)).status).toBe(200);
+    expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+  });
+  it('MKT-01 oyuncular arası arsa satışı: iki şirket defteri dengede, komisyon kesilir, eşzamanlı alımda tek kazanan', async () => {
+    const m = (await req(B, 'GET', '/api/market')).body;
+    expect(m.sellable.length).toBeGreaterThan(0);
+    const p1 = m.sellable[0];
+    const foreign = (await req(A, 'GET', '/api/map/ist')).body.parcels.find((x: any) => x.status === 'listed');
+    expect((await req(B, 'POST', '/api/market/list', { parcelId: p1.id, price: 100_000_00 })).status).toBe(200);
+    expect((await req(B, 'POST', '/api/market/list', { parcelId: p1.id, price: 100_000_00 })).body.code).toBe('ALREADY_LISTED');
+    expect((await req(A, 'POST', '/api/market/list', { parcelId: foreign.id, price: 100 })).status).toBe(403);
+    const lid = (await req(A, 'GET', '/api/market')).body.listings.find((x: any) => x.parcel_id === p1.id && x.status === 'active').id;
+    expect((await req(B, 'POST', `/api/market/${lid}/buy`)).body.code).toBe('OWN_LISTING');
+    const bCash0 = (await req(B, 'GET', '/api/company')).body.kpi.cash;
+    const [r1, r2] = await Promise.all([req(A, 'POST', `/api/market/${lid}/buy`), req(A, 'POST', `/api/market/${lid}/buy`)]);
+    expect([r1.status, r2.status].sort()).toEqual([200, 409]);
+    const owner = (await db.query('SELECT owner_company_id, acquired_price FROM parcels WHERE id=$1', [p1.id])).rows[0];
+    expect(owner.owner_company_id).toBe(await coId('Kaya Yapı'));
+    expect(Number(owner.acquired_price)).toBe(100_000_00);
+    const sB = (await req(B, 'GET', '/api/company')).body;
+    expect(sB.kpi.cash).toBe(bCash0 + 100_000_00 - 2_000_00);
+    expect(sB.kpi.balanced).toBe(true);
+    expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+    // pazardaki parsele proje açılamaz
+    expect((await req(A, 'POST', '/api/market/list', { parcelId: p1.id, price: 5_000_000_00 })).status).toBe(200);
+    expect((await req(A, 'POST', '/api/projects', { parcelId: p1.id })).body.code).toBe('PARCEL_ON_MARKET');
+    const lid2 = (await req(A, 'GET', '/api/market')).body.listings.find((x: any) => x.parcel_id === p1.id && x.status === 'active').id;
+    expect((await req(B, 'POST', `/api/market/${lid2}/cancel`)).status).toBe(404);
+    expect((await req(A, 'POST', `/api/market/${lid2}/cancel`)).status).toBe(200);
+  });
+  it('LEAD-08 uzun kesintiden sonra geçmişe dönük ölü müşteri üretilmez', async () => {
+    await req(A, 'POST', `/api/projects/${projectId}/listing`, { enabled: true });
+    T += 5 * 24 * 3_600_000;
+    const before = (await db.query('SELECT count(*)::int n FROM leads WHERE project_id=$1', [projectId])).rows[0].n;
+    await processSales(ctx);
+    const after = (await db.query('SELECT count(*)::int n FROM leads WHERE project_id=$1', [projectId])).rows[0].n;
+    expect(after - before).toBeLessThanOrEqual(SALES.maxWaiting + 1);
+    const stale = (await db.query(`SELECT count(*)::int n FROM leads WHERE project_id=$1 AND status='WAITING' AND expires_at <= $2`, [projectId, new Date(T)])).rows[0].n;
+    expect(stale).toBe(0);
+  });
+  it('tüm defter hâlâ dengede', async () => {
+    const r = await db.query(`SELECT entry_id, SUM(debit)::bigint d, SUM(credit)::bigint c FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
+    expect(r.rowCount).toBe(0);
+  });
+});

@@ -113,14 +113,14 @@ export const ACCOUNTS = {
   CASH: '100', LAND: '150', WIP: '151', STOCK: '152',
   LOAN: '300', PAYABLE: '320', TAX_PAYABLE: '360', INTEREST_PAYABLE: '381',
   EQUITY: '500',
-  REVENUE: '600', COGS: '620', OVERHEAD: '632', FINANCE: '660', TAX: '691',
+  REVENUE: '600', RENT_REVENUE: '601', ASSET_GAIN: '602', COGS: '620', OVERHEAD: '632', SALARY: '633', COMMISSION: '634', FINANCE: '660', TAX: '691',
 } as const;
 export const ACCOUNT_NAMES: Record<string, string> = {
   '100': 'Nakit ve banka', '150': 'Arsa varlıkları', '151': 'Devam eden proje maliyeti', '152': 'Tamamlanmış gayrimenkul stoku',
   '300': 'Banka kredisi', '320': 'Ticari borç (hakediş)', '360': 'Ödenecek oyun vergisi', '381': 'Faiz borcu', '500': 'Özkaynak (sermaye)',
-  '600': 'Satış geliri', '620': 'Satılan gayrimenkul maliyeti', '632': 'Genel yönetim gideri', '660': 'Finansman gideri', '691': 'Oyun içi vergi gideri',
+  '600': 'Satış geliri', '601': 'Kira geliri', '602': 'Varlık satış kârı/zararı', '620': 'Satılan gayrimenkul maliyeti', '632': 'Genel yönetim gideri', '633': 'Personel maaşları', '634': 'Pazar komisyonu', '660': 'Finansman gideri', '691': 'Oyun içi vergi gideri',
 };
 export const ASSET_ACCOUNTS = ['100', '150', '151', '152'];
 export const LIABILITY_ACCOUNTS = ['300', '320', '360', '381'];
-export const INCOME_ACCOUNTS = ['600'];
-export const EXPENSE_ACCOUNTS = ['620', '632', '660', '691'];
+export const INCOME_ACCOUNTS = ['600', '601', '602'];
+export const EXPENSE_ACCOUNTS = ['620', '632', '633', '634', '660', '691'];
