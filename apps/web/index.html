@@ -3,13 +3,232 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#0f1722" />
+<meta name="theme-color" content="#0b1220" />
 <meta name="description" content="Müteahhit: Global Empire — kalıcı çevrim içi inşaat ve iş imparatorluğu oyunu." />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" href="/icon.svg" type="image/svg+xml" />
 <title>Müteahhit: Global Empire</title>
+<style>
+/* Açılış ekranı: JavaScript yüklenmeden önce de görünür (uygulama soğuk açılışında boş ekran olmaz). */
+html,body{margin:0;height:100%;background:#0b1220}
+#boot{position:fixed;inset:0;z-index:9999;overflow:hidden;color:#e8eef5;font-family:'Segoe UI',system-ui,-apple-system,Roboto,Arial,sans-serif;
+  background:radial-gradient(120% 90% at 50% 110%,#ff9a3c33 0%,#f08a2418 22%,transparent 55%),linear-gradient(180deg,#060b16 0%,#0e1a30 48%,#1b2b47 78%,#2a2234 100%);
+  transition:opacity .7s ease,transform .7s ease;cursor:default;user-select:none}
+#boot.done{opacity:0;transform:scale(1.04);pointer-events:none}
+#boot .stars{position:absolute;inset:0 0 40% 0}
+#boot .stars i{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;opacity:.2;animation:tw 3s ease-in-out infinite}
+@keyframes tw{50%{opacity:.9}}
+#boot .sun{position:absolute;left:50%;bottom:22%;width:46vmin;height:46vmin;margin-left:-23vmin;border-radius:50%;
+  background:radial-gradient(circle,#ffcf7a 0%,#ff9a3c 35%,#f08a2400 70%);filter:blur(2px);opacity:.0;transform:translateY(18vmin);animation:sun 3.2s cubic-bezier(.2,.7,.2,1) .2s forwards}
+@keyframes sun{to{opacity:.55;transform:translateY(0)}}
+#boot svg.city{position:absolute;left:0;right:0;bottom:0;width:100%;height:58%}
+.b-rise{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(0);animation:rise 1.4s cubic-bezier(.3,.8,.25,1) forwards}
+@keyframes rise{to{transform:scaleY(1)}}
+.b-win{opacity:0;animation:lit .5s ease forwards}
+@keyframes lit{to{opacity:1}}
+.b-jib{transform-box:view-box;transform-origin:var(--ox) var(--oy);animation:jib 6s ease-in-out infinite alternate}
+@keyframes jib{from{transform:rotate(-6deg)}to{transform:rotate(7deg)}}
+.b-hook{animation:hook 3s ease-in-out infinite alternate}
+@keyframes hook{from{transform:translateY(0)}to{transform:translateY(46px)}}
+.b-truck{animation:truck 7s linear infinite}
+@keyframes truck{from{transform:translateX(-160px)}to{transform:translateX(1760px)}}
+.b-blink{animation:blink 1.2s steps(2) infinite}
+@keyframes blink{50%{opacity:.15}}
+#boot .center{position:absolute;left:0;right:0;top:9%;display:flex;flex-direction:column;align-items:center;gap:1.4vmin;text-align:center;padding:0 16px}
+#boot .mark{width:13vmin;height:13vmin;min-width:58px;min-height:58px;opacity:0;transform:translateY(12px) scale(.9);animation:pop .8s cubic-bezier(.2,.9,.2,1.2) .3s forwards;filter:drop-shadow(0 8px 24px #f08a2466)}
+@keyframes pop{to{opacity:1;transform:none}}
+#boot h1{margin:0;font:800 clamp(28px,7.2vmin,72px)/1 'Bahnschrift','Segoe UI Semibold','Arial Narrow',system-ui,sans-serif;letter-spacing:.42em;padding-left:.42em;
+  background:linear-gradient(180deg,#fff 0%,#ffd9a8 60%,#f08a24 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  opacity:0;animation:title 1.2s ease .55s forwards}
+@keyframes title{from{opacity:0;letter-spacing:.9em}to{opacity:1;letter-spacing:.42em}}
+#boot .sub{font-size:clamp(11px,2vmin,17px);letter-spacing:.6em;padding-left:.6em;color:#ffb25c;opacity:0;animation:lit .8s ease 1.1s forwards}
+#boot .tag{font-size:clamp(12px,1.9vmin,16px);color:#b9c7d8;max-width:640px;opacity:0;animation:lit .8s ease 1.4s forwards}
+#boot .panel{position:absolute;left:50%;bottom:7%;width:min(560px,86vw);transform:translateX(-50%);display:grid;gap:8px;
+  background:#0b1220b8;border:1px solid #33475f;border-radius:14px;padding:14px 16px;backdrop-filter:blur(6px);box-shadow:0 12px 40px #0008;opacity:0;animation:lit .6s ease .9s forwards}
+#boot .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:14px}
+#boot .stage{display:flex;align-items:center;gap:8px;color:#e8eef5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#boot .stage:before{content:'';width:10px;height:10px;border-radius:50%;border:2px solid #f08a24;border-top-color:transparent;animation:spin .8s linear infinite;flex:none}
+#boot.ready .stage:before{border-color:#3ccf8e;animation:none;background:#3ccf8e}
+@keyframes spin{to{transform:rotate(360deg)}}
+#boot .pct{font:700 18px 'Bahnschrift','Segoe UI',system-ui;color:#ffb25c;font-variant-numeric:tabular-nums}
+#boot .bar{height:10px;border-radius:99px;background:#162235;border:1px solid #2a3c52;overflow:hidden;position:relative}
+#boot .bar i{position:absolute;inset:0 auto 0 0;width:0;border-radius:99px;transition:width .45s ease;
+  background:repeating-linear-gradient(-45deg,#f08a24 0 10px,#ffb25c 10px 20px);background-size:28px 28px;animation:stripes .8s linear infinite;box-shadow:0 0 14px #f08a2488}
+@keyframes stripes{to{background-position:28px 0}}
+#boot .steps{display:flex;gap:6px;flex-wrap:wrap}
+#boot .steps span{font-size:11px;padding:2px 8px;border-radius:99px;background:#162235;color:#7d8fa5;border:1px solid #26384d;transition:all .3s}
+#boot .steps span.on{color:#0b1220;background:#3ccf8e;border-color:#3ccf8e}
+#boot .steps span.now{color:#ffb25c;border-color:#f08a24}
+#boot .tip{font-size:12px;color:#8fa1b5;min-height:1.3em;transition:opacity .4s}
+#boot .tip b{color:#ffb25c;font-weight:600}
+#boot .foot{position:absolute;right:14px;bottom:10px;font-size:11px;color:#5c6f86}
+#boot .skip{position:absolute;left:0;right:0;bottom:2.2%;text-align:center;font-size:12px;color:#8fa1b5;opacity:0;transition:opacity .4s}
+#boot.ready .skip{opacity:1;animation:blink 1.4s ease-in-out infinite}
+@media (max-height:520px){#boot .center{top:4%;gap:4px}#boot .tag{display:none}#boot .mark{width:11vmin;height:11vmin}#boot .panel{bottom:3%;padding:8px 12px;gap:5px;width:min(520px,70vw)}#boot .tip{display:none}#boot .steps span{font-size:10px;padding:1px 7px}#boot svg.city{height:66%}#boot .skip{display:none}}
+@media (prefers-reduced-motion:reduce){#boot *{animation-duration:.01s!important;animation-iteration-count:1!important}}
+</style>
 </head>
 <body>
+<div id="boot" role="status" aria-live="polite" aria-label="Oyun açılıyor">
+  <div class="stars" id="boot-stars"></div>
+  <div class="sun"></div>
+  <svg class="city" viewBox="0 0 1600 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="bg1" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2b3f5c"/><stop offset="1" stop-color="#16243a"/></linearGradient>
+      <linearGradient id="bg2" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3a5274"/><stop offset="1" stop-color="#1d2e48"/></linearGradient>
+      <linearGradient id="bg3" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#e7ecf2"/><stop offset="1" stop-color="#aab7c6"/></linearGradient>
+      <pattern id="win" width="22" height="26" patternUnits="userSpaceOnUse"><rect x="5" y="6" width="10" height="13" rx="1" fill="#ffd27a"/></pattern>
+      <pattern id="win2" width="22" height="26" patternUnits="userSpaceOnUse"><rect x="5" y="6" width="10" height="13" rx="1" fill="#ffd27a" opacity=".75"/><rect x="5" y="6" width="10" height="13" rx="1" fill="#3a5274" opacity=".0"/></pattern>
+    </defs>
+    <!-- arka sıra şehir silueti -->
+    <g fill="url(#bg1)" opacity=".9">
+      <rect class="b-rise" style="animation-delay:.1s" x="20" y="300" width="90" height="260"/>
+      <rect class="b-rise" style="animation-delay:.25s" x="120" y="250" width="70" height="310"/>
+      <rect class="b-rise" style="animation-delay:.15s" x="200" y="330" width="110" height="230"/>
+      <rect class="b-rise" style="animation-delay:.35s" x="1290" y="270" width="80" height="290"/>
+      <rect class="b-rise" style="animation-delay:.2s" x="1380" y="320" width="100" height="240"/>
+      <rect class="b-rise" style="animation-delay:.4s" x="1490" y="280" width="90" height="280"/>
+      <rect class="b-rise" style="animation-delay:.3s" x="980" y="310" width="90" height="250"/>
+    </g>
+    <!-- ön sıra binalar: kat kat yükselir, sonra pencereler yanar -->
+    <g>
+      <rect class="b-rise" style="animation-delay:.5s" x="330" y="200" width="130" height="360" fill="url(#bg2)"/>
+      <rect class="b-win" style="animation-delay:1.9s" x="338" y="210" width="114" height="340" fill="url(#win)" opacity=".85"/>
+      <rect class="b-rise" style="animation-delay:.7s" x="480" y="150" width="100" height="410" fill="url(#bg2)"/>
+      <rect class="b-win" style="animation-delay:2.2s" x="486" y="160" width="88" height="390" fill="url(#win2)"/>
+      <rect class="b-rise" style="animation-delay:.9s" x="600" y="250" width="150" height="310" fill="url(#bg2)"/>
+      <rect class="b-win" style="animation-delay:2.4s" x="608" y="262" width="134" height="290" fill="url(#win)" opacity=".6"/>
+      <!-- inşaat hâlindeki kule: beton iskelet + yükselen katlar -->
+      <g>
+        <rect class="b-rise" style="animation-delay:1.1s;animation-duration:2.6s" x="800" y="120" width="140" height="440" fill="#8f98a4"/>
+        <g class="b-win" style="animation-delay:1.6s" stroke="#5d6774" stroke-width="3">
+          <line x1="800" y1="170" x2="940" y2="170"/><line x1="800" y1="230" x2="940" y2="230"/><line x1="800" y1="290" x2="940" y2="290"/>
+          <line x1="800" y1="350" x2="940" y2="350"/><line x1="800" y1="410" x2="940" y2="410"/><line x1="800" y1="470" x2="940" y2="470"/>
+          <line x1="835" y1="120" x2="835" y2="560"/><line x1="870" y1="120" x2="870" y2="560"/><line x1="905" y1="120" x2="905" y2="560"/>
+        </g>
+        <rect class="b-rise" style="animation-delay:1.8s;animation-duration:2.2s" x="800" y="330" width="140" height="230" fill="url(#bg3)"/>
+        <rect class="b-win" style="animation-delay:3s" x="806" y="338" width="128" height="214" fill="url(#win)" opacity=".7"/>
+        <rect x="796" y="112" width="148" height="10" fill="#f0b429" class="b-win" style="animation-delay:2.6s"/>
+      </g>
+      <rect class="b-rise" style="animation-delay:.8s" x="1100" y="210" width="160" height="350" fill="url(#bg2)"/>
+      <rect class="b-win" style="animation-delay:2.1s" x="1108" y="220" width="144" height="330" fill="url(#win2)"/>
+    </g>
+    <!-- vinç -->
+    <g>
+      <rect x="1000" y="40" width="14" height="520" fill="#f0a020"/>
+      <g stroke="#8a5a00" stroke-width="2">
+        <line x1="1000" y1="80" x2="1014" y2="110"/><line x1="1000" y1="140" x2="1014" y2="170"/><line x1="1000" y1="200" x2="1014" y2="230"/>
+        <line x1="1000" y1="260" x2="1014" y2="290"/><line x1="1000" y1="320" x2="1014" y2="350"/><line x1="1000" y1="380" x2="1014" y2="410"/>
+        <line x1="1000" y1="440" x2="1014" y2="470"/><line x1="1000" y1="500" x2="1014" y2="530"/>
+      </g>
+      <g class="b-jib" style="--ox:1007px;--oy:44px">
+        <rect x="760" y="36" width="380" height="12" fill="#f0a020"/>
+        <rect x="1110" y="30" width="44" height="26" fill="#4a5563"/>
+        <polygon points="1007,4 990,36 1024,36" fill="#f0a020"/>
+        <line x1="1007" y1="6" x2="780" y2="38" stroke="#c98a1a" stroke-width="2"/>
+        <line x1="1007" y1="6" x2="1140" y2="38" stroke="#c98a1a" stroke-width="2"/>
+        <circle cx="1007" cy="6" r="4" fill="#ff4d4d" class="b-blink"/>
+        <g class="b-hook">
+          <line x1="840" y1="48" x2="840" y2="150" stroke="#1b1f24" stroke-width="2"/>
+          <rect x="800" y="150" width="80" height="12" fill="#9aa1ab"/>
+          <rect x="800" y="150" width="80" height="12" fill="none" stroke="#5d6774"/>
+        </g>
+      </g>
+      <rect x="980" y="548" width="54" height="12" fill="#5d6774"/>
+    </g>
+    <!-- yol, kamyon, iskele bandı -->
+    <rect x="0" y="548" width="1600" height="12" fill="#121b29"/>
+    <g fill="#ffd27a" opacity=".5"><rect x="40" y="553" width="40" height="3"/><rect x="200" y="553" width="40" height="3"/><rect x="360" y="553" width="40" height="3"/><rect x="520" y="553" width="40" height="3"/><rect x="680" y="553" width="40" height="3"/><rect x="840" y="553" width="40" height="3"/><rect x="1000" y="553" width="40" height="3"/><rect x="1160" y="553" width="40" height="3"/><rect x="1320" y="553" width="40" height="3"/><rect x="1480" y="553" width="40" height="3"/></g>
+    <g class="b-truck">
+      <rect x="0" y="516" width="62" height="28" rx="3" fill="#f08a24"/>
+      <rect x="62" y="524" width="30" height="20" rx="3" fill="#c9661a"/>
+      <rect x="70" y="528" width="14" height="8" fill="#9fd0ff"/>
+      <circle cx="16" cy="546" r="7" fill="#1b1f24"/><circle cx="76" cy="546" r="7" fill="#1b1f24"/>
+      <polygon points="4,516 30,500 58,516" fill="#8a6a4a"/>
+    </g>
+  </svg>
+
+  <div class="center">
+    <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="26" fill="#0f1722"/><path d="M24 104V58l26-16v62z" fill="#f08a24"/><path d="M50 104V42l30 14v48z" fill="#ffb15c"/><path d="M80 104V56l24-12v60z" fill="#c9661a"/><path d="M18 104h92" stroke="#e9eef5" stroke-width="6" stroke-linecap="round"/><path d="M64 24v18M64 24h30" stroke="#e9eef5" stroke-width="5" stroke-linecap="round"/></svg>
+    <h1>MÜTEAHHİT</h1>
+    <div class="sub">GLOBAL EMPIRE</div>
+    <div class="tag">Arsayı al, imara uygun tasarla, şantiyeyi yönet, dünyayı inşa et.</div>
+  </div>
+
+  <div class="panel">
+    <div class="row"><span class="stage" id="boot-stage">Oyun açılıyor…</span><span class="pct" id="boot-pct">0%</span></div>
+    <div class="bar"><i id="boot-bar"></i></div>
+    <div class="steps" id="boot-steps"></div>
+    <div class="tip" id="boot-tip"></div>
+  </div>
+  <div class="skip" id="boot-skip">Devam etmek için dokun</div>
+  <div class="foot">Sürüm 1.0 · Ana Dünya</div>
+</div>
+<script>
+// Açılış kontrolü: aşamaları yürütür; uygulama hazır olunca window.__bootDone() ile kapanır.
+(function () {
+  var stars = document.getElementById('boot-stars');
+  for (var i = 0; i < 70; i++) {
+    var s = document.createElement('i');
+    s.style.left = (Math.random() * 100) + '%'; s.style.top = (Math.random() * 100) + '%';
+    s.style.animationDelay = (Math.random() * 3) + 's'; if (Math.random() < .2) { s.style.width = s.style.height = '3px'; }
+    stars.appendChild(s);
+  }
+  var STAGES = ['Sunucuya bağlanılıyor', 'Dünya haritası yükleniyor · 30 ülke', 'Piyasa fiyatları güncelleniyor', 'Şantiyeler ve tesisler hesaplanıyor', 'İhaleler ve müşteriler hazırlanıyor', 'Oyun açılıyor'];
+  var SHORT = ['Sunucu', 'Harita', 'Piyasa', 'Şantiye', 'İhale', 'Hazır'];
+  var TIPS = [
+    '<b>İpucu:</b> Satışa açtığın projeye her 10 saniyede bir müşteri gelir; en fazla 5 kişi bekler.',
+    '<b>İpucu:</b> Hakedişi ödeyemezsen taşeron işi durdurur. Nakdini takip et.',
+    '<b>İpucu:</b> Kendi girdini üretirsen fabrikaların daha kârlı çalışır.',
+    '<b>İpucu:</b> İhalede çok düşük teklif kazandırır ama zarar ettirebilir.',
+    '<b>İpucu:</b> Şantiye şefi işi hızlandırır, satış danışmanı pazarlığı güçlendirir.',
+    '<b>İpucu:</b> Her gün giriş ödülünü almayı unutma; seri 7. günde 500 bin ₺ verir.',
+    '<b>İpucu:</b> Yeni ülkede başlangıç limitleri sıfırdan başlar; teslim ettikçe büyür.',
+    '<b>İpucu:</b> Haftalık ligde puan, sezon boyunca net varlığındaki artıştır.'
+  ];
+  var boot = document.getElementById('boot'), stageEl = document.getElementById('boot-stage'), pctEl = document.getElementById('boot-pct'),
+      bar = document.getElementById('boot-bar'), steps = document.getElementById('boot-steps'), tip = document.getElementById('boot-tip');
+  SHORT.forEach(function (t) { var e = document.createElement('span'); e.textContent = t; steps.appendChild(e); });
+  var pct = 0, stage = 0, ready = false, closed = false, start = Date.now();
+  var returning = false; try { returning = sessionStorage.getItem('mge.boot') === '1'; sessionStorage.setItem('mge.boot', '1'); } catch (e) {}
+  var MIN = returning ? 1600 : 4600;
+  function paint() {
+    var shown = Math.round(pct);
+    pctEl.textContent = shown + '%'; bar.style.width = shown + '%';
+    stageEl.textContent = STAGES[stage] + (ready ? '' : '…');
+    var kids = steps.children;
+    for (var i = 0; i < kids.length; i++) kids[i].className = i < stage || (ready && i === stage) ? 'on' : i === stage ? 'now' : '';
+  }
+  var ti = Math.floor(Math.random() * TIPS.length);
+  function nextTip() { tip.style.opacity = 0; setTimeout(function () { tip.innerHTML = TIPS[ti++ % TIPS.length]; tip.style.opacity = 1; }, 300); }
+  nextTip(); var tipTimer = setInterval(nextTip, 3500);
+  // Gerçek yükleme bitene kadar %92'ye kadar ilerle; aşamalar zamana yayılır
+  var timer = setInterval(function () {
+    if (closed) return;
+    var t = (Date.now() - start) / MIN;
+    var curve = 4 + 96 * (1 - Math.pow(1 - Math.min(1, t), 1.6));
+    var target = ready ? curve : Math.min(92, curve);
+    pct += (target - pct) * 0.18;
+    if (target === 100 && pct > 99.5) pct = 100;
+    var st = Math.min(STAGES.length - 2, Math.floor(pct / 92 * (STAGES.length - 1)));
+    if (ready && pct >= 99.5) st = STAGES.length - 1;
+    stage = Math.max(stage, st);
+    paint();
+    if (ready && pct === 100 && Date.now() - start >= MIN) finish();
+  }, 60);
+  function finish() {
+    if (closed) return; closed = true; boot.classList.add('ready'); paint();
+    setTimeout(function () { boot.classList.add('done'); clearInterval(timer); clearInterval(tipTimer); setTimeout(function () { boot.remove(); }, 750); }, 350);
+  }
+  window.__bootStage = function () { /* aşamalar ilerlemeye göre gösterilir */ };
+  window.__bootDone = function () { ready = true; };
+  window.__bootError = function (msg) { stageEl.textContent = msg; };
+  // Hazır olduktan sonra dokunarak hemen geç
+  boot.addEventListener('click', function () { if (ready) { pct = 100; start = 0; finish(); } });
+  // Güvenlik: JS veya ağ takılırsa 25 sn sonra ekranı kapat
+  setTimeout(function () { ready = true; }, 25000);
+})();
+</script>
 <div id="root"></div>
 <script type="module" src="/src/main.tsx"></script>
 </body>

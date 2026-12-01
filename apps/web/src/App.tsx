@@ -42,9 +42,17 @@ export function App() {
   const refresh = async () => {
     try { const m = await loadMe(); setMe(m); setState('in'); } catch (e) { if ((e as ApiError).status === 401) setState('guest'); else setState((s) => (s === 'loading' ? 'guest' : s)); }
   };
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => {
+    const w = window as any;
+    w.__bootStage?.(1);
+    refresh().finally(() => {
+      w.__bootStage?.(4);
+      // Ekran çizildikten sonra açılış perdesini kaldır
+      requestAnimationFrame(() => requestAnimationFrame(() => w.__bootDone?.()));
+    });
+  }, []);
   useEffect(() => { if (state !== 'in') return; const t = setInterval(refresh, 5000); return () => clearInterval(t); }, [state]);
-  if (state === 'loading') return <div className="splash"><Logo big /><p>Sunucuya bağlanılıyor…</p></div>;
+  if (state === 'loading') return null; // açılış ekranı index.html'de (JS yüklenmeden de görünür)
   if (state === 'guest') return <AuthScreen onDone={refresh} />;
   if (!me?.company) return <CompanySetup me={me} onDone={refresh} />;
   return <Shell me={me} refresh={refresh} />;
