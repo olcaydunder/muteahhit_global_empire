@@ -780,3 +780,82 @@ describe('A7: sosyal, ödüller, lig', () => {
     expect(r.rowCount).toBe(0);
   });
 });
+
+describe('A8: sosyal giriş ve KVKK', () => {
+  const env = { GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gsec', PUBLIC_URL: 'https://oyun.ornek.test' };
+  let who = { sub: 'g-123', email: 'yeni@ornek.test', email_verified: true, given_name: 'Zeynep' };
+  const calls: string[] = [];
+  const fakeFetch = async (url: string) => {
+    calls.push(url);
+    if (url.includes('/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok' }) };
+    if (url.includes('userinfo')) return { ok: true, status: 200, json: async () => who };
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  let app2: ReturnType<typeof buildApp>;
+  beforeAll(async () => { app2 = buildApp(ctx, { oauth: env, fetch: fakeFetch as any }); await app2.ready(); });
+  afterAll(async () => { await app2.close(); });
+  const googleLogin = async (code = 'kod') => {
+    const s = await app2.inject({ method: 'GET', url: '/api/auth/oauth/google' });
+    expect(s.statusCode).toBe(302);
+    expect(String(s.headers.location)).toContain('accounts.google.com');
+    expect(String(s.headers.location)).toContain(encodeURIComponent('https://oyun.ornek.test/api/auth/oauth/google/callback'));
+    const st = String(s.headers['set-cookie']).match(/mge_oauth=([^;]+)/)![1];
+    const state = new globalThis.URL(String(s.headers.location)).searchParams.get('state')!;
+    const cb = await app2.inject({ method: 'GET', url: `/api/auth/oauth/google/callback?code=${code}&state=${state}`, headers: { cookie: `mge_oauth=${st}` } });
+    return cb;
+  };
+  it('OAUTH-01 kapalı sağlayıcı reddedilir; anahtarlar yoksa düğme gösterilmez', async () => {
+    expect((await req({}, 'GET', '/api/auth/providers')).body).toEqual({ google: false, facebook: false });
+    expect((await app.inject({ method: 'GET', url: '/api/auth/oauth/google' })).statusCode).toBe(404);
+    expect((await app2.inject({ method: 'GET', url: '/api/auth/providers' })).json()).toEqual({ google: true, facebook: false });
+  });
+  it('OAUTH-02 Google ile ilk giriş hesap açar; ikinci giriş aynı hesaba girer; durum (state) eşleşmezse reddedilir', async () => {
+    const cb = await googleLogin();
+    expect(cb.statusCode).toBe(302);
+    expect(cb.headers.location).toBe('/');
+    const cookie = String(cb.headers['set-cookie']).match(/mge_oturum=([^;]+)/)![1];
+    const me = await app2.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: `mge_oturum=${cookie}` } });
+    expect(me.json().account.username).toBe('Zeynep');
+    const again = await googleLogin();
+    const cookie2 = String(again.headers['set-cookie']).match(/mge_oturum=([^;]+)/)![1];
+    const me2 = await app2.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: `mge_oturum=${cookie2}` } });
+    expect(me2.json().account.id).toBe(me.json().account.id);
+    const bad = await app2.inject({ method: 'GET', url: '/api/auth/oauth/google/callback?code=x&state=yanlis', headers: { cookie: 'mge_oauth=baska' } });
+    expect(String(bad.headers.location)).toContain('giris_hatasi');
+    // parolasız hesaba parola ile girilemez (500 değil 401)
+    expect((await req({}, 'POST', '/api/auth/login', { login: 'Zeynep', password: 'herhangi-bir' })).status).toBe(401);
+  });
+  it('OAUTH-03 doğrulanmış e-posta mevcut hesaba bağlanır', async () => {
+    who = { sub: 'g-999', email: 'a@ornek.test', email_verified: true, given_name: 'Ayşe' };
+    const cb = await googleLogin();
+    const cookie = String(cb.headers['set-cookie']).match(/mge_oturum=([^;]+)/)![1];
+    const me = await app2.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: `mge_oturum=${cookie}` } });
+    expect(me.json().account.username).toBe('ayse');
+  });
+  it('KVKK-01 veri dökümü kişinin kendi verisini içerir', async () => {
+    const r = await req(A, 'GET', '/api/account/export');
+    expect(r.status).toBe(200);
+    expect(r.body.hesap.email).toBe('a@ornek.test');
+    expect(r.body.sirket.name).toBe('Kaya Yapı');
+    expect(r.body.sosyal_giris.length).toBe(1);
+    expect(JSON.stringify(r.body)).not.toContain('password_hash');
+  });
+  it('KVKK-02 hesap silme: onay ister; kişisel veri anonimleşir; oturum ve giriş kapanır; defter dengede kalır', async () => {
+    const C: any = {};
+    expect((await req(C, 'POST', '/api/auth/register', { email: 'c@ornek.test', username: 'cemre', password: 'parola-789', kvkk: true })).status).toBe(200);
+    expect((await req(C, 'POST', '/api/companies', { name: 'Cemre Yapı', scenario: 'sifir' })).status).toBe(200);
+    await req(C, 'POST', '/api/messages', { body: 'kişisel bir şey' });
+    expect((await req(C, 'POST', '/api/account/delete', { confirm: 'evet' })).status).toBe(400);
+    expect((await req(C, 'POST', '/api/account/delete', { confirm: 'sil' })).status).toBe(200);
+    expect((await req(C, 'GET', '/api/auth/me')).status).toBe(401);
+    expect((await req({}, 'POST', '/api/auth/login', { login: 'c@ornek.test', password: 'parola-789' })).status).toBe(401);
+    const acc = (await db.query(`SELECT email, username, deleted_at FROM accounts WHERE email LIKE 'silindi-%'`)).rows[0];
+    expect(acc.deleted_at).not.toBeNull();
+    expect((await db.query(`SELECT count(*)::int n FROM messages WHERE body='kişisel bir şey'`)).rows[0].n).toBe(0);
+    expect((await req(A, 'GET', '/api/leaderboard')).body.rows.some((r: any) => r.name.includes('Cemre'))).toBe(false);
+    // aynı e-postayla yeniden kayıt olunabilir
+    expect((await req({}, 'POST', '/api/auth/register', { email: 'c@ornek.test', username: 'cemre', password: 'parola-789' })).status).toBe(200);
+    const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
+    expect(r.rowCount).toBe(0);
+  });
+});

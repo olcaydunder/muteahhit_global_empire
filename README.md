@@ -20,6 +20,10 @@ Kalıcı, çok oyunculu, sunucu otoriteli inşaat ve iş imparatorluğu oyunu. T
 - Sanayi (A5): 188 sektör, üretim zinciri, dünya pazarı, depo, Ar-Ge, otomatik alım-satım.
 - Ülkeler ve ihaleler (A6): 30 ülke, şube, ülke bazlı limitler, kamu ihaleleri.
 - Sosyal (A7): arkadaşlar, mesajlaşma, dünya sohbeti, günlük ödül, görevler, başarımlar, haftalık lig.
+- Uygulama ve hesap (A8): ana ekrana eklenebilir uygulama, Android APK otomatik derleme, Google/Facebook girişi (anahtarla), KVKK veri dökümü ve hesap silme.
+
+## Android APK
+GitHub Actions (`.github/workflows/android-apk.yml`) her güncellemede APK derler ve **Releases → android-son** altına koyar. Oyun adresi `mobile/oyun-adresi.txt` içindedir.
 
 ## Çalıştırma (geliştirme)
 ```

@@ -1,0 +1,7 @@
+{
+  "appId": "com.muteahhit.globalempire",
+  "appName": "Müteahhit",
+  "webDir": "www",
+  "server": { "url": "__GAME_URL__", "cleartext": true, "androidScheme": "https" },
+  "android": { "allowMixedContent": false, "backgroundColor": "#0f1722" }
+}

@@ -48,3 +48,10 @@ RWD-01,Günlük giriş ödülü (7 günlük seri),a7.ts claimLogin,api.test.ts R
 RWD-02,Günlük görevler sunucu kayıtlarından sayılır,a7.ts claimMission,api.test.ts RWD-02,geçti
 RWD-03,20 başarım; koşul sağlanınca bir kez,a7.ts rewardsOverview,api.test.ts RWD-03,geçti
 LGE-01,Haftalık lig: 4 kademe; büyümeye göre sıralama; ödül bir kez,a7.ts leagueOverview/closeSeasons,api.test.ts LGE-01,geçti
+OAUTH-01,Sosyal giriş yalnız anahtar varsa açılır,a8.ts providers,api.test.ts OAUTH-01,geçti
+OAUTH-02,Google ile giriş: hesap açma/yeniden giriş/state doğrulama (sağlayıcı taklit edilerek),a8.ts oauthCallback,api.test.ts OAUTH-02,geçti (gerçek Google ile denenmedi: anahtar yok)
+OAUTH-03,Doğrulanmış e-posta mevcut hesaba bağlanır,a8.ts,api.test.ts OAUTH-03,geçti
+KVKK-01,Kişisel veri dökümü (JSON),a8.ts exportData,api.test.ts KVKK-01,geçti
+KVKK-02,Hesap silme/anonimleştirme; oturum ve giriş kapanır; defter dengede,a8.ts deleteAccount,api.test.ts KVKK-02,geçti
+PWA-01,Ana ekrana eklenebilir; yatay tam ekran; API önbelleğe alınmaz,apps/web/public/manifest + sw.js,elle,uygulandı
+APK-01,Android APK GitHub Actions ile derlenir,.github/workflows/android-apk.yml,GitHub Actions çalıştırması,bkz. PROGRESS

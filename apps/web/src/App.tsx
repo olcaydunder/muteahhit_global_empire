@@ -63,8 +63,10 @@ function AuthScreen({ onDone }: { onDone: () => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [f, setF] = useState({ email: '', username: '', password: '', login: '', kvkk: false });
   const [errs, setErrs] = useState<Record<string, string>>({});
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState(() => new URLSearchParams(location.search).get('giris_hatasi') ?? '');
   const [busy, setBusy] = useState(false);
+  const [prov, setProv] = useState<{ google: boolean; facebook: boolean }>({ google: false, facebook: false });
+  useEffect(() => { get('/api/auth/providers').then(setProv, () => {}); if (location.search) history.replaceState(null, '', '/'); }, []);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrs({}); setMsg('');
@@ -72,7 +74,7 @@ function AuthScreen({ onDone }: { onDone: () => void }) {
     setBusy(true);
     try {
       if (mode === 'login') await post('/api/auth/login', { login: f.login, password: f.password });
-      else await post('/api/auth/register', { email: f.email, username: f.username, password: f.password });
+      else await post('/api/auth/register', { email: f.email, username: f.username, password: f.password, kvkk: f.kvkk });
       onDone();
     } catch (err) { const a = err as ApiError; setMsg(a.message); setErrs(a.fieldErrors ?? {}); } finally { setBusy(false); }
   };
@@ -103,12 +105,14 @@ function AuthScreen({ onDone }: { onDone: () => void }) {
         )}
         <label className="field"><span>Parola</span><input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={f.password} onChange={set('password')} />{errs.password && <em>{errs.password}</em>}</label>
         {mode === 'register' && (
-          <label className="check"><input type="checkbox" checked={f.kvkk} onChange={set('kvkk')} /> <span>KVKK aydınlatma metnini okudum. Verilerim yalnızca oyun hesabı için işlenir; hesabımı istediğimde silinmesini talep edebilirim.</span>{errs.kvkk && <em>{errs.kvkk}</em>}</label>
+          <label className="check"><input type="checkbox" checked={f.kvkk} onChange={set('kvkk')} /> <span><a href="/gizlilik.html" target="_blank" rel="noopener">KVKK aydınlatma metnini</a> ve <a href="/kosullar.html" target="_blank" rel="noopener">kullanım koşullarını</a> okudum. Verilerim yalnızca oyun hesabı için işlenir; istediğimde indirebilir veya hesabımı silebilirim.</span>{errs.kvkk && <em>{errs.kvkk}</em>}</label>
         )}
         {msg && <div className="form-err" role="alert">{msg}</div>}
         <button className="primary wide" disabled={busy}>{busy ? 'Bekle…' : mode === 'login' ? 'Giriş yap' : 'Hesap oluştur'}</button>
-        <div className="soon">Google ve Facebook ile giriş: Android sürümüyle birlikte (A8 fazı). Gerçek para ödemesi yoktur.</div>
-        <div className="soon">İletişim: pcvetpc@gmail.com</div>
+        {(prov.google || prov.facebook) && <div className="or"><span>veya</span></div>}
+        {prov.google && <a className="social-btn google" href="/api/auth/oauth/google"><b>G</b> Google ile devam et</a>}
+        {prov.facebook && <a className="social-btn facebook" href="/api/auth/oauth/facebook"><b>f</b> Facebook ile devam et</a>}
+        <div className="soon">Gerçek para ödemesi yoktur. <a href="/gizlilik.html">KVKK ve gizlilik</a> · <a href="/kosullar.html">Koşullar</a> · pcvetpc@gmail.com</div>
       </form>
     </div>
   );
@@ -160,6 +164,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
   useEffect(() => { const t = setInterval(() => get('/api/health').then(() => setOnline(true), () => setOnline(false)), 10000); return () => clearInterval(t); }, []);
   const unread = me.notifications.filter((n: any) => !n.read_at).length;
   const [bell, setBell] = useState(false);
+  const [acct, setAcct] = useState(false);
   const openProject = (id: string) => { setProjectId(id); setScreen('projeler'); };
   const k = me.kpi;
   const fullscreen = async () => {
@@ -182,7 +187,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         <span className={`net ${online ? 'on' : 'off'}`} title={online ? 'Sunucuya bağlı' : 'Bağlantı yok'}>{online ? '● Çevrim içi' : '● Bağlantı yok'}</span>
         <button className="ghost icon bell" onClick={() => { setBell(!bell); if (!bell && unread) post('/api/notifications/read').then(refresh); }} aria-label="Bildirimler">🔔{unread > 0 && <em>{unread}</em>}</button>
         <button className="ghost icon" onClick={fullscreen} aria-label="Tam ekran" title="Tam ekran ve yatay kilit">⛶</button>
-        <button className="ghost" onClick={async () => { await post('/api/auth/logout'); location.reload(); }}>Çıkış</button>
+        <button className="ghost icon" onClick={() => setAcct(!acct)} aria-label="Hesap">👤</button>
       </header>
       <nav className="leftnav" aria-label="Ana menü">
         {NAV.map((n) => <button key={n.id} className={screen === n.id ? 'on' : ''} onClick={() => setScreen(n.id)}><span>{n.icon}</span>{n.label}{n.id === 'sosyal' && (me.social?.unread || me.social?.friendRequests) ? <em className="navbadge">{(me.social.unread ?? 0) + (me.social.friendRequests ?? 0)}</em> : null}</button>)}
@@ -220,6 +225,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         </div>
       )}
       {lockedInfo && <div className="drawer small" role="dialog"><header><b>Yakında</b><button className="ghost icon" onClick={() => setLockedInfo(null)}>✕</button></header><p>{lockedInfo}</p><p className="muted">Bu sürüm, belgede istenen sıraya göre önce arsa → tasarım → ruhsat → inşaat → satış → kâr döngüsünü eksiksiz çalıştırır.</p></div>}
+      {acct && <AccountDrawer me={me} onClose={() => setAcct(false)} />}
       <div className="rotate" aria-hidden><div className="phone" /><b>Telefonu yan çevir</b><span>Oyun yatay ekranda oynanır.</span></div>
     </div>
   );
@@ -278,6 +284,31 @@ function Ranking({ me }: { me: any }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function AccountDrawer({ me, onClose }: { me: any; onClose: () => void }) {
+  const { busy, run } = useAction();
+  const [confirm, setConfirm] = useState('');
+  const install = (window as any).__mgeInstall;
+  return (
+    <div className="drawer" role="dialog" aria-label="Hesap">
+      <header><b>👤 {me.account.username}</b><button className="ghost icon" onClick={onClose}>✕</button></header>
+      <small className="muted">{me.company.name}</small>
+      {install && <button className="primary" onClick={async () => { install.prompt(); await install.userChoice; (window as any).__mgeInstall = null; onClose(); }}>📲 Uygulamayı ana ekrana ekle</button>}
+      <p className="muted small">Android’de tarayıcı menüsünden “Ana ekrana ekle” ile oyun tam ekran ve yatay açılır.</p>
+      <a className="btnlink" href="/api/account/export" download>⬇ Verilerimi indir (KVKK)</a>
+      <a className="btnlink" href="/gizlilik.html" target="_blank" rel="noopener">KVKK aydınlatma metni</a>
+      <a className="btnlink" href="/kosullar.html" target="_blank" rel="noopener">Kullanım koşulları</a>
+      <button onClick={async () => { await post('/api/auth/logout'); location.reload(); }}>Çıkış yap</button>
+      <button className="ghost" onClick={async () => { await post('/api/auth/logout-all'); location.reload(); }}>Tüm cihazlardan çıkış</button>
+      <details className="danger">
+        <summary>Hesabımı sil</summary>
+        <p className="small">E-posta, kullanıcı adı, giriş kimliklerin, arkadaşlıkların ve mesajların kalıcı olarak silinir. Bu işlem geri alınamaz. Onaylamak için <b>SİL</b> yaz.</p>
+        <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="SİL" />
+        <button className="danger-btn" disabled={!!busy || confirm.trim().toLocaleUpperCase('tr') !== 'SİL'} onClick={() => run('del', () => post('/api/account/delete', { confirm }), 'Hesabın silindi').then((r) => r && setTimeout(() => location.reload(), 1200))}>Hesabımı kalıcı olarak sil</button>
+      </details>
     </div>
   );
 }

@@ -753,7 +753,8 @@ export async function leaderboard(ctx: Ctx) {
             COALESCE(SUM(CASE WHEN l.account_code = ANY($2) THEN l.debit-l.credit ELSE 0 END),0)::bigint AS assets,
             COALESCE(SUM(CASE WHEN l.account_code = ANY($3) THEN l.credit-l.debit ELSE 0 END),0)::bigint AS liabilities,
             COALESCE(SUM(CASE WHEN l.account_code = ANY($4) THEN l.credit-l.debit ELSE 0 END),0)::bigint AS profit
-     FROM companies c LEFT JOIN journal_lines l ON l.company_id=c.id WHERE c.world_id=$1 GROUP BY c.id`,
+     FROM companies c JOIN accounts acc ON acc.id=c.account_id AND acc.deleted_at IS NULL
+     LEFT JOIN journal_lines l ON l.company_id=c.id WHERE c.world_id=$1 GROUP BY c.id`,
     [WORLD_ID, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, [...INCOME_ACCOUNTS, ...EXPENSE_ACCOUNTS]])).rows;
   return rows
     .map((r) => ({ id: r.id, name: r.name, shortName: r.short_name, color: r.color, reputation: r.reputation, delivered: r.delivered_projects, netWorth: Number(r.assets) - Number(r.liabilities), realizedProfit: Number(r.profit) }))

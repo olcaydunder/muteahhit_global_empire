@@ -37,6 +37,13 @@ DATABASE_URL=postgresql://muteahhit:$DBPASS@127.0.0.1:5432/muteahhit
 TIME_FACTOR=1
 # HTTPS arkasında değilken çerez 'Secure' olmamalı; alan adı + SSL kurulunca 1 yap
 SECURE_COOKIES=0
+# Oyunun herkese açık adresi (sosyal giriş dönüş adresi için)
+PUBLIC_URL=http://$(curl -fsS https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}'):$PORT
+# Google / Facebook ile giriş: anahtarlar girilince giriş ekranında düğmeler kendiliğinden görünür
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+FACEBOOK_APP_ID=
+FACEBOOK_APP_SECRET=
 EOF
   chmod 600 "$ENV_FILE"
   sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='muteahhit') THEN CREATE ROLE muteahhit LOGIN PASSWORD '$DBPASS'; ELSE ALTER ROLE muteahhit PASSWORD '$DBPASS'; END IF; END\$\$;"

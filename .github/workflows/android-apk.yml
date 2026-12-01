@@ -1,0 +1,65 @@
+# Android APK'sını GitHub sunucularında otomatik derler (bilgisayarında hiçbir şey kurman gerekmez).
+# Oyun adresi mobile/oyun-adresi.txt dosyasından okunur. Çıktı: "Releases → android-son" altında indirilebilir APK.
+name: Android APK
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', 'apps/web/public/icon-512.png', '.github/workflows/android-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@v3
+      - name: Oyun adresini yerleştir
+        working-directory: mobile
+        run: |
+          URL="$(tr -d '[:space:]' < oyun-adresi.txt)"
+          if [ -z "$URL" ]; then echo "oyun-adresi.txt boş; sunucu kurulunca adres yazılacak"; URL="http://127.0.0.1"; fi
+          sed -i "s#__GAME_URL__#${URL}#" capacitor.config.json
+          echo "GAME_URL=$URL" >> "$GITHUB_ENV"
+      - name: Capacitor Android projesi
+        working-directory: mobile
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add android
+          npx cap sync android
+      - name: Yatay ekran, simge ve ağ ayarları
+        working-directory: mobile/android
+        run: |
+          M=app/src/main/AndroidManifest.xml
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' $M
+          sed -i 's#<application#<application android:usesCleartextTraffic="true"#' $M
+          rm -rf app/src/main/res/mipmap-anydpi-v26
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            n=${d%%:*}; s=${d##*:}
+            mkdir -p app/src/main/res/mipmap-$n
+            convert ../../apps/web/public/icon-512.png -resize ${s}x${s} app/src/main/res/mipmap-$n/ic_launcher.png
+            cp app/src/main/res/mipmap-$n/ic_launcher.png app/src/main/res/mipmap-$n/ic_launcher_round.png
+            cp app/src/main/res/mipmap-$n/ic_launcher.png app/src/main/res/mipmap-$n/ic_launcher_foreground.png
+          done
+      - name: APK derle
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../Muteahhit.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Muteahhit-apk, path: Muteahhit.apk }
+      - name: İndirme sayfasına koy (Releases → android-son)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-son
+          name: Android APK (son sürüm)
+          body: |
+            Müteahhit: Global Empire Android uygulaması. Oyun adresi: ${{ env.GAME_URL }}
+            Telefonda bu sayfadan Muteahhit.apk dosyasını indirip aç; "bilinmeyen kaynaklara izin ver" sorusuna izin ver.
+          files: Muteahhit.apk
+          make_latest: true

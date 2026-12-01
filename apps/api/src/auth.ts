@@ -26,7 +26,7 @@ export async function register(db: Db, b: any, ua?: string) {
   const v = validateRegistration(b);
   const hash = await hashPassword(v.password);
   try {
-    const r = await db.query('INSERT INTO accounts(email,username,password_hash) VALUES ($1,$2,$3) RETURNING id,username', [v.email, v.username, hash]);
+    const r = await db.query('INSERT INTO accounts(email,username,password_hash,kvkk_accepted_at) VALUES ($1,$2,$3,$4) RETURNING id,username', [v.email, v.username, hash, b?.kvkk === true ? new Date() : null]);
     return createSession(db, r.rows[0].id, ua);
   } catch (e: any) {
     if (e?.code === '23505') throw new DomainError('ACCOUNT_EXISTS', 'Bu e-posta veya kullanıcı adı kullanımda', 409);
@@ -38,12 +38,14 @@ export async function login(db: Db, b: any, ua?: string) {
   const id = String(b?.login ?? b?.email ?? '').trim().toLowerCase();
   const pw = String(b?.password ?? '');
   const r = await db.query('SELECT id,password_hash FROM accounts WHERE deleted_at IS NULL AND (lower(email)=$1 OR lower(username)=$1)', [id]);
-  const ok = r.rowCount ? await argon2Verify({ password: pw, hash: r.rows[0].password_hash }) : (await hashPassword('zamanlama-esitleme'), false);
+  const h = r.rowCount ? String(r.rows[0].password_hash) : '';
+  // Sosyal girişle açılmış (parolasız) hesapta parola girişi yoktur; zamanlama yine eşitlenir.
+  const ok = h.startsWith('$argon2') ? await argon2Verify({ password: pw, hash: h }) : (await hashPassword('zamanlama-esitleme'), false);
   if (!ok) throw new DomainError('INVALID_CREDENTIALS', 'E-posta/kullanıcı adı veya parola hatalı', 401);
   return createSession(db, r.rows[0].id, ua);
 }
 
-async function createSession(db: Db, accountId: string, ua?: string) {
+export async function createSession(db: Db, accountId: string, ua?: string) {
   const token = randomBytes(32).toString('base64url');
   await db.query(`INSERT INTO sessions(token_hash,account_id,expires_at,user_agent) VALUES ($1,$2,now()+interval '${SESSION_DAYS} days',$3)`, [sha(token), accountId, (ua ?? '').slice(0, 200)]);
   return { token, accountId, maxAgeSec: SESSION_DAYS * 86400 };

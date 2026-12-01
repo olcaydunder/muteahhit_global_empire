@@ -10,11 +10,14 @@ import * as A4 from './a4';
 import * as A5 from './a5';
 import * as A6 from './a6';
 import * as A7 from './a7';
+import * as A8 from './a8';
 import type { Ctx } from './game';
 
 const COOKIE = 'mge_oturum';
 
-export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: boolean; logger?: boolean } = {}) {
+export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: boolean; logger?: boolean; oauth?: A8.OAuthEnv; fetch?: A8.FetchLike } = {}) {
+  const oauthEnv: A8.OAuthEnv = opts.oauth ?? process.env;
+  const fetchImpl: A8.FetchLike = opts.fetch ?? ((u, i) => fetch(u, i) as any);
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), trustProxy: true });
   app.register(cookie);
 
@@ -170,6 +173,38 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/rewards/login', async (req) => { const a = await auth(req); return A7.claimLogin(ctx, a.id); });
   app.post('/api/rewards/missions/:id', async (req) => { const a = await auth(req); return A7.claimMission(ctx, a.id, P(req).id); });
   app.get('/api/league', async (req) => { const a = await auth(req); return A7.leagueOverview(ctx, a.id); });
+
+  // ---- A8: sosyal giriş, KVKK ----
+  app.get('/api/auth/providers', async () => A8.providers(oauthEnv));
+  app.get('/api/auth/oauth/:provider', async (req, reply) => {
+    rateLimit(`oauth:${req.ip}`, 30, 600_000);
+    const { url, state } = A8.oauthStartUrl(oauthEnv, P(req).provider);
+    reply.setCookie('mge_oauth', state, { httpOnly: true, sameSite: 'lax', secure: !!opts.secureCookies, path: '/api/auth/oauth', maxAge: 600 });
+    return reply.redirect(url);
+  });
+  app.get('/api/auth/oauth/:provider/callback', async (req, reply) => {
+    const q = req.query as Record<string, string>;
+    try {
+      const s = await A8.oauthCallback(ctx.db, oauthEnv, P(req).provider, q.code, q.state, req.cookies.mge_oauth, fetchImpl, req.headers['user-agent']);
+      reply.clearCookie('mge_oauth', { path: '/api/auth/oauth' });
+      setSession(reply, s);
+      return reply.redirect('/');
+    } catch (e) {
+      const msg = e instanceof DomainError ? e.message : 'Giriş başarısız';
+      return reply.redirect(`/?giris_hatasi=${encodeURIComponent(msg)}`);
+    }
+  });
+  app.get('/api/account/export', async (req, reply) => {
+    const a = await auth(req);
+    reply.header('content-disposition', 'attachment; filename="muteahhit-verilerim.json"');
+    return A8.exportData(ctx.db, a.id);
+  });
+  app.post('/api/account/delete', async (req, reply) => {
+    const a = await auth(req);
+    const r = await A8.deleteAccount(ctx.db, a.id, B(req).confirm);
+    reply.clearCookie(COOKIE, { path: '/' });
+    return r;
+  });
 
   app.all('/api/*', async () => { throw new DomainError('NOT_FOUND', 'Uç nokta bulunamadı', 404); });
 

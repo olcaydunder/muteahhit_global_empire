@@ -23,8 +23,16 @@ Arsa → tasarım → ruhsat → inşaat → tamamlanma → satış/pazarlık �
 - Arkadaşlık, özel mesaj, dünya sohbeti, engelleme ve şikâyet.
 - Günlük giriş ödülü, günlük görevler, 20 başarım, haftalık lig ve ödülleri.
 
+## A8 eklendi
+- Ana ekrana eklenebilir uygulama (PWA): yatay, tam ekran, simgeler, servis çalışanı (oyun verisi önbelleğe alınmaz).
+- Android APK: GitHub Actions her güncellemede Capacitor ile derler ve Releases → android-son altına koyar. Oyun adresi `mobile/oyun-adresi.txt` dosyasından okunur (VPS kurulunca yazılacak).
+- Google ve Facebook ile giriş: sunucu tarafı OAuth akışı, state doğrulaması. Anahtarlar `/etc/muteahhit.env` dosyasına girilince düğmeler görünür.
+- KVKK: aydınlatma metni, kullanım koşulları, verilerimi indir, hesabımı sil (anonimleştirme).
+- Bekleyen (sahibinin hesabı gerekir): Google/Facebook geliştirici anahtarları, AdMob reklamları, Google Play üzerinden ücretli reklam kaldırma, Play Store yayını (imza anahtarı). Gerçek ödeme, belgedeki kural gereği ayrı onay olmadan açılmaz.
+- Hukuki not: Aydınlatma metnindeki veri sorumlusu bilgisi (ad/unvan, adres) yayından önce tamamlanmalıdır; bu metin hukuki danışmanlık değildir.
+
 ## Gerçekten çalıştırılan testler
-- `npm test`: 67 test geçti (22 alan kuralı + 45 gerçek PostgreSQL 16 entegrasyon testi).
+- `npm test`: 72 test geçti (22 alan kuralı + 50 gerçek PostgreSQL 16 entegrasyon testi). Google girişi testte sağlayıcı taklit edilerek denendi; gerçek Google/Facebook ile denenmedi.
 - Playwright ile iki ayrı hesapla arkadaşlık ve karşılıklı mesajlaşma, görevler ve lig ekranları denendi; konsolda hata yok.
 - Playwright ile Ülkeler, şube açma, İhale ve Bakü haritası denendi; konsolda yalnız beklenen 403 (itibar şartı uyarısı) görüldü.
 - Playwright ile Sanayi ekranı (katalog, kurulum, dünya pazarı, depo, Ar-Ge, telefon yatay) denendi; konsolda hata yok.
