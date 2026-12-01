@@ -8,6 +8,7 @@ export const SRC_TR: Record<string, string> = {
   'land-harvest': '🌾 Hasat', interest: '💸 Faiz', salary: '👷 Maaş', overhead: '🏢 Ofis', 'loan-installment': '🏦 Taksit', 'loan-fee': '🏦 Dosya masrafı', 'loan-early-fee': '🏦 Erken ödeme',
   'land-rent': '📜 Hazine kirası', 'land-fee': '📐 Harçlar', hakedis: '🏗 Hakediş', 'facility-opex': '⚙ Tesis gideri', 'facility-depr': '⚙ Amortisman', 'season-prize': '🏆 Lig', 'ranking-prize': '🏆 Sıralama',
   'gold-sell': '🥇 Altın satışı', complete: '🏗 Tamamlanan', 'goods-cogs': '🏭 Ürün maliyeti', tax: '🧾 Vergi', 'parcel-sale': '🗺 Arsa satışı', 'market-fee': '⇄ Pazar komisyonu', quest: '🎁 Görev', mission: '🎯 Günlük görev', login: '📅 Giriş ödülü', achievement: '🏅 Başarım',
+  'stray-food': '🐾 Mama bağışı', 'stray-treat': '🩺 Sokak tedavisi', 'stray-station': '🏠 Mama istasyonu',
 };
 
 /** Şirket paneli: sıra, net varlık/nakit grafiği, günlük kâr, haftalık gelir-gider dağılımı, varlık sayıları. */

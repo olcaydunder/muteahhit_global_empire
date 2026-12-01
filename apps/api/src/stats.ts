@@ -171,6 +171,7 @@ const SRC_TR: Record<string, string> = {
   'interest-pay': '💸 Faiz ödemesi', 'parcel-buy': '🗺 Arsa alımı', 'market-buy': '⇄ Pazardan alım', 'land-fee': '📐 İmar/izin harçları', 'land-plant': '🌱 Ekim', 'land-fidan': '🌳 Fidan dikimi',
   'payable-pay': '🧾 Borç ödemesi', permit: '📐 Ruhsat bedeli', 'facility-build': '⚙ Tesis kurulumu', 'facility-upgrade': '⚙ Tesis yükseltme', research: '🔬 Ar-Ge', bond: '⚖ İhale teminatı', 'bond-refund': '⚖ Teminat iadesi',
   'contract-cost': '⚖ İhale maliyeti', 'branch-open': '🌍 Şube açılışı', severance: '👷 Tazminat', 'land-crop-loss': '🥀 Ürün kaybı',
+  'stray-food': '🐾 Sokak hayvanlarına mama', 'stray-treat': '🩺 Sokak hayvanı tedavisi', 'stray-station': '🏠 Mama istasyonu',
 };
 export async function awaySummary(db: Db, accountId: string, now: number) {
   const a = (await db.query('SELECT last_seen_at FROM accounts WHERE id=$1', [accountId])).rows[0];

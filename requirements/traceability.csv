@@ -61,3 +61,6 @@ ARZ-03,Mutlak tarım arazisi (I-II) kurum görüşünde ret,apps/api/src/landcor
 ARZ-04,Tarla ekimi ve hasat; muhasebe 154→153; dünya pazarında satış,apps/api/src/land.ts,ARZ-04,geçti
 ARZ-05,Bahçe hasadı sezonda bir; ağaç sökümü izni; fidan dikimi,apps/api/src/land.ts,ARZ-05,geçti
 ARZ-06,Hazine tarlası kiralama; sezonluk kira; mera kiralanamaz; kiralıkta fidan yok,apps/api/src/land.ts,ARZ-06,geçti
+MSL-01,Meslek sınavı: 30 rastgele soru; cevap anahtarı sunucuda; 21/30 ile diploma; kalınca 5 dk bekleme; süre aşımı geçersiz; lisanslı işletme kilidi,apps/api/src/exams.ts,MSL-01,geçti
+MSL-02,Diploma avantajları (mimar ruhsat −%15; inşaat müh. hız +%5; mali müşavir satış vergisi −%10; ziraat hasat +%10),apps/api/src/diploma.ts,MSL-02,geçti
+MSL-03,Sokak hayvanları: saatte 4 besleme; veteriner tedavisi; mama istasyonu günlük; iyilik puanı → itibar; 689 bağış hesabı,apps/api/src/straycore.ts,MSL-03,geçti

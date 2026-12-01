@@ -12,7 +12,9 @@ import { districtDef } from './trgeo';
 import { settleLand } from './landcore';
 import { adjustScore, bankDay, scoreDays } from './bankcore';
 import { finishRepairs, garageDay } from './garagecore';
+import { strayDay } from './straycore';
 import { balance, balances, cashOf, post, statements } from './ledger';
+import { perk } from './diploma';
 import { accrueFacilitiesDay, settleProduction } from './production';
 import { settleContracts } from './contracts';
 
@@ -158,6 +160,7 @@ async function accrue(c: Tx, co: any, now: number) {
     }
     await bankDay(c, co, day, now, agg);
     await garageDay(c, co, day, now);
+    await strayDay(c, co, day, now);
   }
   {
     const st = statements(await balances(c, co.id));
@@ -377,7 +380,7 @@ export async function submitPermit(ctx: Ctx, accountId: string, projectId: strin
       if (!check.valid) throw new DomainError('INVALID_ZONING', 'Tasarım imar kurallarına uymuyor: ' + check.errors.map((e) => e.message).join('; '), 409);
       const dist = districtOf(parcel.district_id);
       const mimar = await staffSkill(c, co.id, 'mimar');
-      const permitFee = Math.round((estimateCost(p.design, dist, parcelGeom(parcel)).permitFee * effects.permitFee(mimar)) / 100) * 100;
+      const permitFee = Math.round((estimateCost(p.design, dist, parcelGeom(parcel)).permitFee * effects.permitFee(mimar) * (await perk(c, co.id, 'permitFee'))) / 100) * 100;
       const cash = await cashOf(c, co.id);
       if (cash < permitFee) throw new DomainError('INSUFFICIENT_CASH', 'Proje ve ruhsat bedeli için nakit yetersiz', 409);
       const now = ctx.now();
@@ -403,7 +406,7 @@ export async function startConstruction(ctx: Ctx, accountId: string, projectId: 
       await post(c, co.id, now, { source: 'land-to-wip', sourceId: p.id, projectId: p.id, description: `${p.name}: arsa projeye tahsis edildi`, lines: [{ acct: ACCOUNTS.WIP, debit: land }, { acct: ACCOUNTS.LAND, credit: land }] });
       const ctr = CONTRACTORS.find((x) => x.id === p.design.contractor)!;
       const site = await staffSkill(c, co.id, 'santiye');
-      const rate = ctr.speed * effects.buildSpeed(site);
+      const rate = ctr.speed * effects.buildSpeed(site) * (await perk(c, co.id, 'buildSpeed'));
       const tasks = generateWbs(p.design, dist, geom, ctx.timeFactor);
       for (const t of tasks)
         await c.query(`INSERT INTO wbs_tasks(project_id,code,name,seq,stage,floor,predecessors,total_work,rate,cost,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'blocked')`,
@@ -593,7 +596,7 @@ export async function sellUnit(c: Tx, co: any, l: any, u: any, price: number, no
   const parcel = (await c.query('SELECT city_id FROM parcels WHERE id=$1', [p.parcel_id])).rows[0];
   const taxRate = countryOfCity(parcel.city_id).taxRate;
   const basis = Number(u.cost_basis);
-  const tax = Math.max(0, Math.round((price - basis) * taxRate));
+  const tax = Math.max(0, Math.round((price - basis) * taxRate * (await perk(c, co.id, 'saleTax'))));
   await post(c, co.id, now, { source: 'sale', sourceId: u.id, projectId: p.id, description: `${p.name} ${u.code} (${u.layout}) satışı: ${l.name}`, lines: [{ acct: ACCOUNTS.CASH, debit: price }, { acct: ACCOUNTS.REVENUE, credit: price }] });
   await post(c, co.id, now, { source: 'cogs', sourceId: u.id, projectId: p.id, description: `${p.name} ${u.code} satış maliyeti`, lines: [{ acct: ACCOUNTS.COGS, debit: basis }, { acct: ACCOUNTS.STOCK, credit: basis }] });
   if (tax > 0) await post(c, co.id, now, { source: 'tax', sourceId: u.id, projectId: p.id, description: `${p.name} ${u.code} oyun içi vergi`, lines: [{ acct: ACCOUNTS.TAX, debit: tax }, { acct: ACCOUNTS.CASH, credit: tax }] });

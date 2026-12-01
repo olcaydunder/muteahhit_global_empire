@@ -41,6 +41,16 @@ export async function questMetrics(c: Q, co: any, accountId: string): Promise<Re
   for (const r of await rows(`SELECT sku, sum(qty) n FROM land_harvests WHERE company_id=$1 GROUP BY sku`)) m[`harvest:${r.sku}`] = Number(r.n);
   for (const r of await rows(`SELECT kind, status, count(*)::int n FROM land_applications WHERE company_id=$1 AND status IN ('approved','rejected') GROUP BY 1,2`)) m[`app:${r.kind}-${r.status === 'approved' ? 'ok' : 'rej'}`] = r.n;
   for (const r of await rows(`SELECT DISTINCT p.city_id FROM parcels p WHERE p.mahalle_id IS NOT NULL AND (p.owner_company_id=$1 OR EXISTS (SELECT 1 FROM land_leases l WHERE l.parcel_id=p.id AND l.company_id=$1))`)) m[`landc:${r.city_id}`] = 1;
+  // meslekler ve sokak dostları
+  for (const r of await rows('SELECT profession FROM diplomas WHERE company_id=$1')) m[`diploma:${r.profession}`] = 1;
+  m.diplomas = await one('SELECT count(*) n FROM diplomas WHERE company_id=$1');
+  m.examTries = await one('SELECT count(*) n FROM exam_attempts WHERE company_id=$1 AND submitted_at IS NOT NULL');
+  {
+    const r = (await rows(`SELECT COALESCE(sum(animals),0)::int a, count(*) FILTER (WHERE kind='feed')::int f, count(*) FILTER (WHERE kind='treat')::int t FROM stray_care WHERE company_id=$1`))[0];
+    m.strayAnimals = r.a; m.strayFeeds = r.f; m.strayTreats = r.t;
+  }
+  m.strayStations = await one('SELECT count(*) n FROM stray_stations WHERE company_id=$1 AND active');
+  m.goodwill = co.goodwill ?? 0;
   const nw = (await c.query(`SELECT COALESCE(SUM(CASE WHEN account_code = ANY($2) THEN debit-credit ELSE 0 END),0) - COALESCE(SUM(CASE WHEN account_code = ANY($3) THEN credit-debit ELSE 0 END),0) AS n FROM journal_lines WHERE company_id=$1`, [co.id, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS])).rows[0].n;
   m.netWorthMn = Math.floor(Number(nw) / 100 / 1_000_000);
   // sektör, kategori, ülke, semt ölçütleri

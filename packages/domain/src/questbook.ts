@@ -7,6 +7,7 @@ import { SECTORS, SECTOR_CATEGORIES, SITE_NAMES, SKU, cycleSeconds } from './sec
 import { STAFF_ROLES } from './staff';
 import { FIELD_CROPS, ORCHARDS, LAND } from './land';
 import { PROVINCES } from './provinces';
+import { EXAMS } from './professions';
 
 const TL = (v: number) => Math.round(v * 100);
 const fmt = (minor: number) => `${Math.round(minor / 100).toLocaleString('tr-TR')} ₺`;
@@ -122,6 +123,28 @@ for (const [id, title, lesson, metric, target, reward, go] of ARAZI) {
   quests.push({ id, chapter: 'Arazi ve tarım', order: order++, title, lesson, metric, target, reward: TL(reward), after: aprev, go });
   aprev = id;
 }
+// meslekler ve sokak dostları
+const MESLEK: T[] = [
+  ['m-ilk-sinav', 'İlk sınavın', 'Meslekler ekranından herhangi bir diploma sınavına gir. 30 soru gelir; şıklar karışıktır. Süre 30 dk. Geçemesen de cevap anahtarından öğrenirsin.', 'examTries', 1, 150_000, 'meslek'],
+  ['m-diploma', 'İlk diploman', 'Bir sınavı 30’da en az 21 doğru ile geç. Diploma meslek işletmesi açtırır ve kalıcı avantaj verir (mimar: ruhsat bedeli −%15, mali müşavir: satış vergisi −%10, inşaat mühendisi: şantiye +%5 hız, ziraat mühendisi: hasat +%10).', 'diplomas', 1, 500_000, 'meslek'],
+  ['m-besle', 'Sokak dostlarını besle', 'Sokak dostları ekranında bir şehir seç ve mama ver. Stokunda evcil hayvan maması varsa o kullanılır; yoksa perakende alınır. Her besleme iyilik puanı verir; 25 puan +1 itibar demektir.', 'strayFeeds', 1, 100_000, 'sokak'],
+  ['m-istasyon', 'Mama ve su istasyonu', 'Bir mama istasyonu kur: sen oyunda yokken de her oyun günü 5 kg mama ile kendiliğinden dolar ve iyilik puanı kazandırır.', 'strayStations', 1, 250_000, 'sokak'],
+  ['m-uc-diploma', 'Çok yönlü patron', '3 farklı mesleğin diplomasını al; her diploma ayrı işletme ve avantaj açar.', 'diplomas', 3, 1_500_000, 'meslek'],
+  ['m-yuz-dost', '100 can doyurdun', 'Toplam 100 sokak hayvanını doyur.', 'strayAnimals', 100, 600_000, 'sokak'],
+  ['m-hepsi', 'Profesör', 'Tüm meslek diplomalarını al: veteriner, eczacı, hekim, diş hekimi, mali müşavir, mimar, inşaat ve ziraat mühendisi.', 'diplomas', 8, 8_000_000, 'meslek'],
+];
+let mprev: string | undefined;
+for (const [id, title, lesson, metric, target, reward, go] of MESLEK) {
+  quests.push({ id, chapter: 'Meslekler ve sokak dostları', order: order++, title, lesson, metric, target, reward: TL(reward), after: mprev, go });
+  mprev = id;
+}
+for (const e of EXAMS) quests.push({ id: `dip-${e.id}`, chapter: 'Meslekler ve sokak dostları', order: order++, title: `${e.emoji} ${e.title} ol`, lesson: `${e.name} sınavını geç (30 soruda 21 doğru). ${e.perk}`, metric: `diploma:${e.id}`, target: 1, reward: TL(750_000), go: 'meslek' });
+for (const [t, r] of [[500, 1_500_000], [2_000, 4_000_000], [10_000, 12_000_000]] as const)
+  quests.push({ id: `stray-${t}`, chapter: 'Meslekler ve sokak dostları', order: order++, title: `🐾 ${t.toLocaleString('tr-TR')} sokak dostu`, lesson: `Toplam ${t.toLocaleString('tr-TR')} sokak hayvanını doyur. İstasyonlar her gün kendiliğinden besler.`, metric: 'strayAnimals', target: t, reward: TL(r), go: 'sokak' });
+for (const [t, r] of [[10, 400_000], [50, 1_500_000], [200, 5_000_000]] as const)
+  quests.push({ id: `treat-${t}`, chapter: 'Meslekler ve sokak dostları', order: order++, title: `🩺 ${t} tedavi`, lesson: `Veteriner hekim olarak toplam ${t} sokak hayvanını tedavi et. Kendi veteriner kliniğin varsa tedavi yarı fiyatınadır.`, metric: 'strayTreats', target: t, reward: TL(r), go: 'sokak' });
+for (const [t, r] of [[5, 800_000], [15, 2_500_000], [30, 6_000_000]] as const)
+  quests.push({ id: `station-${t}`, chapter: 'Meslekler ve sokak dostları', order: order++, title: `🏠 ${t} mama istasyonu`, lesson: `Aynı anda ${t} mama ve su istasyonu işlet.`, metric: 'strayStations', target: t, reward: TL(r), go: 'sokak' });
 for (const f of FIELD_CROPS) for (const [t, r] of [[5, 150_000], [50, 900_000]] as const)
   quests.push({ id: `h-${f.id}-${t}`, chapter: 'Hasat ustalığı', order: order++, title: `${f.emoji} ${f.name}: ${t} ton hasat`, lesson: `Tarlada ${f.name.toLowerCase()} ekip toplam ${t} ton hasat et. Dekar başına kuru tarlada ~${f.tDry} t, sulu tarlada ~${f.tWet} t verir; dekar başına gider ${fmt(f.costPerDa)}.${f.tDry === 0 ? ' Yalnız sulu arazide yetişir.' : ''} Yöresinde ekersen tam verim alırsın.`, metric: `harvest:${f.id}`, target: t, reward: TL(r), go: 'arazi' });
 for (const o of ORCHARDS) for (const [t, r] of [[2, 200_000], [20, 1_200_000]] as const)

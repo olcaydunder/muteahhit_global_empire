@@ -98,13 +98,14 @@ function NewFacility({ d, me, onChange }: { d: any; me: any; onChange: () => voi
         </div>
         <div className="sec-list">
           {list.map((s: any) => {
-            const locked = me.company.reputation < s.minReputation;
+            const noLic = !!s.license && !(d.diplomas ?? []).includes(s.license.id);
+            const locked = me.company.reputation < s.minReputation || noLic;
             return (
               <button key={s.id} className={`sec ${sel?.id === s.id ? 'on' : ''} ${locked ? 'locked' : ''}`} onClick={() => { setSel(s); setParcel(''); }}>
                 <b>{ICON[s.category]} {s.name}</b>
                 <small>{s.facility} · {s.siteName}</small>
                 <span>{tl(s.setupCost, true)} kurulum · ≈{tl(s.estDayNet, true)}/gün</span>
-                {locked && <i>🔒 İtibar {s.minReputation}</i>}
+                {noLic ? <i>🎓 {s.license.title} diploması</i> : locked && <i>🔒 İtibar {s.minReputation}</i>}
               </button>
             );
           })}
@@ -137,7 +138,8 @@ function NewFacility({ d, me, onChange }: { d: any; me: any; onChange: () => voi
                 </select>
               </label>
             )}
-            <button className="primary wide" disabled={!!busy || me.company.reputation < sel.minReputation || me.kpi.cash < sel.setupCost} onClick={() => run('b', () => post<any>('/api/facilities', { sectorId: sel.id, parcelId: parcel || undefined }), (r: any) => `${r.name} kuruluyor`).then((r) => r && onChange())}>
+            {sel.license && !(d.diplomas ?? []).includes(sel.license.id) && <p className="warn small">🎓 Bu işletmeyi açmak için {sel.license.title} diploması gerekir. Meslekler ekranından sınava gir: 30 soruda 21 doğru yeterli.</p>}
+            <button className="primary wide" disabled={!!busy || me.company.reputation < sel.minReputation || me.kpi.cash < sel.setupCost || (!!sel.license && !(d.diplomas ?? []).includes(sel.license.id))} onClick={() => run('b', () => post<any>('/api/facilities', { sectorId: sel.id, parcelId: parcel || undefined }), (r: any) => `${r.name} kuruluyor`).then((r) => r && onChange())}>
               {me.company.reputation < sel.minReputation ? `İtibar ${sel.minReputation} gerekli` : me.kpi.cash < sel.setupCost ? 'Nakit yetersiz' : `Kur · ${tl(sel.setupCost, true)}`}
             </button>
           </>

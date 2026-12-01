@@ -702,3 +702,58 @@ tr.me td { background: #f08a2418; }
 .mshow.dmg em { position: absolute; top: 6px; right: 8px; font-style: normal; font-weight: 800; color: #ff7a7f; background: #0009; padding: 1px 7px; border-radius: 99px; font-size: 12px; z-index: 2; }
 @media (max-width: 900px), (max-height: 520px) { .mz-grid { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); } .cars { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); } }
 @media (max-width: 640px) { .mz-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ===================== meslekler ve sınavlar ===================== */
+.profs, .stray, .examrun { display: grid; gap: 10px; grid-auto-rows: max-content; }
+.profgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.prof { display: grid; gap: 8px; align-content: start; position: relative; overflow: hidden; }
+.prof header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.prof header span:nth-child(2) { display: grid; }
+.profico { font-size: 30px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 12px; background: radial-gradient(circle at 30% 25%, #ffffff22, transparent 60%), linear-gradient(145deg, var(--panel2), var(--bg2)); box-shadow: inset 0 -3px 0 #0005, 0 4px 10px #0006; animation: mgeFloat 3.2s ease-in-out infinite; }
+.prof.grad { border-color: #3ccf8e66; background: linear-gradient(160deg, #3ccf8e14, transparent 55%), var(--panel); }
+.prof.grad::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, #ffffff10 50%, transparent 70%); background-size: 200% 100%; animation: mgeShine 4s linear infinite; pointer-events: none; }
+.chip { font-size: 12px; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--muted); }
+.chip.on { color: var(--ok); border-color: #3ccf8e88; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.warnbox { border-color: #f2c14e88; background: #f2c14e12; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.okbox { border-color: #3ccf8e88; background: #3ccf8e12; position: relative; overflow: hidden; }
+.examprog { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.examq h3 { font-size: 17px; line-height: 1.35; }
+.examopts { display: grid; gap: 8px; }
+.examopts button { text-align: left; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: center; padding: 11px 12px; }
+.examopts button b { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--bg2); font-size: 12px; }
+.examopts button.on { border-color: var(--acc); background: #f08a2422; }
+.examopts button.on b { background: var(--acc); color: #1b1006; }
+.examnav { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 12px; }
+.qgrid { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.qgrid button { width: 28px; height: 28px; padding: 0; font-size: 11px; border-radius: 6px; }
+.qgrid button.done { background: #3ccf8e33; border-color: #3ccf8e77; }
+.qgrid button.cur { outline: 2px solid var(--acc); }
+.examsubmit { display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.examres { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; position: relative; overflow: hidden; }
+.examres.pass { border-color: #3ccf8e; } .examres.fail { border-color: #ff6b5e88; }
+.scorebig { font-family: var(--display); font-size: 46px; font-weight: 700; width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; align-content: center; background: conic-gradient(var(--ok) 0 70%, var(--line) 70% 100%); box-shadow: inset 0 0 0 10px var(--panel); }
+.examres.fail .scorebig { background: conic-gradient(var(--bad) 0 50%, var(--line) 50% 100%); }
+.scorebig small { font-size: 14px; color: var(--muted); }
+.review { grid-column: 1 / -1; display: grid; gap: 6px; margin: 0; padding-left: 22px; max-height: 360px; overflow: auto; }
+.review li { display: grid; gap: 2px; font-size: 13px; }
+.review li span { font-size: 12px; color: var(--muted); } .review li.bad b { color: var(--bad); } .review li em { color: var(--ok); font-style: normal; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -10px; width: 7px; height: 11px; border-radius: 2px; background: var(--acc); animation: mgeConfetti 2.2s ease-in forwards; }
+.confetti i:nth-child(3n) { background: var(--ok); } .confetti i:nth-child(4n) { background: var(--info); } .confetti i:nth-child(5n) { background: var(--warn); }
+@keyframes mgeConfetti { to { transform: translateY(240px) rotate(540deg); opacity: 0; } }
+
+/* ===================== sokak dostları ===================== */
+.straycards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.strayact { display: grid; gap: 8px; align-content: start; text-align: center; }
+.strayico { font-size: 40px; animation: mgeFloat 2.6s ease-in-out infinite; filter: drop-shadow(0 6px 6px #0007); }
+.pawrain { position: absolute; right: 10px; top: 4px; opacity: .35; letter-spacing: 6px; animation: mgeFloat 1.8s ease-in-out infinite; }
+.split2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+ul.plain li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; font-size: 13px; }
+ol.lb { margin: 0; padding-left: 22px; display: grid; gap: 6px; font-size: 13px; }
+ol.lb li i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+ol.lb li b { float: right; }
+@media (prefers-reduced-motion: reduce) { .profico, .strayico, .pawrain, .prof.grad::after, .confetti i { animation: none !important; } }
+@media (max-width: 600px) { .examnav { grid-template-columns: 1fr 1fr; } .qgrid { grid-column: 1 / -1; order: 3; } .examres { grid-template-columns: 1fr; justify-items: center; text-align: center; } }

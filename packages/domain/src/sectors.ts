@@ -108,7 +108,8 @@ const SERVICE_ROWS: [string, string, number, number][] = [
   ['h-dugun', 'Düğün salonu organizasyonu', 150000, 60], ['h-akaryakit', 'Akaryakıt satışı (1000 lt)', 52000, 1500], ['h-market', 'Market sepeti', 450, 200000],
   ['h-magaza', 'Mağaza satışı', 1200, 60000], ['h-galeri', 'Galeriden araç satışı', 680000, 300], ['h-bayi', 'Bayiden sıfır araç', 1320000, 150],
   ['h-mobilya-magaza', 'Mobilya mağazası satışı', 25000, 3000], ['h-petshop', 'Pet shop satışı', 900, 15000], ['h-kitabevi', 'Kitabevi satışı', 220, 40000],
-  ['h-kuyumcu', 'Kuyumcu satışı', 30000, 900], ['h-beyaz-esya-bayi', 'Beyaz eşya bayi satışı', 24000, 4000], ['h-elektronik-magaza', 'Elektronik mağazası satışı', 9500, 16000],
+  ['h-kuyumcu', 'Kuyumcu satışı', 30000, 900], ['h-hastane', 'Özel hastane hasta-günü', 9000, 3000], ['h-pastane', 'Pastane satışı', 350, 60000], ['h-dis', 'Diş tedavisi', 3000, 6000],
+  ['h-musavirlik', 'Mali müşavirlik (aylık defter)', 8000, 2500], ['h-beyaz-esya-bayi', 'Beyaz eşya bayi satışı', 24000, 4000], ['h-elektronik-magaza', 'Elektronik mağazası satışı', 9500, 16000],
 ];
 
 export const SKUS: Sku[] = [
@@ -319,6 +320,10 @@ const SECTOR_ROWS: Row[] = [
   ['veteriner-klinigi', 'Veteriner kliniği', 'Sağlık', 'Veteriner kliniği', 'ticari', 'h-vet', 10, 10, 'vet-ilac:0.002', 4000, 15],
   ['eczane', 'Eczane', 'Sağlık', 'Eczane', 'ticari', 'h-eczane', 40, 10, 'ilac:1', 3500, 10],
   ['poliklinik', 'Poliklinik', 'Sağlık', 'Poliklinik', 'ticari', 'h-klinik', 20, 10, 'ilac:0.3', 12000, 40, 55],
+  ['ozel-hastane', 'Özel hastane', 'Sağlık', 'Özel hastane', 'ticari', 'h-hastane', 6, 10, 'ilac:2', 60000, 180, 60],
+  ['dis-klinigi', 'Diş kliniği', 'Sağlık', 'Ağız ve diş sağlığı polikliniği', 'ticari', 'h-dis', 8, 10, 'ilac:0.2', 6000, 22],
+  ['pastane', 'Pastane', 'Gıda', 'Pastane', 'ticari', 'h-pastane', 120, 10, 'un:0.0002,seker:0.0001,sut:0.0002,yumurta:0.002', 2500, 9],
+  ['mali-musavirlik', 'Mali müşavirlik', 'Hizmet', 'Mali müşavirlik bürosu', 'ticari', 'h-musavirlik', 4, 10, '', 1500, 8],
   ['kurs-merkezi', 'Kurs merkezi', 'Eğitim', 'Kurs merkezi', 'ticari', 'h-kurs', 60, 15, '', 3000, 15],
   ['kres', 'Kreş', 'Eğitim', 'Kreş', 'ticari', 'h-kres', 30, 15, 'toptan-gida:0.1', 4000, 12],
   ['spor-salonu', 'Spor salonu', 'Hizmet', 'Spor salonu', 'ticari', 'h-spor', 150, 10, 'elektrik:0.0005', 5000, 15],

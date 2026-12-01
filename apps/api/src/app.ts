@@ -7,6 +7,7 @@ import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
 import * as L from './land';
 import * as BK from './bank';
 import * as ST from './stats';
+import * as EX from './exams';
 import * as GR from './garage';
 import * as MZ from './mezat';
 import { accountFromToken, login, logout, logoutAll, rateLimit, register } from './auth';
@@ -134,6 +135,14 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.get('/api/dashboard', async (req) => { const a = await auth(req); return ST.dashboard(ctx, a.id); });
   app.get('/api/rankings', async (req) => { const a = await auth(req); return ST.rankings(ctx, a.id, (req.query as any)?.cat); });
   // ---- garaj ve mezat ----
+  app.get('/api/exams', async (req) => { const a = await auth(req); return EX.examsOverview(ctx, a.id); });
+  app.post('/api/exams/start', async (req) => { const a = await auth(req); return EX.startExam(ctx, a.id, B(req).profession); });
+  app.post('/api/exams/:id/submit', async (req) => { const a = await auth(req); return EX.submitExam(ctx, a.id, P(req).id, B(req).answers); });
+  app.get('/api/strays', async (req) => { const a = await auth(req); return EX.strayOverview(ctx, a.id); });
+  app.post('/api/strays/feed', async (req) => { const a = await auth(req); return EX.feedStrays(ctx, a.id, B(req)); });
+  app.post('/api/strays/treat', async (req) => { const a = await auth(req); return EX.treatStray(ctx, a.id, B(req)); });
+  app.post('/api/strays/stations', async (req) => { const a = await auth(req); return EX.buildStation(ctx, a.id, B(req)); });
+  app.post('/api/strays/stations/:id/close', async (req) => { const a = await auth(req); return EX.closeStation(ctx, a.id, P(req).id); });
   app.get('/api/garage', async (req) => { const a = await auth(req); return GR.garageOverview(ctx, a.id); });
   app.post('/api/garage/buy', async (req) => { const a = await auth(req); return GR.buyNew(ctx, a.id, B(req).modelId, B(req).kasko); });
   app.post('/api/garage/buy-damaged', async (req) => { const a = await auth(req); return GR.buyDamaged(ctx, a.id, B(req).slot); });

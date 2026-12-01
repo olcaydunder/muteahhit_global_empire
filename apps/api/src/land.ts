@@ -3,6 +3,7 @@
  * başvuru seçenekleri), başvuru açma, ekim, fidan dikimi, hasat, kira feshi ve "arazilerim" özeti.
  * Para hareketleri defterden; şirket satırı önce kilitlenir. İstemciden gelen tutar/süre/sonuç kabul edilmez.
  */
+import { perk } from './diploma';
 import { randomUUID } from 'node:crypto';
 import {
   ACCOUNTS, APPLICATIONS, FIELD_CROP, FIELD_CROPS, LAND, ORCHARD, ORCHARDS, SKU, DomainError, agriValuePerM2, cropNeedsWater, fieldHarvest, imarChance, imarFees,
@@ -204,7 +205,7 @@ export async function plant(ctx: Ctx, accountId: string, parcelId: string, crop:
     const regional = regionOf(il?.plate ?? 34).fields.includes(f.id);
     const id = randomUUID();
     const luck = between(rng(`hava:${id}`), 0.82, 1.15);
-    const h = fieldHarvest(f, Number(p.area_m2), !!p.irrigated, p.soil_class, regional, luck);
+    const h = fieldHarvest(f, Number(p.area_m2), !!p.irrigated, p.soil_class, regional, luck * (await perk(c, co.id, 'harvest')));
     if ((await cashOf(c, co.id)) < h.cost) throw new DomainError('INSUFFICIENT_CASH', 'Tohum, gübre ve işçilik için nakit yetersiz', 409);
     const ready = now + Math.max(1000, Math.round(LAND.growMs * ctx.timeFactor));
     await c.query('INSERT INTO plantings(id,company_id,parcel_id,crop,planted_at,ready_at,cost,expected_qty) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [id, co.id, p.id, f.id, new Date(now), new Date(ready), h.cost, h.qty]);
@@ -259,7 +260,7 @@ export async function harvest(ctx: Ctx, accountId: string, parcelId: string) {
     if (age < o.first) throw new DomainError('NOT_READY', `Ağaçlar henüz meyve vermiyor (${age}/${o.first}. sezon)`, 409);
     if (p.last_harvest_at && new Date(p.last_harvest_at).getTime() + season > now) throw new DomainError('NOT_READY', 'Bu sezonun hasadı yapıldı; sonraki sezonu bekle', 409);
     const seasonNo = Math.floor(now / season);
-    const h = orchardHarvest(o, p.tree_count, age, p.soil_class, between(rng(`bahce:${p.id}:${seasonNo}`), 0.8, 1.15));
+    const h = orchardHarvest(o, p.tree_count, age, p.soil_class, between(rng(`bahce:${p.id}:${seasonNo}`), 0.8, 1.15) * (await perk(c, co.id, 'harvest')));
     if ((await cashOf(c, co.id)) < h.cost) throw new DomainError('INSUFFICIENT_CASH', 'Bakım ve hasat işçiliği için nakit yetersiz', 409);
     const fresh = await post(c, co.id, now, { source: 'land-harvest', sourceId: `${p.id}:${seasonNo}`, description: `${o.name} hasadı: ${h.qty} ton (${p.tree_count} ${o.unit})`, lines: [{ acct: ACCOUNTS.GOODS, debit: h.cost }, { acct: ACCOUNTS.CASH, credit: h.cost }] });
     if (!fresh) throw new DomainError('NOT_READY', 'Bu sezonun hasadı yapıldı', 409);

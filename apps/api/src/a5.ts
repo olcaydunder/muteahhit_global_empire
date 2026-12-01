@@ -4,10 +4,11 @@
  */
 import {
   ACCOUNTS, FACILITY_BUILD_MS, FACILITY_SALVAGE, MAX_FACILITY_LEVEL, MAX_RESEARCH_LEVEL, SECTOR, SECTORS, SECTOR_CATEGORIES, SITE_NAMES, SKU, SKUS,
-  DomainError, cycleSpec, facilityOpex, gameDay, importPrice, priceFactor, researchCost, saleQuote, sectorEconomics, upgradeCost,
+  DomainError, EXAM_BY_ID, LICENSE_FOR_SECTOR, cycleSpec, facilityOpex, gameDay, importPrice, priceFactor, researchCost, saleQuote, sectorEconomics, upgradeCost,
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
 import { cashOf, post } from './ledger';
+import { hasDiploma } from './diploma';
 import { branchUsage, companyOf, countryOfCity, requireBranch, settleCompany, type Ctx } from './game';
 import { cycleMs, researchLevel, sellToWorld, takeInventory } from './production';
 
@@ -66,6 +67,7 @@ export async function industryOverview(ctx: Ctx, accountId: string) {
       return { category: cat, level, nextCost: level < MAX_RESEARCH_LEVEL ? researchCost(level) : null, sectors: SECTORS.filter((s) => s.category === cat).length };
     }),
     industrialParcels: parcels,
+    diplomas: (await ctx.db.query('SELECT profession FROM diplomas WHERE company_id=$1', [coId])).rows.map((r: any) => r.profession),
     serverTime: new Date(now).toISOString(),
   };
 }
@@ -80,6 +82,7 @@ export function sectorCatalog() {
         output: { sku: s.output, name: SKU[s.output].name, unit: SKU[s.output].unit, perCycle: s.batch, price: SKU[s.output].basePrice, service: SKU[s.output].service },
         inputs: s.inputs.map((i) => ({ sku: i.sku, name: SKU[i.sku].name, unit: SKU[i.sku].unit, qty: i.qty })),
         cycleMin: s.cycleMin, setupCost: s.setupCost, opexDay: s.opexDay, minReputation: s.minReputation,
+        license: LICENSE_FOR_SECTOR[s.id] ? { id: LICENSE_FOR_SECTOR[s.id], title: EXAM_BY_ID[LICENSE_FOR_SECTOR[s.id]].title } : null,
         estDayNet: e.dayNet, paybackDays: e.paybackDays,
       };
     }),
@@ -106,6 +109,8 @@ export async function buildFacility(ctx: Ctx, accountId: string, b: any) {
   const parcelId = b?.parcelId ? String(b.parcelId) : null;
   return withTx(ctx.db, async (c) => {
     const co = await companyOf(c, accountId, true);
+    const lic = LICENSE_FOR_SECTOR[s.id];
+    if (lic && !(await hasDiploma(c, co.id, lic))) throw new DomainError('LICENSE_REQUIRED', `${s.facility} açmak için ${EXAM_BY_ID[lic].title} diploması gerekir. Meslekler ekranından ${EXAM_BY_ID[lic].name} sınavına gir (30 soru, 21 doğru ile geçersin).`, 403);
     if (co.reputation < s.minReputation) throw new DomainError('REPUTATION_REQUIRED', `Bu sektör için en az ${s.minReputation} itibar gerekir (şu an ${co.reputation})`, 403);
     let country = typeof b?.countryCode === 'string' ? b.countryCode : co.home_country;
     if (parcelId) {

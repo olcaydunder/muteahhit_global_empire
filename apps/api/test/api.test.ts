@@ -1401,3 +1401,102 @@ describe('Faz 2: garaj, hasarlı araç, mezat', () => {
     await balanced();
   });
 });
+
+describe('MESLEK ve SOKAK DOSTLARI', () => {
+  const M: Client = {}, N: Client = {};
+  let coM = '';
+  const acct = async (co: string, code: string) => Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0)::bigint v FROM journal_lines WHERE company_id=$1 AND account_code=$2`, [co, code])).rows[0].v);
+  const balanced = async () => expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  const register = async (cl: Client, body: any, ip: string) => {
+    const r = await app.inject({ method: 'POST', url: '/api/auth/register', remoteAddress: ip, headers: { 'x-requested-with': 'mge', 'content-type': 'application/json' }, payload: JSON.stringify(body) });
+    const sc = r.headers['set-cookie'];
+    if (sc) cl.cookie = String(Array.isArray(sc) ? sc[0] : sc).split(';')[0];
+    return r.statusCode;
+  };
+  const correctOf = async (attemptId: string) => ((await db.query('SELECT questions FROM exam_attempts WHERE id=$1', [attemptId])).rows[0].questions as { order: number[] }[]).map((q) => q.order.indexOf(0));
+  it('MSL-01 diploma yoksa eczane/veteriner kliniği açılmaz; sınav 30 soru, cevap anahtarı istemciye gitmez; kalınca bekleme; 21+ doğru ile diploma', async () => {
+    expect(await register(M, { email: 'vet@ornek.test', username: 'veteriner', password: 'parola-777' }, '10.0.0.71')).toBe(200);
+    expect((await req(M, 'POST', '/api/companies', { name: 'Pati Sağlık Yapı', scenario: 'yatirim' })).status).toBe(200);
+    coM = (await db.query(`SELECT id FROM companies WHERE name='Pati Sağlık Yapı'`)).rows[0].id;
+    const f = await req(M, 'POST', '/api/facilities', { sectorId: 'veteriner-klinigi' });
+    expect(f.status).toBe(403);
+    expect(f.body.code).toBe('LICENSE_REQUIRED');
+    expect((await req(M, 'POST', '/api/facilities', { sectorId: 'eczane' })).body.code).toBe('LICENSE_REQUIRED');
+    const ov = (await req(M, 'GET', '/api/exams')).body;
+    expect(ov.exams.length).toBe(8);
+    expect(ov.exams.every((e: any) => e.bankSize >= 30)).toBe(true);
+    const s1 = await req(M, 'POST', '/api/exams/start', { profession: 'veteriner' });
+    expect(s1.status).toBe(200);
+    expect(s1.body.questions.length).toBe(30);
+    expect(s1.body.questions.every((q: any) => q.options.length === 4 && new Set(q.options).size === 4)).toBe(true);
+    expect(JSON.stringify(s1.body)).not.toContain('order');
+    expect((await req(M, 'POST', '/api/exams/start', { profession: 'eczaci' })).body.code).toBe('EXAM_OPEN');
+    const again = await req(M, 'POST', '/api/exams/start', { profession: 'veteriner' }); // kaldığı yerden
+    expect(again.body.attemptId).toBe(s1.body.attemptId);
+    const key = await correctOf(s1.body.attemptId);
+    const wrong = key.map((k) => (k + 1) % 4);
+    const r1 = await req(M, 'POST', `/api/exams/${s1.body.attemptId}/submit`, { answers: wrong });
+    expect(r1.body).toMatchObject({ score: 0, passed: false, total: 30 });
+    expect((await req(M, 'POST', `/api/exams/${s1.body.attemptId}/submit`, { answers: key })).body.code).toBe('ALREADY_SUBMITTED');
+    expect((await req(M, 'POST', '/api/exams/start', { profession: 'veteriner' })).body.code).toBe('EXAM_COOLDOWN');
+    T += 6 * 60_000;
+    const s2 = await req(M, 'POST', '/api/exams/start', { profession: 'veteriner' });
+    const k2 = await correctOf(s2.body.attemptId);
+    const ans = k2.map((k, i) => (i < 21 ? k : (k + 1) % 4)); // tam 21 doğru
+    const r2 = await req(M, 'POST', `/api/exams/${s2.body.attemptId}/submit`, { answers: ans });
+    expect(r2.body).toMatchObject({ score: 21, passed: true, title: 'Veteriner Hekim' });
+    expect(r2.body.review.filter((x: any) => !x.ok).length).toBe(9);
+    expect((await req(M, 'POST', '/api/exams/start', { profession: 'veteriner' })).body.code).toBe('ALREADY_GRADUATED');
+    const f2 = await req(M, 'POST', '/api/facilities', { sectorId: 'veteriner-klinigi' });
+    expect(f2.body?.code).not.toBe('LICENSE_REQUIRED');
+    expect((await req(M, 'POST', '/api/facilities', { sectorId: 'eczane' })).body.code).toBe('LICENSE_REQUIRED');
+    // 20 doğru geçmez
+    const s3 = await req(M, 'POST', '/api/exams/start', { profession: 'mimar' });
+    const k3 = await correctOf(s3.body.attemptId);
+    expect((await req(M, 'POST', `/api/exams/${s3.body.attemptId}/submit`, { answers: k3.map((k, i) => (i < 20 ? k : (k + 2) % 4)) })).body).toMatchObject({ score: 20, passed: false });
+    // süresi geçmiş teslim sayılmaz
+    T += 6 * 60_000;
+    const s4 = await req(M, 'POST', '/api/exams/start', { profession: 'mimar' });
+    T += 31 * 60_000;
+    const late = await req(M, 'POST', `/api/exams/${s4.body.attemptId}/submit`, { answers: await correctOf(s4.body.attemptId) });
+    expect(late.body).toMatchObject({ score: 0, passed: false, late: true });
+  });
+  it('MSL-02 diploma avantajları: mimar ruhsat bedeli −%15', async () => {
+    const { perk } = await import('../src/diploma');
+    expect(await perk(db as any, coM, 'permitFee')).toBe(1);
+    await db.query(`INSERT INTO diplomas(company_id,profession,score) VALUES ($1,'mimar',25)`, [coM]);
+    expect(await perk(db as any, coM, 'permitFee')).toBe(0.85);
+    expect(await perk(db as any, coM, 'harvest')).toBe(1);
+  });
+  it('MSL-03 sokak hayvanları: saatte 4 besleme, iyilik puanı → itibar, veteriner tedavisi, istasyon her gün mama alır; defter dengeli', async () => {
+    const rep0 = (await db.query('SELECT reputation FROM companies WHERE id=$1', [coM])).rows[0].reputation;
+    for (let i = 0; i < 4; i++) {
+      const r = await req(M, 'POST', '/api/strays/feed', { cityId: 'ist' });
+      expect(r.status).toBe(200);
+      expect(r.body.cats + r.body.dogs).toBeGreaterThan(0);
+    }
+    const lim = await req(M, 'POST', '/api/strays/feed', { cityId: 'ist' });
+    expect(lim.status).toBe(429);
+    for (let i = 0; i < 3; i++) expect((await req(M, 'POST', '/api/strays/treat', { cityId: 'ist' })).status).toBe(200);
+    const st = await req(M, 'POST', '/api/strays/stations', { cityId: 'ist' });
+    expect(st.status).toBe(200);
+    // 4 + 9 + 5 = 18 puan
+    expect((await db.query('SELECT goodwill FROM companies WHERE id=$1', [coM])).rows[0].goodwill).toBe(18);
+    T += 3 * 3_600_000;
+    const ov = (await req(M, 'GET', '/api/strays')).body;
+    expect(ov.stations.length).toBe(1);
+    const days = (await db.query(`SELECT count(*)::int n FROM stray_care WHERE company_id=$1 AND kind='station-day'`, [coM])).rows[0].n;
+    expect(days).toBeGreaterThanOrEqual(2);
+    expect(ov.goodwill).toBeGreaterThanOrEqual(20);
+    expect(ov.totals.animals).toBeGreaterThan(0);
+    expect(ov.leaderboard[0].animals).toBeGreaterThan(0);
+    const g = (await db.query('SELECT goodwill, reputation FROM companies WHERE id=$1', [coM])).rows[0];
+    expect(g.reputation).toBe(Math.min(100, rep0 + Math.floor(g.goodwill / 25)));
+    expect(await acct(coM, '689')).toBeGreaterThan(0);
+    // diplomasız şirket tedavi edemez
+    expect(await register(N, { email: 'hayvansever@ornek.test', username: 'hayvansever', password: 'parola-778' }, '10.0.0.72')).toBe(200);
+    expect((await req(N, 'POST', '/api/companies', { name: 'Hayvansever Yapı', scenario: 'yatirim' })).status).toBe(200);
+    expect((await req(N, 'POST', '/api/strays/treat', {})).body.code).toBe('LICENSE_REQUIRED');
+    await balanced();
+  });
+});
