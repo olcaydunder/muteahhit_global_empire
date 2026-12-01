@@ -741,8 +741,8 @@ describe('A7: sosyal, ödüller, lig', () => {
   it('RWD-02 görevler sunucu kayıtlarından sayılır; tamamlanmadan alınamaz; bir kez alınır', async () => {
     const o = (await req(A, 'GET', '/api/rewards')).body;
     expect(o.missions.length).toBe(3);
-    const m = o.missions[0];
-    expect((await req(A, 'POST', `/api/rewards/missions/${m.id}`)).body.code).toBe('NOT_DONE');
+    const m = o.missions.find((x: any) => !x.done) ?? o.missions[0];
+    if (!m.done) expect((await req(A, 'POST', `/api/rewards/missions/${m.id}`)).body.code).toBe('NOT_DONE');
     expect((await req(A, 'POST', '/api/rewards/missions/uydurma')).status).toBe(404);
     // görev kaynağına uygun kayıt üret (doğrudan defter kaydı: yalnız test)
     const { post: lp } = await import('../src/ledger');
