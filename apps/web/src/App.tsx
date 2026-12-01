@@ -4,6 +4,7 @@ import { ApiError, get, post } from './api';
 import { Empty, STATUS_TR, Stat, tl, useAction, useNow, usePoll } from './ui';
 import { MapView, type MapFocus } from './screens/MapView';
 import { LandView } from './screens/Land';
+import { AwayModal, DashboardPanel, RankingsView } from './screens/Dashboard';
 import { ProjectsView } from './screens/Projects';
 import { FinanceView } from './screens/Finance';
 import { StaffView } from './screens/Staff';
@@ -15,7 +16,7 @@ import { LeagueView, RewardsView, SocialView } from './screens/Social';
 import { QuestBookView } from './screens/Quests';
 
 export type Me = Awaited<ReturnType<typeof loadMe>>;
-const loadMe = () => get<any>('/api/auth/me');
+const loadMe = () => get<any>('/api/auth/me?seen=1');
 
 type Screen = 'genel' | 'harita' | 'arazi' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
 const NAV: { id: Screen; label: string; icon: string }[] = [
@@ -54,7 +55,14 @@ export function App() {
       requestAnimationFrame(() => requestAnimationFrame(() => w.__bootDone?.()));
     });
   }, []);
-  useEffect(() => { if (state !== 'in') return; const t = setInterval(refresh, 5000); return () => clearInterval(t); }, [state]);
+  useEffect(() => {
+    if (state !== 'in') return;
+    // ekran görünürken 5 sn'de bir yenile; arka planda sorgu yok (böylece "sen yokken" özeti doğru çalışır)
+    const t = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 5000);
+    const v = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', v);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); };
+  }, [state]);
   if (state === 'loading') return null; // açılış ekranı index.html'de (JS yüklenmeden de görünür)
   if (state === 'guest') return <AuthScreen onDone={refresh} />;
   if (!me?.company) return <CompanySetup me={me} onDone={refresh} />;
@@ -178,6 +186,8 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
   useEffect(() => { const t = setInterval(() => get('/api/health').then(() => setOnline(true), () => setOnline(false)), 10000); return () => clearInterval(t); }, []);
   const unread = me.notifications.filter((n: any) => !n.read_at).length;
   const [bell, setBell] = useState(false);
+  const [away, setAway] = useState<any>(null);
+  useEffect(() => { if (me.away && !me.away.quiet) setAway(me.away); }, [me.away?.since]);
   const [acct, setAcct] = useState(false);
   const openProject = (id: string) => { setProjectId(id); setScreen('projeler'); };
   const k = me.kpi;
@@ -219,7 +229,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         {screen === 'ekip' && <StaffView refresh={refresh} />}
         {screen === 'pazar' && <MarketView me={me} refresh={refresh} />}
         {screen === 'finans' && <FinanceView me={me} refresh={refresh} />}
-        {screen === 'siralama' && <Ranking me={me} />}
+        {screen === 'siralama' && <RankingsView me={me} />}
         {screen === 'gorev' && <GorevScreen refresh={refresh} go={(s) => setScreen(s as Screen)} />}
         {screen === 'lig' && <LeagueView />}
         {screen === 'sosyal' && <SocialView me={me} refresh={refresh} />}
@@ -239,6 +249,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
           )) : <Empty title="Bildirim yok" />}
         </div>
       )}
+      {away && <AwayModal away={away} onClose={() => setAway(null)} />}
       {lockedInfo && <div className="drawer small" role="dialog"><header><b>Yakında</b><button className="ghost icon" onClick={() => setLockedInfo(null)}>✕</button></header><p>{lockedInfo}</p><p className="muted">Bu sürüm, belgede istenen sıraya göre önce arsa → tasarım → ruhsat → inşaat → satış → kâr döngüsünü eksiksiz çalıştırır.</p></div>}
       {acct && <AccountDrawer me={me} onClose={() => setAcct(false)} />}
       <div className="rotate" aria-hidden><div className="phone" /><b>Telefonu yan çevir</b><span>Oyun yatay ekranda oynanır.</span></div>
@@ -267,6 +278,7 @@ function Overview({ me, go, openProject }: { me: any; go: (s: Screen) => void; o
           <Stat label="Dönem kârı" value={tl(st.netIncome)} tone={st.netIncome < 0 ? 'bad' : 'ok'} />
         </div>
       </section>
+      <DashboardPanel go={go} />
       <section className="panel">
         <h3>Yol haritası</h3>
         <ol className="steps">{steps.map((s, i) => <li key={i} className={s.done ? 'done' : ''}><button className="link" onClick={s.act}>{s.done ? '✓' : i + 1}. {s.text}</button></li>)}</ol>
@@ -279,26 +291,6 @@ function Overview({ me, go, openProject }: { me: any; go: (s: Screen) => void; o
         <h3>Kredi durumu</h3>
         <div className="row3"><Stat label="Limit" value={tl(me.loan.limit, true)} /><Stat label="Kullanılan" value={tl(me.loan.outstanding, true)} /><Stat label="Yıllık faiz" value={`%${(me.loan.annualRate * 100).toFixed(0)}`} /></div>
       </section>
-    </div>
-  );
-}
-
-function Ranking({ me }: { me: any }) {
-  const { data } = usePoll(() => get('/api/leaderboard'), 15000);
-  return (
-    <div className="panel full">
-      <h2>Dünya sıralaması</h2>
-      <p className="muted">Net varlığa göre (aktif − pasif). Sezonluk ligler A7 fazında.</p>
-      <table className="tbl">
-        <thead><tr><th>#</th><th>Şirket</th><th>Net varlık</th><th>Gerçekleşen kâr</th><th>Teslim</th><th>İtibar</th></tr></thead>
-        <tbody>
-          {data?.rows.map((r: any) => (
-            <tr key={r.id} className={r.id === me.company.id ? 'me' : ''}>
-              <td>{r.rank}</td><td><i className="dot" style={{ background: r.color }} /> {r.name}</td><td>{tl(r.netWorth, true)}</td><td className={r.realizedProfit < 0 ? 'bad' : 'ok'}>{tl(r.realizedProfit, true)}</td><td>{r.delivered}</td><td>{r.reputation}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

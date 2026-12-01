@@ -4,8 +4,12 @@ import { get, post } from '../api';
 import { Bar, Countdown, Empty, MoneyInput, Stat, formatDuration, tl, useAction, usePoll } from '../ui';
 
 export function TendersView({ me, refresh }: { me: any; refresh: () => void }) {
-  const [country, setCountry] = useState<string>('');
-  const { data, reload } = usePoll(() => get(`/api/tenders${country ? `?country=${country}` : ''}`), 5000, [country]);
+  const [country, setCountry] = useState<string>('TR');
+  const [category, setCategory] = useState('');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState('yakin');
+  const qs = new URLSearchParams({ ...(country ? { country } : {}), ...(category ? { category } : {}), ...(q.length >= 2 ? { q } : {}), sort }).toString();
+  const { data, reload } = usePoll(() => get(`/api/tenders?${qs}`), 5000, [qs]);
   const [sel, setSel] = useState<any>(null);
   const [amount, setAmount] = useState(0);
   const { busy, run } = useAction();
@@ -24,6 +28,13 @@ export function TendersView({ me, refresh }: { me: any; refresh: () => void }) {
             <option value="">Tüm ülkeler</option>
             {Object.values(COUNTRY).map((k) => <option key={k.code} value={k.code}>{k.flag} {k.name}{data.branches.includes(k.code) ? '' : ' 🔒'}</option>)}
           </select>
+          <select value={category} onChange={(e) => { setCategory(e.target.value); setSel(null); }}>
+            <option value="">Tüm işler</option>
+            {[...new Set<string>((data.facets ?? []).filter((f: any) => !country || f.country_code === country).map((f: any) => f.category))].sort((a, b) => a.localeCompare(b, 'tr')).map((c) => <option key={c} value={c}>{c} ({(data.facets ?? []).filter((f: any) => f.category === c && (!country || f.country_code === country)).reduce((a: number, f: any) => a + f.n, 0)})</option>)}
+          </select>
+          <input className="tsearch" placeholder="İhale ara (il, iş adı)…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <select value={sort} onChange={(e) => setSort(e.target.value)}><option value="yakin">Kapanışı yakın</option><option value="buyuk">En büyük bedel</option><option value="kucuk">En küçük bedel</option></select>
+          <span className="pill listed">{(data.totalOpen ?? 0).toLocaleString('tr-TR')} açık ihale · listede {data.open.length}</span>
           <span className="muted small">Kapalı zarf · en düşük geçerli teklif kazanır · aşırı düşük sınırı %{R.lowLimit * 100} · teminat %{R.bondPct * 100}</span>
         </header>
         {active.length > 0 && (

@@ -77,7 +77,9 @@ export async function ensureTenders(ctx: Ctx) {
 /** Süresi dolan ihaleleri sonuçlandırır: en düşük geçerli teklif kazanır; kaybedenlerin teminatı iade edilir. */
 export async function closeTenders(ctx: Ctx) {
   const now = ctx.now();
-  const due = (await ctx.db.query(`SELECT id FROM tenders WHERE status='open' AND closes_at <= $1 ORDER BY closes_at LIMIT 1000`, [new Date(now)])).rows;
+  // teklifsiz iptal olan eski ihaleleri temizle (2.000+ açık ihale tablo şişirmesin)
+  if (Math.floor(now / 60_000) % 10 === 0) await ctx.db.query(`DELETE FROM tenders t WHERE t.status='cancelled' AND t.closes_at < $1 AND NOT EXISTS (SELECT 1 FROM tender_bids b WHERE b.tender_id=t.id)`, [new Date(now - 6 * 3_600_000)]);
+  const due = (await ctx.db.query(`SELECT id FROM tenders WHERE status='open' AND closes_at <= $1 ORDER BY closes_at LIMIT 3000`, [new Date(now)])).rows;
   for (const { id } of due) {
     await withTx(ctx.db, async (c) => {
       // Kilit sırası diğer işlemlerle aynı: önce teklif veren şirketler (id sırasıyla), sonra ihale.
@@ -114,20 +116,24 @@ export async function closeTenders(ctx: Ctx) {
 }
 
 // ---------------- ihaleler: oyuncu işlemleri ----------------
-export async function tendersOverview(ctx: Ctx, accountId: string, country?: string) {
+export async function tendersOverview(ctx: Ctx, accountId: string, country?: string, opts: { category?: string; q?: string; sort?: string } = {}) {
   const r = await ctx.db.query('SELECT id FROM companies WHERE world_id=$1 AND account_id=$2', [WORLD_ID, accountId]);
   if (!r.rowCount) throw new DomainError('NO_COMPANY', 'Önce şirket kur', 404);
   const coId = r.rows[0].id;
   await settleCompany(ctx, coId);
   const now = ctx.now();
   const params: unknown[] = [coId];
-  const where = country && COUNTRY[country] ? (params.push(country), `AND t.country_code=$2`) : '';
+  let where = country && COUNTRY[country] ? (params.push(country), `AND t.country_code=$${params.length}`) : '';
+  if (opts.category) { params.push(String(opts.category).slice(0, 60)); where += ` AND t.category=$${params.length}`; }
+  if (opts.q) { params.push(`%${String(opts.q).slice(0, 40).replace(/[%_]/g, '')}%`); where += ` AND t.name ILIKE $${params.length}`; }
+  const order = opts.sort === 'buyuk' ? 't.estimate DESC' : opts.sort === 'kucuk' ? 't.estimate ASC' : 't.closes_at';
   const open = (await ctx.db.query(
     `SELECT t.id,t.country_code,t.name,t.category,t.estimate,t.duration_ms,t.min_reputation,t.min_delivered,t.opens_at,t.closes_at,
             (SELECT count(*)::int FROM tender_bids b WHERE b.tender_id=t.id AND b.status='pending') bids,
             mb.amount my_bid, mb.bond my_bond
      FROM tenders t LEFT JOIN tender_bids mb ON mb.tender_id=t.id AND mb.company_id=$1 AND mb.status='pending'
-     WHERE t.status='open' ${where} ORDER BY t.closes_at LIMIT 200`, params)).rows;
+     WHERE t.status='open' ${where} ORDER BY ${order} LIMIT 300`, params)).rows;
+  const facets = (await ctx.db.query(`SELECT country_code, category, count(*)::int n FROM tenders WHERE status='open' GROUP BY 1,2`)).rows;
   const mine = (await ctx.db.query(
     `SELECT id,country_code,name,category,winning_bid,contract_cost,started_at,duration_ms,progress,revenue_paid,cost_paid,status,completed_at
      FROM tenders WHERE winner_company_id=$1 ORDER BY started_at DESC LIMIT 50`, [coId])).rows;
@@ -139,7 +145,7 @@ export async function tendersOverview(ctx: Ctx, accountId: string, country?: str
      WHERE t.status IN ('awarded','completed','cancelled') ORDER BY t.closes_at DESC LIMIT 30`, [coId])).rows;
   const branches = (await ctx.db.query('SELECT country_code FROM branches WHERE company_id=$1', [coId])).rows.map((b) => b.country_code);
   // Gerçek maliyet gizlidir: istemciye hiçbir zaman gönderilmez; kazanana sözleşme maliyeti ancak iş başladıktan sonra gösterilir.
-  return { open, mine: mine.map((m) => ({ ...m, contract_cost: m.contract_cost })), results, branches, rules: TENDER, serverTime: new Date(now).toISOString() };
+  return { open, mine: mine.map((m) => ({ ...m, contract_cost: m.contract_cost })), results, branches, rules: TENDER, facets, totalOpen: facets.reduce((a: number, f: any) => a + f.n, 0), serverTime: new Date(now).toISOString() };
 }
 
 export async function submitBid(ctx: Ctx, accountId: string, tenderId: string, amount: unknown) {

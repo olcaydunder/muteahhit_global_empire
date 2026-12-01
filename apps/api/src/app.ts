@@ -5,6 +5,8 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
 import * as L from './land';
+import * as BK from './bank';
+import * as ST from './stats';
 import { accountFromToken, login, logout, logoutAll, rateLimit, register } from './auth';
 import * as G from './game';
 import * as A4 from './a4';
@@ -90,7 +92,9 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.get('/api/auth/me', async (req) => {
     const a = await auth(req);
     const pending = Number((await ctx.db.query(`SELECT count(*) FROM friendships WHERE addressee_id=$1 AND status='pending'`, [a.id])).rows[0].count);
-    return { account: { id: a.id, username: a.username }, social: { unread: await A7.unreadCount(ctx.db, a.id), friendRequests: pending }, ...(await G.summary(ctx, a.id)) };
+    const sum = await G.summary(ctx, a.id); // önce süreçler yerleşsin, sonra yokluk özeti
+    const away = (req.query as any)?.seen === '1' ? await ST.awaySummary(ctx.db, a.id, ctx.now()) : null;
+    return { account: { id: a.id, username: a.username }, social: { unread: await A7.unreadCount(ctx.db, a.id), friendRequests: pending }, away, ...sum };
   });
 
   // ---- dünya / harita ----
@@ -120,6 +124,13 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/parcels/:id/end-lease', async (req) => { const a = await auth(req); return L.endLease(ctx, a.id, P(req).id); });
   app.post('/api/land/applications/:id/cancel', async (req) => { const a = await auth(req); return L.cancelApplication(ctx, a.id, P(req).id); });
   app.get('/api/land', async (req) => { const a = await auth(req); return L.landOverview(ctx, a.id); });
+  // ---- bankalar, kredi puanı, altın, panel, sıralamalar ----
+  app.get('/api/bank', async (req) => { const a = await auth(req); return BK.financeOverview(ctx, a.id); });
+  app.post('/api/bank/loan', async (req) => { const a = await auth(req); return BK.drawBankLoan(ctx, a.id, B(req), idemKey(req)); });
+  app.post('/api/bank/loan/:id/prepay', async (req) => { const a = await auth(req); return BK.prepayLoan(ctx, a.id, P(req).id, B(req).amount); });
+  app.post('/api/gold/trade', async (req) => { const a = await auth(req); return BK.goldTrade(ctx, a.id, B(req).side, B(req).grams); });
+  app.get('/api/dashboard', async (req) => { const a = await auth(req); return ST.dashboard(ctx, a.id); });
+  app.get('/api/rankings', async (req) => { const a = await auth(req); return ST.rankings(ctx, a.id, (req.query as any)?.cat); });
   app.get('/api/leaderboard', async (req) => { await auth(req); return { rows: await G.leaderboard(ctx) }; });
 
   // ---- şirket ----
@@ -181,7 +192,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   // ---- A6: ülkeler, şubeler, kamu ihaleleri ----
   app.get('/api/countries', async (req) => { const a = await auth(req); return A6.countriesOverview(ctx, a.id); });
   app.post('/api/branches', async (req) => { const a = await auth(req); return A6.openBranch(ctx, a.id, B(req).country); });
-  app.get('/api/tenders', async (req) => { const a = await auth(req); return A6.tendersOverview(ctx, a.id, (req.query as any)?.country); });
+  app.get('/api/tenders', async (req) => { const a = await auth(req); const qq = req.query as any; return A6.tendersOverview(ctx, a.id, qq?.country, { category: qq?.category, q: qq?.q, sort: qq?.sort }); });
   app.post('/api/tenders/:id/bid', async (req) => { const a = await auth(req); return A6.submitBid(ctx, a.id, P(req).id, B(req).amount); });
   app.post('/api/tenders/:id/withdraw', async (req) => { const a = await auth(req); return A6.withdrawBid(ctx, a.id, P(req).id); });
 

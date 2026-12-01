@@ -528,3 +528,134 @@ body { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
   .croplist { max-height: 180px; }
 }
 .mlabel { color: #fff; font-weight: 700; font-size: 12px; text-align: center; text-shadow: 0 0 3px #000, 0 0 6px #000; white-space: nowrap; pointer-events: none; }
+
+/* ===================== Faz 1: animasyonlar ===================== */
+@keyframes mgeFade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes mgeSlide { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+@keyframes mgePop { 0% { opacity: 0; transform: scale(.92) } 70% { transform: scale(1.02) } 100% { opacity: 1; transform: none } }
+@keyframes mgePulse { 0%, 100% { box-shadow: 0 0 0 0 #e5484d55 } 50% { box-shadow: 0 0 0 6px #e5484d00 } }
+@keyframes mgeDraw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@keyframes mgeGrow { from { transform: scaleY(0) } to { transform: scaleY(1) } }
+@keyframes mgeGrowX { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+@keyframes mgeShine { from { background-position: -200% 0 } to { background-position: 200% 0 } }
+@keyframes mgeFloat { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-4px) } }
+.fadein { animation: mgeFade .35s ease both; }
+.slidein { animation: mgeSlide .45s cubic-bezier(.2,.8,.2,1) both; }
+.slidein.d1 { animation-delay: .06s } .slidein.d2 { animation-delay: .12s } .slidein.d3 { animation-delay: .18s } .slidein.d4 { animation-delay: .24s }
+.pop { animation: mgePop .45s cubic-bezier(.2,.8,.2,1) both; }
+.pulse { animation: mgePulse 1.8s ease-in-out infinite; }
+.rowin { animation: mgeSlide .35s ease both; }
+@media (prefers-reduced-motion: reduce) { .fadein, .slidein, .pop, .pulse, .rowin, .chart .draw, .bars i, .hbars i, .rankbadge b { animation: none !important; } }
+
+/* ===================== grafikler ===================== */
+.chart { display: grid; gap: 4px; }
+.chart svg { width: 100%; height: auto; max-height: 220px; display: block; touch-action: pan-y; }
+.chart .grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart .zero { stroke: var(--muted); stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
+.chart .cursor { stroke: var(--acc); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart .area { opacity: .13; }
+.chart .draw { stroke-dasharray: 1; animation: mgeDraw 1.1s ease-out both; stroke-linejoin: round; stroke-linecap: round; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; }
+.chart-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 5px; vertical-align: middle; }
+.chart-empty { padding: 18px; text-align: center; color: var(--muted); font-size: 13px; border: 1px dashed var(--line2); border-radius: 10px; }
+.bars { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 4px; }
+.bars-in { display: flex; align-items: flex-end; gap: 2px; height: 100%; position: relative; }
+.bars-in.neg { align-items: stretch; }
+.bars-in.neg::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed var(--line2); }
+.bar-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; min-width: 2px; }
+.bars-in.neg .bar-col { justify-content: center; }
+.bar-col i { display: block; border-radius: 3px 3px 0 0; transform-origin: bottom; animation: mgeGrow .6s cubic-bezier(.2,.8,.2,1) both; }
+.bar-col i.up { background: linear-gradient(#46a758, #2f7d3f); }
+.bar-col i.down { background: linear-gradient(#e5484d, #a8323a); border-radius: 0 0 3px 3px; transform-origin: top; }
+.bars-in.neg .bar-col i.up { margin-bottom: 0; align-self: stretch; }
+.hbars { display: grid; gap: 6px; }
+.hbars > div { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 12.5px; }
+.hbars i { height: 10px; border-radius: 6px; transform-origin: left; animation: mgeGrowX .7s cubic-bezier(.2,.8,.2,1) both; }
+.hbars i.up { background: linear-gradient(90deg, #2f7d3f, #46a758); } .hbars i.down { background: linear-gradient(90deg, #a8323a, #e5484d); }
+.gauge { position: relative; max-width: 260px; margin: 0 auto; }
+.gauge svg { width: 100%; display: block; }
+.gauge .track { fill: none; stroke: var(--line2); stroke-width: 14; stroke-linecap: round; }
+.gauge .val { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1); }
+.gauge .mark { fill: var(--panel); stroke: var(--text); stroke-width: 1; }
+.gauge .gv { position: absolute; left: 0; right: 0; bottom: 4px; display: grid; justify-items: center; }
+.gauge .gv b { font-family: var(--display); font-size: 34px; line-height: 1; }
+.gauge .gv span { font-size: 12px; color: var(--muted); }
+
+/* ===================== finans ===================== */
+.finance2 { display: grid; gap: 10px; align-content: start; overflow-y: auto; height: 100%; }
+.fin-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tabsx { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+.tabsx button { white-space: nowrap; }
+.scorechip { display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: center; border: 2px solid; border-radius: 12px; padding: 4px 10px; background: var(--panel); }
+.scorechip span { font-size: 11px; color: var(--muted); grid-row: span 2; }
+.scorechip b { font-family: var(--display); font-size: 20px; line-height: 1; }
+.scorechip small { font-size: 10px; }
+.fin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; align-items: start; }
+.banks { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.banklist { display: grid; gap: 6px; }
+.bankcard { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid var(--line2); border-left: 4px solid var(--bc); background: var(--panel); border-radius: 10px; transition: transform .15s, box-shadow .15s; }
+.bankcard:hover { transform: translateX(3px); box-shadow: 0 4px 14px #0005; }
+.bankcard.on { outline: 2px solid var(--bc); background: var(--panel2); }
+.bankcard.off { opacity: .62; }
+.blogo { display: inline-grid; place-items: center; min-width: 38px; height: 30px; border-radius: 8px; color: #fff; font-weight: 800; font-size: 12px; letter-spacing: .5px; box-shadow: inset 0 -3px 0 #0003; padding: 0 5px; }
+.bname { display: grid; min-width: 0; } .bname b { font-size: 13.5px; } .bname small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brate { display: grid; justify-items: end; } .brate b { font-family: var(--display); font-size: 17px; } .brate small { font-size: 10.5px; color: var(--muted); max-width: 150px; text-align: right; }
+.bankdetail h3 { display: flex; gap: 8px; align-items: center; }
+.plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; background: var(--panel2); border-radius: 10px; padding: 8px; }
+.plan div { display: grid; } .plan span { font-size: 11px; color: var(--muted); } .plan b { font-size: 13px; }
+.range { width: 100%; accent-color: var(--acc); }
+.loans { display: grid; gap: 10px; align-content: start; }
+.loancard header { display: flex; justify-content: space-between; align-items: center; }
+.loancard.default { box-shadow: 0 0 0 1px var(--bad) inset; }
+.progress { height: 8px; background: var(--line2); border-radius: 8px; overflow: hidden; margin: 6px 0; }
+.progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--acc), #46a758); border-radius: 8px; transition: width .8s; }
+.events { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; max-height: 300px; overflow-y: auto; font-size: 12.5px; }
+.bands { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.bands span { border: 1px solid; border-radius: 8px; padding: 2px 7px; font-size: 11px; display: grid; justify-items: center; }
+.scorepanel { text-align: center; }
+.pill.bad { border-color: var(--bad); color: var(--bad); }
+
+/* ===================== panel (genel) ===================== */
+.hrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dash-rank { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; background: linear-gradient(135deg, var(--panel), var(--panel2)); }
+.rankbadge { display: grid; justify-items: center; padding: 10px 16px; border-radius: 14px; background: radial-gradient(circle at 30% 20%, #f8b24a, #c8661a); color: #1b1006; box-shadow: 0 6px 18px #f08a2444; animation: mgePop .5s both, mgeFloat 3.5s ease-in-out .6s infinite; }
+.rankbadge span { font-size: 11px; font-weight: 700; } .rankbadge b { font-family: var(--display); font-size: 34px; line-height: 1.05; } .rankbadge small { font-size: 10.5px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 7px; }
+.tile { display: grid; justify-items: center; gap: 2px; padding: 9px 4px; border: 1px solid var(--line2); border-radius: 12px; background: var(--panel2); transition: transform .15s, border-color .15s; }
+.tile:hover { transform: translateY(-2px); border-color: var(--acc); }
+.tile span { font-size: 20px; } .tile b { font-family: var(--display); font-size: 18px; } .tile small { font-size: 10.5px; color: var(--muted); text-align: center; }
+
+/* ===================== sıralama ===================== */
+.rankings { display: grid; gap: 10px; align-content: start; overflow-y: auto; height: 100%; }
+.catbar { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.catbar button { white-space: nowrap; border-radius: 99px; padding: 6px 12px; }
+.catbar button.on { background: var(--acc); color: #1b1006; border-color: var(--acc); font-weight: 700; }
+.rank-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; align-items: start; }
+.podium { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 8px; align-items: end; margin: 8px 0 12px; }
+.pod { display: grid; justify-items: center; gap: 2px; padding: 10px 6px; border-radius: 12px 12px 4px 4px; background: linear-gradient(var(--panel2), var(--panel)); border: 1px solid var(--line2); text-align: center; }
+.pod.p1 { min-height: 150px; border-color: #e0a526; box-shadow: 0 0 22px #e0a52633; } .pod.p2 { min-height: 125px; } .pod.p3 { min-height: 110px; }
+.pod .medal { font-size: 28px; animation: mgeFloat 3s ease-in-out infinite; }
+.pod b { font-size: 13px; overflow-wrap: anywhere; } .pod small { color: var(--muted); font-size: 11px; } .pod em { font-style: normal; font-weight: 800; color: var(--acc); }
+.winners { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; font-size: 12.5px; }
+.winners em { font-style: normal; font-weight: 700; }
+tr.me td { background: #f08a2418; }
+
+/* ===================== sen yokken ===================== */
+.modal.away { max-width: 520px; }
+.awaytotal { font-size: 16px; padding: 10px; border-radius: 10px; background: var(--panel2); text-align: center; margin: 6px 0 10px; }
+.awaytotal b { font-family: var(--display); font-size: 22px; }
+.awaylist { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+.awaylist li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 9px; border-radius: 8px; background: var(--panel2); }
+.awaylist small { color: var(--muted); }
+.awaynotes { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; max-height: 180px; overflow-y: auto; font-size: 12.5px; }
+.tsearch { max-width: 180px; }
+
+@media (max-width: 900px), (max-height: 520px) {
+  .banks, .rank-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .plan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hbars > div { grid-template-columns: 96px minmax(0, 1fr) auto; }
+  .gauge .gv b { font-size: 26px; }
+  .podium .pod.p1 { min-height: 120px; } .podium .pod.p2 { min-height: 100px; } .podium .pod.p3 { min-height: 90px; }
+}
+@media (max-width: 640px) { .banks, .rank-grid, .dash-rank { grid-template-columns: minmax(0, 1fr); } }
+.rankings, .finance2, .landscreen { grid-auto-rows: max-content; }

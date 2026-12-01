@@ -3,13 +3,14 @@
  * Kilit sırası: şirket → satış kuyruğu → proje → parsel/daire/müşteri.
  */
 import {
-  ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, COUNTRY, DISTRICTS, DomainError, branchLimits, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS,
+  ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, COUNTRY, DISTRICTS, BANK, DomainError, branchLimits, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS,
   checkDesign, decideOffer, defaultDesign, estimateCost, gameDay, generateUnits, generateWbs, makeLead,
   onSlotFreed, projectQuality, queueArrivals, rng, unitMarketValue, effects, roleSkill, dailyRent, type DesignInput, type ParcelGeom, type StaffRole,
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { districtDef } from './trgeo';
 import { settleLand } from './landcore';
+import { adjustScore, bankDay, scoreDays } from './bankcore';
 import { balance, balances, cashOf, post, statements } from './ledger';
 import { accrueFacilitiesDay, settleProduction } from './production';
 import { settleContracts } from './contracts';
@@ -119,7 +120,7 @@ async function accrue(c: Tx, co: any, now: number) {
   const from = co.last_accrual_day + 1;
   if (from > today) return;
   const to = Math.min(today, from + 24 * 30); // en fazla 30 gerçek günlük toplu catch-up
-  const loans = (await c.query('SELECT * FROM loans WHERE company_id=$1 AND outstanding>0', [co.id])).rows;
+  const agg: Record<string, number> = {};
   const staff = (await c.query('SELECT * FROM employees WHERE company_id=$1 AND (fired_day IS NULL OR fired_day > $2)', [co.id, from])).rows;
   const rented = (await c.query(`SELECT u.id, u.code, u.rent_day, u.rented_at, p.name FROM units u JOIN projects p ON p.id=u.project_id WHERE p.company_id=$1 AND u.status='rented'`, [co.id])).rows;
   for (let day = from; day <= to; day++) {
@@ -146,6 +147,7 @@ async function accrue(c: Tx, co: any, now: number) {
       await c.query('INSERT INTO payables(company_id,amount,description) VALUES ($1,$2,$3)', [co.id, oh, `Ofis gideri (gün ${day})`]);
       await notify(c, co.id, 'kritik', 'Nakit yetersiz: ofis gideri borca yazıldı. Finans ekranından öde veya kredi kullan.', 'finance', `oh-unpaid-${day}`);
     }
+    const loans = (await c.query(`SELECT * FROM loans WHERE company_id=$1 AND outstanding>0 AND status<>'closed'`, [co.id])).rows;
     for (const l of loans) {
       const interest = Math.round((Number(l.outstanding) * Number(l.annual_rate)) / 365);
       if (interest <= 0) continue;
@@ -153,6 +155,13 @@ async function accrue(c: Tx, co: any, now: number) {
       const toCash = cash >= interest;
       await post(c, co.id, now, { source: 'interest', sourceId: `${l.id}:${day}`, description: `Kredi faizi (gün ${day})`, lines: [{ acct: ACCOUNTS.FINANCE, debit: interest }, { acct: toCash ? ACCOUNTS.CASH : ACCOUNTS.INTEREST_PAYABLE, credit: interest }] });
     }
+    await bankDay(c, co, day, now, agg);
+  }
+  {
+    const st = statements(await balances(c, co.id));
+    const liab = Math.max(0, st.liabilities ?? 0), assets = Math.max(1, st.assets ?? 1);
+    const hasPay = Number((await c.query('SELECT count(*)::int n FROM payables WHERE company_id=$1 AND paid_at IS NULL', [co.id])).rows[0].n) > 0;
+    await scoreDays(c, co, to - from + 1, now, agg, liab / assets, hasPay);
   }
   await c.query('UPDATE companies SET last_accrual_day=$2 WHERE id=$1', [co.id, to]);
   co.last_accrual_day = to;
@@ -242,6 +251,7 @@ async function completeProject(c: Tx, co: any, p: any, at: number) {
   await c.query('INSERT INTO sales_queues(project_id) VALUES ($1) ON CONFLICT DO NOTHING', [p.id]);
   const repDelta = q >= 70 ? 3 : q >= 55 ? 1 : -2;
   await c.query('UPDATE companies SET delivered_projects=delivered_projects+1, reputation=LEAST(100, GREATEST(0, reputation + $2)) WHERE id=$1', [co.id, repDelta]);
+  await adjustScore(c, co.id, 'delivered', at);
   await c.query(`UPDATE branches b SET delivered=delivered+1, reputation=LEAST(100, GREATEST(0, b.reputation + $3)) FROM cities ci WHERE ci.id=$2 AND b.company_id=$1 AND b.country_code=ci.country_code`, [co.id, parcel.city_id, repDelta]);
   await notify(c, co.id, 'firsat', `${p.name} tamamlandı (kalite ${q}). Daireleri fiyatla ve satışa aç.`, `project:${p.id}`, `done-${p.id}`);
 }
@@ -604,7 +614,9 @@ export async function loanOffer(c: Tx, co: any) {
   const outstanding = Number((await c.query('SELECT COALESCE(SUM(outstanding),0)::bigint v FROM loans WHERE company_id=$1', [co.id])).rows[0].v);
   const limit = Math.max(0, Math.round((Math.max(0, st.netWorth) * 0.6 * Number(co.credit_mult) * (0.6 + co.reputation / 125)) / STEP) * STEP);
   const rate = COUNTRIES.find((k) => k.code === co.home_country)!.loanRateAnnual;
-  return { limit, outstanding, available: Math.max(0, limit - outstanding), annualRate: rate };
+  const score = Number(co.credit_score ?? 1350);
+  const blocked = score < 1150;
+  return { limit, outstanding, available: blocked ? 0 : Math.max(0, limit - outstanding), annualRate: rate, creditScore: score, blocked };
 }
 
 export async function drawLoan(ctx: Ctx, accountId: string, amount: unknown, idemKey?: string) {
@@ -613,9 +625,12 @@ export async function drawLoan(ctx: Ctx, accountId: string, amount: unknown, ide
     const co = await companyOf(c, accountId, true);
     return idem(c, co.id, 'loan-draw', idemKey, { amount }, async () => {
       const o = await loanOffer(c, co);
+      if (o.blocked) throw new DomainError('CREDIT_SCORE', `Kredi puanın ${o.creditScore}: 1150 altına hiçbir banka kredi vermez`, 409);
       if (amount > o.available) throw new DomainError('CREDIT_LIMIT', 'Kredi limiti yetersiz', 409);
       const now = ctx.now();
-      const r = await c.query('INSERT INTO loans(company_id,principal,outstanding,annual_rate,last_accrued_day) VALUES ($1,$2,$2,$3,$4) RETURNING id', [co.id, amount, o.annualRate, gameDay(now)]);
+      // rotatif (kredili hesap): Anadolu Yıldızı Bankası, vadesiz; yalnız faiz işler
+      const r = await c.query(`INSERT INTO loans(company_id,principal,outstanding,annual_rate,last_accrued_day,bank_id) VALUES ($1,$2,$2,$3,$4,'anadolu-yildizi') RETURNING id`, [co.id, amount, o.annualRate, gameDay(now)]);
+      await adjustScore(c, co.id, 'inquiry', now);
       await post(c, co.id, now, { source: 'loan-draw', sourceId: r.rows[0].id, description: 'Kredi kullandırımı (gelir değildir)', lines: [{ acct: ACCOUNTS.CASH, debit: amount }, { acct: ACCOUNTS.LOAN, credit: amount }] });
       return { loanId: r.rows[0].id, amount };
     });
@@ -629,7 +644,7 @@ export async function repayLoan(ctx: Ctx, accountId: string, amount: unknown) {
     const cash = await cashOf(c, co.id);
     let left = Math.min(amount, cash);
     if (left <= 0) throw new DomainError('INSUFFICIENT_CASH', 'Nakit yetersiz', 409);
-    const loans = (await c.query('SELECT * FROM loans WHERE company_id=$1 AND outstanding>0 ORDER BY drawn_at FOR UPDATE', [co.id])).rows;
+    const loans = (await c.query(`SELECT * FROM loans WHERE company_id=$1 AND outstanding>0 ORDER BY (term_days IS NOT NULL), drawn_at FOR UPDATE`, [co.id])).rows;
     const now = ctx.now();
     let paid = 0;
     // faiz borcu önce
@@ -637,10 +652,16 @@ export async function repayLoan(ctx: Ctx, accountId: string, amount: unknown) {
     if (ip > 0 && left > 0) { const x = Math.min(ip, left); await post(c, co.id, now, { source: 'interest-pay', sourceId: `${now}`, description: 'Birikmiş faiz ödemesi', lines: [{ acct: ACCOUNTS.INTEREST_PAYABLE, debit: x }, { acct: ACCOUNTS.CASH, credit: x }] }); left -= x; paid += x; }
     for (const l of loans) {
       if (left <= 0) break;
-      const x = Math.min(left, Number(l.outstanding));
+      const pen = l.term_days ? (BANK[l.bank_id]?.earlyPct ?? 0) : 0;
+      const x = Math.min(Number(l.outstanding), Math.floor(left / (1 + pen)));
+      if (x <= 0) break;
       await post(c, co.id, now, { source: 'loan-repay', sourceId: `${l.id}:${now}`, description: 'Kredi anapara ödemesi (gider değildir)', lines: [{ acct: ACCOUNTS.LOAN, debit: x }, { acct: ACCOUNTS.CASH, credit: x }] });
-      await c.query('UPDATE loans SET outstanding=outstanding-$2 WHERE id=$1', [l.id, x]);
-      left -= x; paid += x;
+      const fee = Math.round(x * pen);
+      if (fee > 0) await post(c, co.id, now, { source: 'loan-early-fee', sourceId: `${l.id}:${now}`, description: `${BANK[l.bank_id]?.name}: erken ödeme ücreti`, lines: [{ acct: ACCOUNTS.FINANCE, debit: fee }, { acct: ACCOUNTS.CASH, credit: fee }] });
+      const rest = Number(l.outstanding) - x;
+      await c.query(`UPDATE loans SET outstanding=$2::bigint, overdue=LEAST(overdue,$2::bigint), status=CASE WHEN $2::bigint=0 THEN 'closed' ELSE status END WHERE id=$1`, [l.id, rest]);
+      if (rest === 0 && l.term_days) await adjustScore(c, co.id, 'loanClosed', now);
+      left -= x + fee; paid += x;
     }
     if (!paid) throw new DomainError('NO_DEBT', 'Ödenecek kredi yok', 409);
     return { paid };

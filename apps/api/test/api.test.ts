@@ -612,7 +612,7 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
     await ensureTenders(ctx);
     await ensureTenders(ctx);
     const n = (await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open'`)).rows[0].n;
-    expect(n).toBe(29 * 6 + 40);
+    expect(n).toBe(29 * 60 + 400);
     const o = await req(A, 'GET', '/api/tenders');
     expect(o.body.open.length).toBeGreaterThan(0);
     expect(JSON.stringify(o.body)).not.toContain('real_cost');
@@ -631,7 +631,8 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
     expect(await acct(a, '126')).toBe(42_000_000);
     // B'nin nakdi az olabilir: kredi ile teminat
     const bs = (await req(B, 'GET', '/api/company')).body;
-    if (bs.kpi.cash < 50_000_000) await req(B, 'POST', '/api/finance/loan/draw', { amount: Math.min(bs.loan.available, 100_000_000) });
+    // bu test teminat içindir: B'nin puanı önceki borçlarla düşmüş olabilir (kredi puanı kuralları ayrıca test edilir)
+    if (bs.kpi.cash < 50_000_000) { await db.query(`UPDATE companies SET credit_score=1500 WHERE name='Demir İnşaat'`); await req(B, 'POST', '/api/finance/loan/draw', { amount: Math.min((await req(B, 'GET', '/api/company')).body.loan.available, 100_000_000) }); }
     expect((await req(B, 'POST', `/api/tenders/${id}/bid`, { amount: 1_600_000_000 })).status).toBe(200);
     expect((await req(A, 'POST', `/api/tenders/${id}/bid`, { amount: 0 })).status).toBe(400);
     T += 31 * MIN;
@@ -672,7 +673,7 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
   it('TND-04 teklif geri çekilince teminat iade edilir; şubesiz ülkenin ihalesine teklif verilemez', async () => {
     const { ensureTenders, closeTenders } = await import('../src/a6');
     await closeTenders(ctx); await ensureTenders(ctx);
-    expect((await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open' AND country_code='DE'`)).rows[0].n).toBe(6);
+    expect((await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open' AND country_code='DE'`)).rows[0].n).toBe(60);
     const t = (await req(A, 'GET', '/api/tenders?country=TR')).body.open.find((x: any) => x.min_reputation <= 50 && x.min_delivered <= 1);
     const a = await coId('Kaya Yapı');
     if (t) {
@@ -1100,5 +1101,152 @@ describe('Arazi: il → ilçe → mahalle, tarım, başvurular', () => {
     expect(s.body.kpi.balanced).toBe(true);
     const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
     expect(r.rowCount).toBe(0);
+  });
+});
+
+describe('Faz 1 finans: bankalar, kredi puanı, altın, panel, sıralama', () => {
+  const D: Client = {};
+  let coD = '';
+  const acct = async (code: string) => Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0)::bigint v FROM journal_lines WHERE company_id=$1 AND account_code=$2`, [coD, code])).rows[0].v);
+  const score = async () => Number((await db.query('SELECT credit_score FROM companies WHERE id=$1', [coD])).rows[0].credit_score);
+  it('BNK-01 10 banka; puan 1150 altında hiçbir banka kredi vermez; uzmanlık şartları', async () => {
+    expect((await req(D, 'POST', '/api/auth/register', { email: 'banka@ornek.test', username: 'bankaci', password: 'parola-777' })).status).toBe(200);
+    expect((await req(D, 'POST', '/api/companies', { name: 'Kasa Yatırım Yapı', scenario: 'yatirim' })).status).toBe(200);
+    coD = (await db.query(`SELECT id FROM companies WHERE name='Kasa Yatırım Yapı'`)).rows[0].id;
+    let o = (await req(D, 'GET', '/api/bank')).body;
+    expect(o.banks.length).toBe(10);
+    expect(o.score).toBe(1350);
+    expect(o.max).toBe(1900);
+    expect(o.banks.find((b: any) => b.id === 'hisar-ozel').quote.ok).toBe(false);
+    expect(o.banks.find((b: any) => b.id === 'lale-ihracat').quote.reasons.join()).toContain('ihale');
+    const ok = o.banks.find((b: any) => b.id === 'anadolu-yildizi');
+    expect(ok.quote.ok).toBe(true);
+    await db.query('UPDATE companies SET credit_score=1149 WHERE id=$1', [coD]);
+    o = (await req(D, 'GET', '/api/bank')).body;
+    expect(o.banks.every((b: any) => !b.quote.ok)).toBe(true);
+    const r = await req(D, 'POST', '/api/bank/loan', { bankId: 'anadolu-yildizi', termDays: 30, amount: 1_000_000 });
+    expect(r.body.code).toBe('CREDIT_DENIED');
+    expect((await req(D, 'POST', '/api/finance/loan/draw', { amount: 1_000_000 })).body.code).toBe('CREDIT_SCORE');
+    await db.query('UPDATE companies SET credit_score=1350 WHERE id=$1', [coD]);
+  });
+  it('BNK-02 vadeli kredi: dosya masrafı, günlük taksit, gecikme puanı düşürür, kapanış puanı artırır', async () => {
+    const amount = 300_000_000;
+    const s0 = await score();
+    const r = await req(D, 'POST', '/api/bank/loan', { bankId: 'karadeniz-esnaf', termDays: 15, amount });
+    expect(r.status).toBe(200);
+    expect(r.body.fee).toBe(Math.round(amount * 0.005));
+    expect(await acct('300')).toBe(-amount);
+    expect(await score()).toBe(s0 - 5); // sorgu
+    expect((await req(D, 'POST', '/api/bank/loan', { bankId: 'karadeniz-esnaf', termDays: 7, amount })).status).toBe(400);
+    T += 3_600_000 * 3; // 3 oyun günü: 3 taksit
+    await req(D, 'GET', '/api/company');
+    const l = (await db.query('SELECT * FROM loans WHERE id=$1', [r.body.loanId])).rows[0];
+    expect(Number(l.outstanding)).toBe(amount - 3 * Number(l.daily_principal));
+    expect(await score()).toBeGreaterThanOrEqual(s0 - 5 + 3 - 10);
+    // nakit biterse taksit gecikir: nakdi kredi faizine yatırılmış gibi boşalt (altın al)
+    const cash = (await req(D, 'GET', '/api/company')).body.kpi.cash;
+    const bank = (await req(D, 'GET', '/api/bank')).body;
+    const g = Math.floor((cash - 100) / bank.gold.buy * 100) / 100;
+    expect((await req(D, 'POST', '/api/gold/trade', { side: 'buy', grams: g })).status).toBe(200);
+    const sMiss = await score();
+    T += 3_600_000;
+    await req(D, 'GET', '/api/company');
+    const l2 = (await db.query('SELECT * FROM loans WHERE id=$1', [r.body.loanId])).rows[0];
+    expect(l2.missed).toBeGreaterThan(0);
+    expect(Number(l2.overdue)).toBeGreaterThan(0);
+    expect(await score()).toBeLessThan(sMiss - 20);
+    // altını sat, krediyi erken kapat (bu bankada erken kapama ücreti yok) → kapanış +30
+    const held = (await req(D, 'GET', '/api/bank')).body.gold.grams;
+    const sell = await req(D, 'POST', '/api/gold/trade', { side: 'sell', grams: held });
+    expect(sell.status).toBe(200);
+    expect(await acct('155')).toBe(0);
+    const before = await score();
+    const pp = await req(D, 'POST', `/api/bank/loan/${r.body.loanId}/prepay`, { amount: 10 ** 12 });
+    expect(pp.status).toBe(200);
+    expect(pp.body.fee).toBe(0);
+    expect(pp.body.remaining).toBe(0);
+    expect(await score()).toBe(before + 30);
+    expect((await db.query('SELECT status FROM loans WHERE id=$1', [r.body.loanId])).rows[0].status).toBe('closed');
+  });
+  it('BNK-03 vade sonunda kapanmayan kredi temerrüde düşer (-150, faiz %50 artar)', async () => {
+    const r = await req(D, 'POST', '/api/bank/loan', { bankId: 'karadeniz-esnaf', termDays: 15, amount: 10_000_000 });
+    expect(r.status).toBe(200);
+    const cash = (await req(D, 'GET', '/api/company')).body.kpi.cash;
+    const bank = (await req(D, 'GET', '/api/bank')).body;
+    await req(D, 'POST', '/api/gold/trade', { side: 'buy', grams: Math.floor((cash - 100) / bank.gold.buy * 100) / 100 });
+    const rate0 = Number((await db.query('SELECT annual_rate FROM loans WHERE id=$1', [r.body.loanId])).rows[0].annual_rate);
+    T += 3_600_000 * 17;
+    await req(D, 'GET', '/api/company');
+    const l = (await db.query('SELECT * FROM loans WHERE id=$1', [r.body.loanId])).rows[0];
+    expect(l.status).toBe('default');
+    expect(Number(l.annual_rate)).toBeCloseTo(rate0 * 1.5, 6);
+    const ev = (await db.query(`SELECT 1 FROM credit_events WHERE company_id=$1 AND reason='defaulted'`, [coD])).rowCount;
+    expect(ev).toBe(1);
+    const g = (await req(D, 'GET', '/api/bank')).body.gold.grams;
+    await req(D, 'POST', '/api/gold/trade', { side: 'sell', grams: g });
+    T += 3_600_000;
+    await req(D, 'GET', '/api/company');
+    expect((await db.query('SELECT status FROM loans WHERE id=$1', [r.body.loanId])).rows[0].status).toBe('closed');
+    expect((await req(D, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+  });
+  it('GLD-01 altın fiyatı zamana göre değişir; alış-satış makası; fazla satılamaz; kâr/zarar deftere', async () => {
+    const b = (await req(D, 'GET', '/api/bank')).body;
+    expect(b.gold.buy).toBeGreaterThan(b.gold.sell);
+    expect(b.gold.chart.length).toBe(49);
+    expect(new Set(b.gold.chart.map((x: any) => x.price)).size).toBeGreaterThan(10);
+    expect((await req(D, 'POST', '/api/gold/trade', { side: 'sell', grams: 999999 })).status).toBe(409);
+    expect((await req(D, 'POST', '/api/gold/trade', { side: 'buy', grams: -1 })).status).toBe(400);
+    const buy = await req(D, 'POST', '/api/gold/trade', { side: 'buy', grams: 10 });
+    expect(buy.status).toBe(200);
+    T += 3_600_000 * 5;
+    const sell = await req(D, 'POST', '/api/gold/trade', { side: 'sell', grams: 10 });
+    expect(sell.body.gain).toBe(sell.body.total - buy.body.total);
+    expect(await acct('155')).toBe(0);
+  });
+  it('DSH-01 panel: günlük görüntüler, sıra; sıralama kategorileri şirket ve kurucu adıyla; haftalık ödül bir kez', async () => {
+    const { takeSnapshots, closeRankingWeeks } = await import('../src/stats');
+    await takeSnapshots(ctx);
+    T += 3_600_000; await takeSnapshots(ctx); await takeSnapshots(ctx);
+    const d = (await req(D, 'GET', '/api/dashboard')).body;
+    expect(d.snapshots.length).toBeGreaterThanOrEqual(2);
+    expect(d.rank).toBeGreaterThan(0);
+    expect(d.totalCompanies).toBeGreaterThanOrEqual(3);
+    for (const cat of ['net-varlik', 'hafta-kar', 'ay-kar', 'toplam-kar', 'en-iyi-is', 'kredi-puani', 'teslim', 'hasat', 'ihale', 'altin']) {
+      const r = (await req(D, 'GET', `/api/rankings?cat=${cat}`)).body;
+      expect(r.category).toBe(cat);
+      expect(r.rows[0].owner).toBeTruthy();
+      expect(r.me).toBeTruthy();
+    }
+    // haftayı kapat: bir sonraki sezona geç
+    const { SEASON_MS, seasonOf, seasonStart } = await import('@mge/domain');
+    T = seasonStart(seasonOf(T) + 1) + 60_000;
+    await closeRankingWeeks(ctx); await closeRankingWeeks(ctx);
+    const aw = (await db.query('SELECT category, count(*)::int n FROM ranking_awards GROUP BY 1')).rows;
+    expect(aw.length).toBeGreaterThan(2);
+    for (const a of aw) expect(a.n).toBeLessThanOrEqual(3);
+    const paid = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE source='ranking-prize'`)).rows[0].n;
+    await closeRankingWeeks(ctx);
+    expect((await db.query(`SELECT count(*)::int n FROM journal_entries WHERE source='ranking-prize'`)).rows[0].n).toBe(paid);
+    expect(SEASON_MS).toBe(7 * 24 * 3_600_000);
+    const r = (await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount;
+    expect(r).toBe(0);
+  });
+  it('AWY-01 1 dakikadan uzun yokluktan sonra "sen yokken" özeti gelir', async () => {
+    expect((await req(D, 'GET', '/api/auth/me?seen=1')).body.away).toBeNull(); // ilk görülme kaydı
+    expect((await req(D, 'GET', '/api/auth/me?seen=1')).body.away).toBeNull();
+    T += 3_600_000 * 2;
+    const a = (await req(D, 'GET', '/api/auth/me?seen=1')).body.away;
+    expect(a.minutes).toBeGreaterThanOrEqual(119);
+    expect(Array.isArray(a.items)).toBe(true);
+    expect(a.items.length + a.notes.length).toBeGreaterThan(0);
+  });
+  it('TND-05 ihale sayısı 10 kat: süzgeçler ve özet sayılar', async () => {
+    const t = (await req(D, 'GET', '/api/tenders?country=TR&sort=buyuk')).body;
+    expect(t.totalOpen).toBeGreaterThan(1500);
+    expect(t.open.length).toBeGreaterThan(100);
+    expect(Number(t.open[0].estimate)).toBeGreaterThanOrEqual(Number(t.open[5].estimate));
+    const cat = t.open[0].category;
+    const f = (await req(D, 'GET', `/api/tenders?country=TR&category=${encodeURIComponent(cat)}`)).body;
+    expect(f.open.every((x: any) => x.category === cat)).toBe(true);
   });
 });

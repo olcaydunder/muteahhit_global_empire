@@ -8,8 +8,8 @@ import { PROVINCES } from './provinces';
 import { between, pick, rng } from './rng';
 
 export const TENDER = {
-  openPerCountry: 6, // her ülkede aynı anda açık ihale sayısı (Türkiye: 81 ile dağılan 40 ihale)
-  openTurkey: 40,
+  openPerCountry: 60, // her ülkede aynı anda açık ihale sayısı (Türkiye: 81 ile dağılan 400 ihale) — toplam 2.140
+  openTurkey: 400,
   biddingMin: 5, // teklif süresi (gerçek dakika × zaman katsayısı)
   lowLimit: 0.75, // aşırı düşük sınırı
   highLimit: 1.1, // yaklaşık maliyet üst sınırı
