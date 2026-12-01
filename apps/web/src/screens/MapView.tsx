@@ -98,7 +98,12 @@ export function MapView({ me, refresh, openProject, city, setCity }: { me: any; 
     <div className="mapwrap">
       <div className="map-tools">
         <select className="citysel" value={city} onChange={(e) => setCity(e.target.value)}>
-          {CITIES.map((c) => <option key={c.id} value={c.id}>{COUNTRY[c.countryCode].flag} {c.name}{branchCodes.includes(c.countryCode) ? '' : ' 🔒'}</option>)}
+          <optgroup label="🇹🇷 Türkiye — 81 il">
+            {CITIES.filter((c) => c.countryCode === 'TR').sort((x, y) => x.name.localeCompare(y.name, 'tr')).map((c) => <option key={c.id} value={c.id}>{c.name}{branchCodes.includes('TR') ? '' : ' 🔒'}</option>)}
+          </optgroup>
+          <optgroup label="🌍 Dünya">
+            {CITIES.filter((c) => c.countryCode !== 'TR').map((c) => <option key={c.id} value={c.id}>{COUNTRY[c.countryCode].flag} {c.name}{branchCodes.includes(c.countryCode) ? '' : ' 🔒'}</option>)}
+          </optgroup>
         </select>
         <div className="seg">{(['hepsi', 'satilik', 'benim'] as const).map((f) => <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f === 'hepsi' ? 'Hepsi' : f === 'satilik' ? 'Satılık' : 'Benim'}</button>)}</div>
         <div className="seg">{districts.map((d) => <button key={d.id} onClick={() => { const a = districtAnchor(d.id); if (a) mapRef.current?.flyTo(a, 17, { duration: 0.8 }); }}>{d.name}</button>)}</div>

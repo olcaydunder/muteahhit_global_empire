@@ -2,7 +2,7 @@
  * A6: 30 ülke, şube açma (ülke bazlı itibar ve başlangıç limitleri) ve kamu ihaleleri.
  */
 import {
-  ACCOUNTS, COUNTRIES, COUNTRY, DomainError, TENDER, bidValidity, bondOf, branchLimits, cityOfCountry, contractCostFactor, makeTender,
+  ACCOUNTS, COUNTRIES, COUNTRY, DomainError, TENDER, bidValidity, openTendersFor, bondOf, branchLimits, cityOfCountry, contractCostFactor, makeTender,
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
 import { cashOf, post } from './ledger';
@@ -57,7 +57,7 @@ export async function ensureTenders(ctx: Ctx) {
   const now = ctx.now();
   const counts = new Map((await ctx.db.query(`SELECT country_code, count(*)::int n FROM tenders WHERE status='open' GROUP BY 1`)).rows.map((r) => [r.country_code, r.n]));
   for (const k of COUNTRIES) {
-    const need = TENDER.openPerCountry - (counts.get(k.code) ?? 0);
+    const need = openTendersFor(k.code) - (counts.get(k.code) ?? 0);
     if (need <= 0) continue;
     await withTx(ctx.db, async (c) => {
       const max = Number((await c.query('SELECT COALESCE(max(seq),0) m FROM tenders WHERE world_id=$1 AND country_code=$2', [WORLD_ID, k.code])).rows[0].m);
@@ -77,7 +77,7 @@ export async function ensureTenders(ctx: Ctx) {
 /** Süresi dolan ihaleleri sonuçlandırır: en düşük geçerli teklif kazanır; kaybedenlerin teminatı iade edilir. */
 export async function closeTenders(ctx: Ctx) {
   const now = ctx.now();
-  const due = (await ctx.db.query(`SELECT id FROM tenders WHERE status='open' AND closes_at <= $1 LIMIT 100`, [new Date(now)])).rows;
+  const due = (await ctx.db.query(`SELECT id FROM tenders WHERE status='open' AND closes_at <= $1 ORDER BY closes_at LIMIT 1000`, [new Date(now)])).rows;
   for (const { id } of due) {
     await withTx(ctx.db, async (c) => {
       // Kilit sırası diğer işlemlerle aynı: önce teklif veren şirketler (id sırasıyla), sonra ihale.

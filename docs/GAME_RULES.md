@@ -34,3 +34,8 @@
 - **Günlük görevler:** Her gün (TSİ) 3 görev. İlerleme sunucudaki işlem kayıtlarından sayılır.
 - **Başarımlar:** 20 rozet, her biri bir kez ödüllü.
 - **Lig:** Haftalık sezon (Pazartesi 00:00 TSİ). Kademe, sezon başındaki net varlığa göre (Bronz / Gümüş ≥60 Mn / Altın ≥250 Mn / Elmas ≥1 Mr). Sıralama, sezon içindeki net varlık artışına göre. İlk 3'e ödül, büyüyen herkese katılım ödülü.
+
+## Türkiye: 81 il
+- Türkiye'yi seçen oyuncu 81 ilin hepsinde arsa alabilir. Her ilde yüzölçümüne göre 2–6 semt ve semt başına 12 parsel vardır (Konya 6 semt / 72 parsel, Yalova 2 semt / 24 parsel).
+- Fiyatlar il fiyat endeksine göredir; yapım maliyeti ülke genelinde benzerdir.
+- Türkiye'de aynı anda 40 kamu ihalesi açıktır ve 81 ile dağılır; diğer ülkelerde 6.

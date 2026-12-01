@@ -4,6 +4,7 @@
  * Semt adları kurgusaldır; konumlar yalnız haritada yön bulmak içindir.
  */
 import { DISTRICTS } from './catalog';
+import { PROVINCES } from './provinces';
 
 // [enlem, boylam] — semt sırası: merkez, kıyı/su kenarı, yeni konut, sanayi
 const CITY_ANCHORS: Record<string, [number, number][]> = {
@@ -54,6 +55,14 @@ export function districtAnchor(districtId: string): [number, number] | null {
   if (IST[districtId]) return IST[districtId];
   const d = DISTRICTS.find((x) => x.id === districtId);
   if (!d) return null;
+  const prov = PROVINCES.find((p) => p.cityId === d.cityId);
+  if (prov) {
+    // il merkezi çevresinde 2–4 km aralıklı semt noktaları
+    const OFF: [number, number][] = [[0, 0], [0.024, 0.03], [-0.03, -0.022], [0.022, -0.036], [-0.026, 0.034], [0.04, 0.004]];
+    const i = DISTRICTS.filter((x) => x.cityId === d.cityId).indexOf(d);
+    const o = OFF[i] ?? [0, 0];
+    return [prov.lat + o[0], prov.lon + o[1]];
+  }
   const list = CITY_ANCHORS[d.cityId];
   if (!list) return null;
   const order = ['merkez', 'sahil', 'yeni', 'sanayi'];

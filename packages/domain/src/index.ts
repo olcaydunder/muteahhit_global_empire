@@ -11,3 +11,4 @@ export * from './tenders';
 export * from './social';
 export * from './geo';
 export * from './questbook';
+export * from './provinces';

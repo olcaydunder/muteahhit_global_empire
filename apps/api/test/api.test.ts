@@ -577,8 +577,11 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
     expect(o.countries.length).toBe(30);
     expect(o.countries.find((k: any) => k.code === 'TR').branch).not.toBeNull();
     const cities = (await db.query('SELECT count(DISTINCT city_id)::int n, count(*)::int p FROM parcels')).rows[0];
-    expect(cities.n).toBe(30);
-    expect(cities.p).toBe(30 * 4 * 12 + 4 * 12);
+    expect(cities.n).toBe(110); // 30 ülke şehri + Türkiye'nin diğer 80 ili
+    expect(cities.p).toBeGreaterThan(3500);
+    const konya = (await db.query(`SELECT count(*)::int n FROM parcels WHERE city_id='tr42'`)).rows[0].n;
+    const yalova = (await db.query(`SELECT count(*)::int n FROM parcels WHERE city_id='tr77'`)).rows[0].n;
+    expect(konya).toBeGreaterThan(yalova); // yüzölçümüne göre parsel
   });
   it('CTRY-02 şube açma şartları; yeni ülkede başlangıç limitleri sıfırdan', async () => {
     expect((await req(B, 'POST', '/api/branches', { country: 'AZ' })).body.code).toBe('REQUIREMENTS');
@@ -608,7 +611,7 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
     await ensureTenders(ctx);
     await ensureTenders(ctx);
     const n = (await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open'`)).rows[0].n;
-    expect(n).toBe(30 * 3);
+    expect(n).toBe(29 * 6 + 40);
     const o = await req(A, 'GET', '/api/tenders');
     expect(o.body.open.length).toBeGreaterThan(0);
     expect(JSON.stringify(o.body)).not.toContain('real_cost');
@@ -668,7 +671,7 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
   it('TND-04 teklif geri çekilince teminat iade edilir; şubesiz ülkenin ihalesine teklif verilemez', async () => {
     const { ensureTenders, closeTenders } = await import('../src/a6');
     await closeTenders(ctx); await ensureTenders(ctx);
-    expect((await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open' AND country_code='DE'`)).rows[0].n).toBe(3);
+    expect((await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open' AND country_code='DE'`)).rows[0].n).toBe(6);
     const t = (await req(A, 'GET', '/api/tenders?country=TR')).body.open.find((x: any) => x.min_reputation <= 50 && x.min_delivered <= 1);
     const a = await coId('Kaya Yapı');
     if (t) {

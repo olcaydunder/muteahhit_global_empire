@@ -4,6 +4,8 @@
  */
 import type { MoneyMinor } from './money';
 
+import { PROVINCES, type Province } from './provinces';
+
 export const BALANCE_VERSION = '2026.12-a1';
 
 /** 1 gerçek saat = 1 oyun günü. Dünya sürümüyle sabittir; oyuncu değiştiremez. */
@@ -93,7 +95,7 @@ const slug = (v: string) => v.toLocaleLowerCase('tr').normalize('NFD').replace(/
 export const CITIES: CityDef[] = COUNTRIES.map((k) => ({
   id: k.code === 'TR' ? 'ist' : k.code === 'DE' ? 'ber' : slug(k.city) || k.code.toLowerCase(),
   countryCode: k.code, name: k.city, currency: k.currency, seed: k.code === 'TR' ? 'istanbul-v1' : `${slug(k.city)}-v1`,
-}));
+})).concat(PROVINCES.map((p) => ({ id: p.cityId, countryCode: 'TR', name: p.name, currency: 'TRY', seed: `il-${p.plate}-v1` })));
 export const cityOfCountry = (code: string) => CITIES.find((c) => c.countryCode === code)!;
 
 const TL = (v: number) => Math.round(v * 100);
@@ -107,7 +109,26 @@ export const DISTRICTS: DistrictDef[] = [
   { id: 'ist-orman', cityId: 'ist', name: 'Ormanyaka', type: 'orman', saleM2: TL(45000), landM2: TL(10500), buildM2: TL(14500), rentYield: 0.04, kaks: 0.8, taks: 0.3, maxFloors: 3, groundRisk: 1, demand: 0.85, zoning: 'konut', blurb: 'Yeşil alan kenarı; düşük yoğunluk, villa ve sıra ev.' },
   { id: 'ist-aks', cityId: 'ist', name: 'Metro Aksı', type: 'aks', saleM2: TL(41000), landM2: TL(9800), buildM2: TL(14000), rentYield: 0.055, kaks: 2.0, taks: 0.4, maxFloors: 6, groundRisk: 2, demand: 1.0, zoning: 'konut', blurb: 'Ulaşım aksı; çalışanlar için erişim avantajı.' },
   ...COUNTRIES.filter((k) => k.code !== 'TR').flatMap((k) => foreignDistricts(k)),
+  ...PROVINCES.flatMap((p) => provinceDistricts(p)),
 ];
+
+/** Türkiye illeri: yüzölçümüne göre 2–6 semt; fiyatlar il endeksiyle (yapım maliyeti ülke genelinde benzer). */
+function provinceDistricts(p: Province): DistrictDef[] {
+  const T: [DistrictType, string, number, number, number, number, number, number, number, 1 | 2 | 3, number, 'konut' | 'karma' | 'sanayi', string][] = [
+    ['merkez', 'Merkez', 62000, 22000, 14500, 0.05, 2.0, 0.45, 7, 2, 1.0, 'karma', 'İl merkezi; çarşıya ve kamu binalarına yakın.'],
+    ['yeni', 'Yenişehir', 36000, 7000, 13800, 0.058, 1.5, 0.4, 5, 1, 1.1, 'konut', 'Yeni gelişen konut alanı; ilk proje için uygun.'],
+    ['sanayi', 'Organize Sanayi', 21000, 4000, 11000, 0.07, 1.0, 0.5, 3, 1, 0.5, 'sanayi', 'Organize sanayi bölgesi; fabrikalar için.'],
+    [p.coastal ? 'sahil' : 'universite', p.coastal ? 'Sahil' : 'Kampüs', p.coastal ? 54000 : 42000, p.coastal ? 15000 : 9000, 14000, p.coastal ? 0.052 : 0.065, 1.4, 0.38, 5, 2, 1.0, 'konut', p.coastal ? 'Deniz kenarı; manzaralı daireler.' : 'Üniversite çevresi; küçük dairelere talep yüksek.'],
+    ['eski', 'Tarihi Çarşı', 40000, 12000, 15000, 0.06, 1.2, 0.5, 4, 2, 0.95, 'karma', 'Eski şehir dokusu; kat sınırı düşük.'],
+    ['orman', 'Bağevleri', 46000, 8000, 15500, 0.045, 0.6, 0.25, 3, 1, 0.85, 'konut', 'Yeşil, sakin villa bölgesi.'],
+  ];
+  const k = p.priceIndex;
+  return T.slice(0, p.districtCount).map(([type, suffix, sale, land, build, ry, kaks, taks, mf, gr, dem, zoning, blurb]) => ({
+    id: `${p.cityId}-${type}`, cityId: p.cityId, name: `${p.name} ${suffix}`, type,
+    saleM2: TL(sale * (0.45 + 0.55 * k)), landM2: TL(land * Math.pow(k, 1.15)), buildM2: TL(build * (0.82 + 0.18 * k)),
+    rentYield: ry, kaks, taks, maxFloors: mf, groundRisk: gr, demand: dem, zoning, blurb,
+  }));
+}
 
 /** Yabancı şehir semtleri: İstanbul şablonlarından ülke fiyat ve yapım endeksiyle türetilir. Tüm tutarlar TL (minor). */
 function foreignDistricts(k: Country): DistrictDef[] {
