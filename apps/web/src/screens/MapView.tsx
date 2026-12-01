@@ -1,5 +1,7 @@
+import 'leaflet/dist/leaflet.css';
+import L from 'leaflet';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CITIES, COUNTRY, DISTRICTS, cityBounds, districtBlock } from '@mge/domain';
+import { CITIES, COUNTRY, DISTRICTS, cityCenter, districtAnchor, parcelPolygon } from '@mge/domain';
 import { get, post } from '../api';
 import { MoneyInput, STATUS_TR, Stat, m2, tl, useAction, usePoll } from '../ui';
 
@@ -9,71 +11,88 @@ export function MapView({ me, refresh, openProject, city, setCity }: { me: any; 
   const { data, reload } = usePoll(() => get(`/api/map/${city}`), 8000, [city]);
   const [sel, setSel] = useState<string | null>(null);
   const [filter, setFilter] = useState<'hepsi' | 'satilik' | 'benim'>('hepsi');
-  const bounds = cityBounds(city);
-  const [view, setView] = useState({ x: 0, y: 0, w: bounds.w, h: bounds.h });
-  useEffect(() => { const b = cityBounds(city); setView({ x: 0, y: 0, w: b.w, h: b.h }); setSel(null); }, [city]);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean; pts: Map<number, { x: number; y: number }>; dist?: number } | null>(null);
+  const [style, setStyle] = useState<'normal' | 'koyu'>(() => { try { return (localStorage.getItem('mge.mapstyle') as any) || 'normal'; } catch { return 'normal'; } });
+  const boxRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
+  const labelRef = useRef<L.LayerGroup | null>(null);
 
   const parcels: any[] = data?.parcels ?? [];
   const parcel = parcels.find((p) => p.id === sel);
   const cityDef = CITIES.find((c) => c.id === city)!;
   const branchCodes: string[] = (me.branches ?? []).map((b: any) => b.country_code);
   const locked = !branchCodes.includes(cityDef.countryCode);
-
-  const toLocal = (cx: number, cy: number) => {
-    const r = svgRef.current!.getBoundingClientRect();
-    return { x: view.x + ((cx - r.left) / r.width) * view.w, y: view.y + ((cy - r.top) / r.height) * view.h };
-  };
-  const zoom = (factor: number, cx?: number, cy?: number) => {
-    const r = svgRef.current!.getBoundingClientRect();
-    const c = toLocal(cx ?? r.left + r.width / 2, cy ?? r.top + r.height / 2);
-    const nw = Math.max(bounds.w / 6, Math.min(bounds.w * 1.3, view.w * factor));
-    const nh = nw * (view.h / view.w);
-    setView({ x: c.x - ((c.x - view.x) / view.w) * nw, y: c.y - ((c.y - view.y) / view.h) * nh, w: nw, h: nh });
-  };
-  const onPointerDown = (e: React.PointerEvent) => {
-    (e.target as Element).setPointerCapture?.(e.pointerId);
-    if (!drag.current) drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false, pts: new Map() };
-    drag.current.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d || !d.pts.has(e.pointerId)) return;
-    d.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (d.pts.size === 2) {
-      const [a, b] = [...d.pts.values()];
-      const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      if (d.dist) zoom(d.dist / dist, (a.x + b.x) / 2, (a.y + b.y) / 2);
-      d.dist = dist; d.moved = true;
-      return;
-    }
-    const r = svgRef.current!.getBoundingClientRect();
-    const dx = ((e.clientX - d.x) / r.width) * view.w, dy = ((e.clientY - d.y) / r.height) * view.h;
-    if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 6) d.moved = true;
-    if (d.moved) setView((v) => ({ ...v, x: d.vx - dx, y: d.vy - dy }));
-  };
-  const onPointerUp = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d) return;
-    d.pts.delete(e.pointerId);
-    if (d.pts.size === 0) {
-      if (!d.moved) {
-        const t = (e.target as Element).closest('[data-parcel]');
-        setSel(t ? t.getAttribute('data-parcel') : null);
-      }
-      drag.current = null;
-    } else d.dist = undefined;
-  };
-
   const districts = useMemo(() => DISTRICTS.filter((d) => d.cityId === city), [city]);
+
+  // Harita bir kez kurulur (OpenStreetMap gerçek harita döşemeleri)
+  useEffect(() => {
+    if (!boxRef.current || mapRef.current) return;
+    const m = L.map(boxRef.current, { zoomControl: false, attributionControl: true, minZoom: 3, maxZoom: 19, preferCanvas: false });
+    L.control.zoom({ position: 'bottomright' }).addTo(m);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> katkıcıları',
+    }).addTo(m);
+    layerRef.current = L.layerGroup().addTo(m);
+    labelRef.current = L.layerGroup().addTo(m);
+    m.on('click', () => setSel(null));
+    m.on('zoomend', () => boxRef.current?.classList.toggle('far', m.getZoom() < 15));
+    mapRef.current = m;
+    return () => { m.remove(); mapRef.current = null; };
+  }, []);
+
+  // Şehir değişince oraya uç
+  useEffect(() => {
+    const m = mapRef.current; if (!m) return;
+    const c = cityCenter(city);
+    if (c) m.setView(c, 12, { animate: false });
+    setSel(null);
+    setTimeout(() => m.invalidateSize(), 50);
+  }, [city]);
+
   const fill = (p: any) => {
-    if (p.zoning === 'park') return 'url(#park)';
+    if (p.zoning === 'park') return '#2e8b4a';
     if (p.owner_company_id) return p.owner_color;
-    if (p.zoning === 'sanayi') return '#5c5a52';
-    return '#2f5b45';
+    if (p.zoning === 'sanayi') return '#7a7466';
+    return '#1f9d6b';
   };
   const dim = (p: any) => (filter === 'satilik' && p.status !== 'listed') || (filter === 'benim' && p.owner_company_id !== me.company.id);
+
+  // Parselleri ve semt etiketlerini çiz
+  useEffect(() => {
+    const m = mapRef.current, lg = layerRef.current, lab = labelRef.current;
+    if (!m || !lg || !lab) return;
+    lg.clearLayers(); lab.clearLayers();
+    for (const d of districts) {
+      const a = districtAnchor(d.id); if (!a) continue;
+      const own = parcels.filter((p) => p.district_id === d.id);
+      const forSale = own.filter((p) => p.status === 'listed').length;
+      const icon = L.divIcon({ className: 'dlabel', html: `<b>${d.name}</b><span>${tl(d.saleM2, true)}/m² · ${forSale} satılık</span>`, iconSize: [150, 36], iconAnchor: [75, 36] });
+      const top: [number, number] = [a[0] + 120 / 111_320, a[1]]; // adanın kuzeyinde, parselleri örtmesin
+      L.marker(top, { icon, interactive: true }).on('click', () => m.flyTo(a, 17, { duration: 0.8 })).addTo(lab);
+      L.circle(a, { radius: 190, color: '#f08a24', weight: 1, dashArray: '4 6', fill: false, interactive: false }).addTo(lab);
+    }
+    for (const p of parcels) {
+      const poly = parcelPolygon(p); if (!poly) continue;
+      const mine = p.owner_company_id === me.company.id;
+      const built = p.project_status === 'ready' || p.project_status === 'completed' ? Number(p.floors ?? 0) : Number(p.floors_done ?? 0);
+      const shape = L.polygon(poly, {
+        color: sel === p.id ? '#f08a24' : mine ? '#ffffff' : '#0e151d', weight: sel === p.id ? 3 : mine ? 2 : 1,
+        fillColor: fill(p), fillOpacity: dim(p) ? 0.12 : p.owner_company_id ? 0.6 : 0.5, opacity: dim(p) ? 0.3 : 1,
+      });
+      shape.on('click', (e) => { L.DomEvent.stopPropagation(e); setSel(p.id); });
+      const tip = p.status === 'listed' ? `${tl(p.asking_price, true)} · ${Math.round(Number(p.area_m2))} m²` : p.owner_name ? `${p.owner_name}${p.project_name ? ' · ' + p.project_name : ''}` : STATUS_TR[p.status];
+      shape.bindTooltip(tip, { direction: 'top', className: 'ptip', opacity: 0.95 });
+      shape.addTo(lg);
+      // bina: kat sayısı kadar yükselen işaret
+      if (built > 0 || p.project_status === 'construction') {
+        const c = poly.reduce((acc, q) => [acc[0] + q[0] / 4, acc[1] + q[1] / 4], [0, 0]) as [number, number];
+        const html = p.project_status === 'construction' ? `<div class="bmark cons">🏗<i>${built}/${p.floors ?? '?'}</i></div>` : `<div class="bmark" style="--c:${p.owner_color}"><i>${built} kat</i></div>`;
+        L.marker(c, { icon: L.divIcon({ className: '', html, iconSize: [44, 26], iconAnchor: [22, 13] }), interactive: false }).addTo(lg);
+      }
+    }
+  }, [data, sel, filter, me.company.id, districts]);
+
+  useEffect(() => { try { localStorage.setItem('mge.mapstyle', style); } catch { /* yok say */ } }, [style]);
 
   return (
     <div className="mapwrap">
@@ -82,63 +101,21 @@ export function MapView({ me, refresh, openProject, city, setCity }: { me: any; 
           {CITIES.map((c) => <option key={c.id} value={c.id}>{COUNTRY[c.countryCode].flag} {c.name}{branchCodes.includes(c.countryCode) ? '' : ' 🔒'}</option>)}
         </select>
         <div className="seg">{(['hepsi', 'satilik', 'benim'] as const).map((f) => <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f === 'hepsi' ? 'Hepsi' : f === 'satilik' ? 'Satılık' : 'Benim'}</button>)}</div>
-        <div className="seg"><button onClick={() => zoom(0.75)} aria-label="Yakınlaş">＋</button><button onClick={() => zoom(1.33)} aria-label="Uzaklaş">－</button><button onClick={() => setView({ x: 0, y: 0, w: bounds.w, h: bounds.h })}>Sığdır</button></div>
-        <div className="legend"><i style={{ background: '#2f5b45' }} />Satılık <i style={{ background: me.company.color }} />Senin <i style={{ background: '#5c5a52' }} />Sanayi <i className="pk" />Yeşil alan</div>
+        <div className="seg">{districts.map((d) => <button key={d.id} onClick={() => { const a = districtAnchor(d.id); if (a) mapRef.current?.flyTo(a, 17, { duration: 0.8 }); }}>{d.name}</button>)}</div>
+        <div className="seg"><button className={style === 'normal' ? 'on' : ''} onClick={() => setStyle('normal')}>Gündüz</button><button className={style === 'koyu' ? 'on' : ''} onClick={() => setStyle('koyu')}>Gece</button></div>
+        <div className="legend"><i style={{ background: '#1f9d6b' }} />Satılık <i style={{ background: me.company.color }} />Senin <i style={{ background: '#7a7466' }} />Sanayi <i style={{ background: '#2e8b4a' }} />Yeşil alan</div>
       </div>
       <div className="map-and-panel">
-        <svg ref={svgRef} className="map" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} preserveAspectRatio="xMidYMid meet"
-          onWheel={(e) => zoom(e.deltaY > 0 ? 1.12 : 0.89, e.clientX, e.clientY)} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
-          <defs>
-            <pattern id="park" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#2e6a3a" /><circle cx="4" cy="4" r="2.2" fill="#3f8a4c" /></pattern>
-            <pattern id="water" width="16" height="8" patternUnits="userSpaceOnUse"><rect width="16" height="8" fill="#16344f" /><path d="M0 4 Q4 1 8 4 T16 4" stroke="#24527a" fill="none" /></pattern>
-          </defs>
-          <rect x={-400} y={-400} width={bounds.w + 800} height={bounds.h + 800} fill="#1a2430" />
-          {/* ana caddeler */}
-          {Array.from({ length: 6 }).map((_, i) => <rect key={'v' + i} x={i * 300 + 12} y={-400} width={16} height={bounds.h + 800} fill="#262f3b" />)}
-          {Array.from({ length: 4 }).map((_, i) => <rect key={'h' + i} x={-400} y={i * 240 + 12} width={bounds.w + 800} height={16} fill="#262f3b" />)}
-          {districts.map((d) => {
-            const b = districtBlock(d);
-            return (
-              <g key={d.id}>
-                {d.type === 'sahil' && <rect x={b.x - 30} y={b.y + b.h + 4} width={b.w + 60} height={26} fill="url(#water)" />}
-                <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={6} fill={d.type === 'sanayi' ? '#2a2a26' : d.type === 'orman' ? '#1f3324' : '#222d38'} stroke="#344354" />
-                <text x={b.x + 8} y={b.y - 8} className="dname">{d.name}</text>
-                <text x={b.x + b.w - 8} y={b.y - 8} className="dprice" textAnchor="end">{tl(d.saleM2, true)}/m²</text>
-              </g>
-            );
-          })}
-          {parcels.map((p) => {
-            const mine = p.owner_company_id === me.company.id;
-            const floors = Number(p.floors ?? 0);
-            const built = p.project_status === 'ready' || p.project_status === 'completed' ? floors : Number(p.floors_done ?? 0);
-            const bw = p.w * 0.55, bd = p.d * 0.5, bx = p.x + (p.w - bw) / 2, by = p.y + (p.d - bd) / 2 + 3;
-            const hgt = built * 3.2;
-            return (
-              <g key={p.id} data-parcel={p.id} className={`parcel ${sel === p.id ? 'sel' : ''} ${dim(p) ? 'dim' : ''}`} role="button" aria-label={`Parsel ${p.id}`}>
-                <rect x={p.x} y={p.y} width={p.w} height={p.d} rx={2} fill={fill(p)} fillOpacity={p.owner_company_id ? 0.55 : 1} stroke={mine ? '#fff' : '#0e151d'} strokeWidth={mine ? 1.2 : 0.7} />
-                {built > 0 && (
-                  <g>
-                    <rect x={bx + 3} y={by - hgt + 3} width={bw} height={bd + hgt} fill="rgba(0,0,0,.35)" />
-                    <rect x={bx} y={by - hgt} width={bw} height={bd + hgt} fill={p.project_status === 'construction' ? '#9aa1ab' : '#dfe6ee'} stroke="#1b2430" strokeWidth={0.5} />
-                    <rect x={bx} y={by - hgt} width={bw} height={bd} fill={p.project_status === 'construction' ? '#b8bec6' : p.owner_color} fillOpacity={0.9} />
-                    {Array.from({ length: built }).map((_, i) => <line key={i} x1={bx} x2={bx + bw} y1={by + bd + 0 - i * 3.2} y2={by + bd - i * 3.2} stroke="#5d6a79" strokeWidth={0.4} />)}
-                  </g>
-                )}
-                {p.project_status === 'construction' && <text x={p.x + p.w - 6} y={p.y + 9} fontSize={9}>🏗</text>}
-                {p.status === 'listed' && !dim(p) && <text x={p.x + p.w / 2} y={p.y + p.d / 2 + 3} className="pprice" textAnchor="middle">{tl(p.asking_price, true).replace(' ₺', '')}</text>}
-                {p.owner_short && !built && <text x={p.x + p.w / 2} y={p.y + p.d / 2 + 3} className="powner" textAnchor="middle">{p.owner_short}</text>}
-              </g>
-            );
-          })}
-        </svg>
+        <div ref={boxRef} className={`map leaf ${style === 'koyu' ? 'night' : ''}`} />
         <aside className="rightpanel">
           {parcel ? <ParcelPanel p={parcel} me={me} locked={locked} onChange={() => { reload(); refresh(); }} openProject={openProject} /> : (
             <div className="hint">
-              <h3>{cityDef.name}</h3>
-              <p>Bir parsele dokun: imar bilgisi, fiyat ve satın alma seçenekleri burada görünür.</p>
-              <p className="muted">Sürükle: kaydır · Tekerlek/iki parmak: yakınlaştır</p>
+              <h3>{COUNTRY[cityDef.countryCode].flag} {cityDef.name}</h3>
+              <p>Gerçek şehir haritası. Semt adına dokun, haritada oraya uç; parsele dokun, imar bilgisi ve satın alma seçenekleri burada görünür.</p>
+              <p className="muted small">Sürükle: kaydır · İki parmak / tekerlek: yakınlaştır</p>
               {locked && <p className="warn">Bu ülkede işlem için şube gerekir: {COUNTRY[cityDef.countryCode].openRequirement.deliveredProjects} teslim, {COUNTRY[cityDef.countryCode].openRequirement.reputation} itibar. Ülkeler ekranından aç.</p>}
               <div className="row2"><Stat label="Satılık parsel" value={parcels.filter((p) => p.status === 'listed').length} /><Stat label="Senin parselin" value={parcels.filter((p) => p.owner_company_id === me.company.id).length} /></div>
+              <p className="muted small">Semt adları ve parseller oyun için kurgusaldır; harita konumu yalnız yön bulmak içindir.</p>
             </div>
           )}
         </aside>

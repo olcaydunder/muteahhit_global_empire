@@ -9,3 +9,4 @@ export * from './staff';
 export * from './sectors';
 export * from './tenders';
 export * from './social';
+export * from './geo';
