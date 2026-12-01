@@ -54,4 +54,4 @@ OAUTH-03,Doğrulanmış e-posta mevcut hesaba bağlanır,a8.ts,api.test.ts OAUTH
 KVKK-01,Kişisel veri dökümü (JSON),a8.ts exportData,api.test.ts KVKK-01,geçti
 KVKK-02,Hesap silme/anonimleştirme; oturum ve giriş kapanır; defter dengede,a8.ts deleteAccount,api.test.ts KVKK-02,geçti
 PWA-01,Ana ekrana eklenebilir; yatay tam ekran; API önbelleğe alınmaz,apps/web/public/manifest + sw.js,elle,uygulandı
-APK-01,Android APK GitHub Actions ile derlenir,.github/workflows/android-apk.yml,GitHub Actions çalıştırması,bkz. PROGRESS
+APK-01,Android APK VPS üzerinde derlenir (infra/build-apk.sh) ve /indir/Muteahhit.apk ile indirilir,infra/build-apk.sh + app.ts,VPS kurulumunda çalışacak,yazıldı (burada Android SDK indirilemediği için derlenmedi)

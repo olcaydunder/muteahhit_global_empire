@@ -23,7 +23,7 @@ Kalıcı, çok oyunculu, sunucu otoriteli inşaat ve iş imparatorluğu oyunu. T
 - Uygulama ve hesap (A8): ana ekrana eklenebilir uygulama, Android APK otomatik derleme, Google/Facebook girişi (anahtarla), KVKK veri dökümü ve hesap silme.
 
 ## Android APK
-GitHub Actions (`.github/workflows/android-apk.yml`) her güncellemede APK derler ve **Releases → android-son** altına koyar. Oyun adresi `mobile/oyun-adresi.txt` içindedir.
+Sunucu kurulumunda `infra/build-apk.sh` APK'yı VPS üzerinde derler; oyunda Hesap menüsünden **Android uygulamasını indir** ile alınır. Alternatif: GitHub Actions iş akışı (`.github/workflows/android-apk.yml`).
 
 ## Çalıştırma (geliştirme)
 ```

@@ -113,6 +113,10 @@ for i in $(seq 1 30); do
     IP="$(curl -fsS https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
     echo -e "\n\033[1;32mMÜTEAHHİT KURULDU ✓  Adres: http://$IP:$PORT\033[0m"
     curl -fsS "http://127.0.0.1:$PORT/api/health"; echo
+    if [ "${BUILD_APK:-1}" = "1" ]; then
+      echo "Android APK arka planda derleniyor; günlük: /var/log/muteahhit-apk.log"
+      nohup bash "$APP_DIR/infra/build-apk.sh" "http://$IP:$PORT" > /var/log/muteahhit-apk.log 2>&1 &
+    fi
     exit 0
   fi
   sleep 2

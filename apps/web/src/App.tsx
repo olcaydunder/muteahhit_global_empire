@@ -292,12 +292,15 @@ function AccountDrawer({ me, onClose }: { me: any; onClose: () => void }) {
   const { busy, run } = useAction();
   const [confirm, setConfirm] = useState('');
   const install = (window as any).__mgeInstall;
+  const [apk, setApk] = useState<any>(null);
+  useEffect(() => { get('/api/app-info').then((r) => setApk(r.apk), () => {}); }, []);
   return (
     <div className="drawer" role="dialog" aria-label="Hesap">
       <header><b>👤 {me.account.username}</b><button className="ghost icon" onClick={onClose}>✕</button></header>
       <small className="muted">{me.company.name}</small>
       {install && <button className="primary" onClick={async () => { install.prompt(); await install.userChoice; (window as any).__mgeInstall = null; onClose(); }}>📲 Uygulamayı ana ekrana ekle</button>}
-      <p className="muted small">Android’de tarayıcı menüsünden “Ana ekrana ekle” ile oyun tam ekran ve yatay açılır.</p>
+      {apk && <a className="btnlink" href={apk.url}>📱 Android uygulamasını indir ({(apk.size / 1048576).toFixed(1)} MB)</a>}
+      <p className="muted small">Android’de tarayıcı menüsünden “Ana ekrana ekle” ile de oyun tam ekran ve yatay açılır.</p>
       <a className="btnlink" href="/api/account/export" download>⬇ Verilerimi indir (KVKK)</a>
       <a className="btnlink" href="/gizlilik.html" target="_blank" rel="noopener">KVKK aydınlatma metni</a>
       <a className="btnlink" href="/kosullar.html" target="_blank" rel="noopener">Kullanım koşulları</a>

@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import fstatic from '@fastify/static';
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
 import { accountFromToken, login, logout, logoutAll, rateLimit, register } from './auth';
@@ -93,6 +93,18 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
 
   // ---- dünya / harita ----
   app.get('/api/world', async () => G.worldInfo());
+  // Android uygulaması (VPS'te infra/build-apk.sh ile derlenir)
+  const apkPath = process.env.APK_PATH ?? '/opt/muteahhit-apk/Muteahhit.apk';
+  app.get('/api/app-info', async () => {
+    const ok = existsSync(apkPath);
+    return { apk: ok ? { url: '/indir/Muteahhit.apk', size: statSync(apkPath).size, builtAt: statSync(apkPath).mtime.toISOString() } : null };
+  });
+  app.get('/indir/Muteahhit.apk', async (_req, reply) => {
+    if (!existsSync(apkPath)) return reply.status(404).send({ code: 'NOT_FOUND', message: 'Android uygulaması henüz hazırlanmadı' });
+    reply.header('content-type', 'application/vnd.android.package-archive');
+    reply.header('content-disposition', 'attachment; filename="Muteahhit.apk"');
+    return reply.send(createReadStream(apkPath));
+  });
   app.get('/api/map/:cityId', async (req) => { await auth(req); return { parcels: await G.mapData(ctx, P(req).cityId), serverTime: new Date(ctx.now()).toISOString() }; });
   app.get('/api/leaderboard', async (req) => { await auth(req); return { rows: await G.leaderboard(ctx) }; });
 

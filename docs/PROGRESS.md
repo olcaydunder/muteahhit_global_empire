@@ -25,7 +25,7 @@ Arsa → tasarım → ruhsat → inşaat → tamamlanma → satış/pazarlık �
 
 ## A8 eklendi
 - Ana ekrana eklenebilir uygulama (PWA): yatay, tam ekran, simgeler, servis çalışanı (oyun verisi önbelleğe alınmaz).
-- Android APK: GitHub Actions her güncellemede Capacitor ile derler ve Releases → android-son altına koyar. Oyun adresi `mobile/oyun-adresi.txt` dosyasından okunur (VPS kurulunca yazılacak).
+- Android APK: VPS kurulumunda `infra/build-apk.sh` otomatik çalışır, APK'yı sunucuda derler ve oyunda Hesap menüsünden indirilir (`/indir/Muteahhit.apk`). GitHub Actions iş akışı da hazır, ancak GitHub hesabındaki ödeme kilidi nedeniyle çalışmadı. Bu çalışma ortamından Android SDK indirilemediği için APK burada derlenip denenmedi.
 - Google ve Facebook ile giriş: sunucu tarafı OAuth akışı, state doğrulaması. Anahtarlar `/etc/muteahhit.env` dosyasına girilince düğmeler görünür.
 - KVKK: aydınlatma metni, kullanım koşulları, verilerimi indir, hesabımı sil (anonimleştirme).
 - Bekleyen (sahibinin hesabı gerekir): Google/Facebook geliştirici anahtarları, AdMob reklamları, Google Play üzerinden ücretli reklam kaldırma, Play Store yayını (imza anahtarı). Gerçek ödeme, belgedeki kural gereği ayrı onay olmadan açılmaz.
