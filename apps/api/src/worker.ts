@@ -1,0 +1,12 @@
+import { createPool } from './db';
+import { processSales, settleAll, type Ctx } from './game';
+
+// Ayrı worker süreci. Birden fazla kopya güvenle çalışır (FOR UPDATE SKIP LOCKED + idempotent defter).
+const ctx: Ctx = { db: createPool(), now: () => Date.now(), timeFactor: Number(process.env.TIME_FACTOR ?? 1) };
+let busy = false;
+setInterval(async () => {
+  if (busy) return;
+  busy = true;
+  try { await processSales(ctx); await settleAll(ctx); } catch (e) { console.error('worker', e); } finally { busy = false; }
+}, 1000);
+console.log('Müteahhit worker çalışıyor');

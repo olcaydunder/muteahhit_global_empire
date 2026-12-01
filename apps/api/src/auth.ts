@@ -1,0 +1,72 @@
+import { argon2id, argon2Verify } from 'hash-wasm';
+import { createHash, randomBytes } from 'node:crypto';
+import { DomainError } from '@mge/domain';
+import type { Db } from './db';
+
+const SESSION_DAYS = 30;
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+
+export async function hashPassword(pw: string) {
+  return argon2id({ password: pw, salt: randomBytes(16), parallelism: 1, iterations: 3, memorySize: 19456, hashLength: 32, outputType: 'encoded' });
+}
+
+export function validateRegistration(b: any) {
+  const fe: Record<string, string> = {};
+  const email = String(b?.email ?? '').trim().toLowerCase();
+  const username = String(b?.username ?? '').trim();
+  const password = String(b?.password ?? '');
+  if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(email)) fe.email = 'Geçerli bir e-posta yaz';
+  if (!/^[\p{L}0-9_.-]{3,24}$/u.test(username)) fe.username = 'Kullanıcı adı 3–24 karakter; harf, rakam, _ . -';
+  if (password.length < 8 || password.length > 200) fe.password = 'Parola en az 8 karakter olmalı';
+  if (Object.keys(fe).length) throw new DomainError('VALIDATION', 'Bilgileri kontrol et', 400, fe);
+  return { email, username, password };
+}
+
+export async function register(db: Db, b: any, ua?: string) {
+  const v = validateRegistration(b);
+  const hash = await hashPassword(v.password);
+  try {
+    const r = await db.query('INSERT INTO accounts(email,username,password_hash) VALUES ($1,$2,$3) RETURNING id,username', [v.email, v.username, hash]);
+    return createSession(db, r.rows[0].id, ua);
+  } catch (e: any) {
+    if (e?.code === '23505') throw new DomainError('ACCOUNT_EXISTS', 'Bu e-posta veya kullanıcı adı kullanımda', 409);
+    throw e;
+  }
+}
+
+export async function login(db: Db, b: any, ua?: string) {
+  const id = String(b?.login ?? b?.email ?? '').trim().toLowerCase();
+  const pw = String(b?.password ?? '');
+  const r = await db.query('SELECT id,password_hash FROM accounts WHERE deleted_at IS NULL AND (lower(email)=$1 OR lower(username)=$1)', [id]);
+  const ok = r.rowCount ? await argon2Verify({ password: pw, hash: r.rows[0].password_hash }) : (await hashPassword('zamanlama-esitleme'), false);
+  if (!ok) throw new DomainError('INVALID_CREDENTIALS', 'E-posta/kullanıcı adı veya parola hatalı', 401);
+  return createSession(db, r.rows[0].id, ua);
+}
+
+async function createSession(db: Db, accountId: string, ua?: string) {
+  const token = randomBytes(32).toString('base64url');
+  await db.query(`INSERT INTO sessions(token_hash,account_id,expires_at,user_agent) VALUES ($1,$2,now()+interval '${SESSION_DAYS} days',$3)`, [sha(token), accountId, (ua ?? '').slice(0, 200)]);
+  return { token, accountId, maxAgeSec: SESSION_DAYS * 86400 };
+}
+
+export async function accountFromToken(db: Db, token?: string) {
+  if (!token) return null;
+  const r = await db.query('SELECT a.id,a.username,a.email FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.deleted_at IS NULL', [sha(token)]);
+  return r.rows[0] ?? null;
+}
+
+export async function logout(db: Db, token?: string) {
+  if (token) await db.query('DELETE FROM sessions WHERE token_hash=$1', [sha(token)]);
+}
+
+export async function logoutAll(db: Db, accountId: string) {
+  await db.query('DELETE FROM sessions WHERE account_id=$1', [accountId]);
+}
+
+/** Basit IP başına hız sınırı (tek süreç). Çok süreçli üretimde Redis'e taşınmalı. */
+const buckets = new Map<string, { n: number; reset: number }>();
+export function rateLimit(key: string, max: number, windowMs: number, now = Date.now()) {
+  const b = buckets.get(key);
+  if (!b || b.reset < now) { buckets.set(key, { n: 1, reset: now + windowMs }); return; }
+  if (++b.n > max) throw new DomainError('RATE_LIMITED', 'Çok fazla deneme; biraz bekle', 429);
+}

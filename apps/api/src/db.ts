@@ -1,0 +1,87 @@
+import pg from 'pg';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CITIES, COUNTRIES, DISTRICTS, BALANCE_VERSION, generateParcels } from '@mge/domain';
+
+// BIGINT'i JS number olarak oku (değerler güvenli tam sayı aralığında tutulur ve doğrulanır)
+pg.types.setTypeParser(20, (v) => {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n)) throw new Error('BIGINT güvenli aralık dışında');
+  return n;
+});
+pg.types.setTypeParser(1700, (v) => Number(v)); // numeric (alan, oran) — para değil
+
+export type Db = pg.Pool;
+export type Tx = pg.PoolClient;
+
+export function createPool(url = process.env.DATABASE_URL ?? 'postgresql://muteahhit:gelistirme@localhost:5432/muteahhit') {
+  return new pg.Pool({ connectionString: url, max: 15 });
+}
+
+export async function withTx<T>(db: Db, fn: (c: Tx) => Promise<T>, retries = 3): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const c = await db.connect();
+    try {
+      await c.query('BEGIN');
+      const r = await fn(c);
+      await c.query('COMMIT');
+      return r;
+    } catch (e: any) {
+      await c.query('ROLLBACK').catch(() => {});
+      // deadlock / serialization: sınırlı ve deterministik tekrar
+      if ((e?.code === '40P01' || e?.code === '40001') && attempt < retries) continue;
+      throw e;
+    } finally {
+      c.release();
+    }
+  }
+}
+
+const here = dirname(fileURLToPath(import.meta.url));
+export async function migrate(db: Db) {
+  await db.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
+  const dir = join(here, '..', 'migrations');
+  const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+  const done = new Set((await db.query('SELECT name FROM schema_migrations')).rows.map((r) => r.name));
+  for (const f of files) {
+    if (done.has(f)) continue;
+    await withTx(db, async (c) => {
+      await c.query(readFileSync(join(dir, f), 'utf8'));
+      await c.query('INSERT INTO schema_migrations(name) VALUES ($1)', [f]);
+    });
+  }
+}
+
+export const WORLD_ID = 'ana-dunya';
+
+/** Katalog verisini idempotent olarak yükler; mevcut sahiplik ve fiyat geçmişine dokunmaz. */
+export async function seed(db: Db) {
+  await withTx(db, async (c) => {
+    await c.query(`INSERT INTO worlds(id,name,balance_version) VALUES ($1,'Ana Dünya',$2) ON CONFLICT (id) DO NOTHING`, [WORLD_ID, BALANCE_VERSION]);
+    for (const k of COUNTRIES)
+      await c.query(`INSERT INTO countries(code,name,currency,tax_rate,loan_rate_annual) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (code) DO UPDATE SET name=EXCLUDED.name,tax_rate=EXCLUDED.tax_rate,loan_rate_annual=EXCLUDED.loan_rate_annual`, [k.code, k.name, k.currency, k.taxRate, k.loanRateAnnual]);
+    for (const ci of CITIES)
+      await c.query(`INSERT INTO cities(id,country_code,name,currency) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING`, [ci.id, ci.countryCode, ci.name, ci.currency]);
+    for (const d of DISTRICTS)
+      await c.query(
+        `INSERT INTO districts(id,city_id,name,type,sale_m2,land_m2,build_m2,kaks,taks,max_floors,ground_risk,demand,zoning,blurb)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+         ON CONFLICT (id) DO UPDATE SET sale_m2=EXCLUDED.sale_m2,land_m2=EXCLUDED.land_m2,build_m2=EXCLUDED.build_m2,demand=EXCLUDED.demand,blurb=EXCLUDED.blurb`,
+        [d.id, d.cityId, d.name, d.type, d.saleM2, d.landM2, d.buildM2, d.kaks, d.taks, d.maxFloors, d.groundRisk, d.demand, d.zoning, d.blurb],
+      );
+    for (const ci of CITIES)
+      for (const p of generateParcels(ci.id))
+        await c.query(
+          `INSERT INTO parcels(id,world_id,city_id,district_id,no,x,y,w,d,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,asking_price,reserve_price,transit,status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
+           ON CONFLICT (id) DO NOTHING`,
+          [p.id, WORLD_ID, p.cityId, p.districtId, p.no, p.x, p.y, p.w, p.d, p.areaM2, p.frontageM, p.depthM, p.corner, p.slope, p.view, p.zoning, p.kaks, p.taks, p.maxFloors, p.groundRisk, p.askingPrice, p.reservePrice, p.transit, p.zoning === 'park' ? 'restricted' : 'listed'],
+        );
+  });
+}
+
+if (process.argv[1] && /db\.ts$/.test(process.argv[1])) {
+  const db = createPool();
+  migrate(db).then(() => seed(db)).then(() => { console.log('Migrasyon ve katalog yüklemesi tamam'); return db.end(); });
+}

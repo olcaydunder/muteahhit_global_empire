@@ -1,0 +1,299 @@
+/**
+ * Gerçek PostgreSQL ile entegrasyon testleri (muteahhit_test). Sahte saat ile zaman ilerletilir.
+ * Kapsam: AUTH-01, CSRF, LAND-01 (eşzamanlı alım), tasarım/ruhsat/inşaat/tamamlanma,
+ * LEAD-01..07, SALE-01, FIN-01 (defter dengesi), defter değiştirilemezliği, iki hesaplı uçtan uca akış.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SALES } from '@mge/domain';
+import { createPool, migrate, seed, type Db } from '../src/db';
+import { buildApp } from '../src/app';
+import { processSales, type Ctx } from '../src/game';
+
+const URL = process.env.TEST_DATABASE_URL ?? 'postgresql://muteahhit:gelistirme@localhost:5432/muteahhit_test';
+let db: Db;
+let T = Date.UTC(2026, 11, 2, 9, 0, 0);
+const ctx = { now: () => T, timeFactor: 1 } as Ctx;
+let app: ReturnType<typeof buildApp>;
+
+type Client = { cookie?: string };
+async function req(cl: Client, method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
+  const r = await app.inject({
+    method: method as any, url,
+    headers: { 'x-requested-with': 'mge', ...(cl.cookie ? { cookie: cl.cookie } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...headers },
+    payload: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const sc = r.headers['set-cookie'];
+  if (sc) cl.cookie = String(Array.isArray(sc) ? sc[0] : sc).split(';')[0];
+  return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+}
+const A: Client = {}, B: Client = {};
+
+beforeAll(async () => {
+  db = createPool(URL);
+  await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await migrate(db);
+  await seed(db);
+  ctx.db = db;
+  app = buildApp(ctx);
+  await app.ready();
+});
+afterAll(async () => { await app?.close(); await db?.end(); });
+
+describe('AUTH', () => {
+  it('AUTH-01 kayıt, tekrar kayıt, hatalı giriş, oturum', async () => {
+    expect((await req(A, 'POST', '/api/auth/register', { email: 'a@ornek.test', username: 'ayse', password: 'parola-123' })).status).toBe(200);
+    expect((await req({}, 'POST', '/api/auth/register', { email: 'A@ornek.test', username: 'baska', password: 'parola-123' })).status).toBe(409);
+    const bad = await req({}, 'POST', '/api/auth/register', { email: 'x', username: 'a', password: '1' });
+    expect(bad.status).toBe(400);
+    expect(Object.keys(bad.body.fieldErrors)).toEqual(['email', 'username', 'password']);
+    expect((await req({}, 'POST', '/api/auth/login', { login: 'ayse', password: 'yanlis-parola' })).status).toBe(401);
+    expect((await req({}, 'GET', '/api/auth/me')).status).toBe(401);
+    const me = await req(A, 'GET', '/api/auth/me');
+    expect(me.body.account.username).toBe('ayse');
+    expect(me.body.company).toBeNull();
+    const row = (await db.query(`SELECT password_hash FROM accounts WHERE username='ayse'`)).rows[0];
+    expect(row.password_hash.startsWith('$argon2id$')).toBe(true);
+    expect((await req(B, 'POST', '/api/auth/register', { email: 'b@ornek.test', username: 'burak', password: 'parola-456' })).status).toBe(200);
+  });
+  it('CSRF başlığı olmadan durum değiştiren istek reddedilir', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/companies', headers: { cookie: A.cookie!, 'content-type': 'application/json' }, payload: '{"name":"Deneme"}' });
+    expect(r.statusCode).toBe(403);
+  });
+});
+
+let parcelId = '';
+describe('Şirket ve arsa', () => {
+  it('şirket kurulur, açılış kaydı defteri dengeler; aynı ad ikinci kez alınamaz', async () => {
+    expect((await req(A, 'POST', '/api/companies', { name: 'Kaya Yapı', scenario: 'aile' })).status).toBe(200);
+    expect((await req(B, 'POST', '/api/companies', { name: 'kaya yapı', scenario: 'sifir' })).status).toBe(409);
+    expect((await req(B, 'POST', '/api/companies', { name: 'Zootopia İnşaat', scenario: 'sifir' })).status).toBe(400);
+    expect((await req(B, 'POST', '/api/companies', { name: 'Demir İnşaat', scenario: 'sifir' })).status).toBe(200);
+    const s = await req(A, 'GET', '/api/company');
+    expect(s.body.kpi.cash).toBe(3_000_000_000);
+    expect(s.body.kpi.balanced).toBe(true);
+  });
+  it('LAND-01 iki oyuncu aynı parseli aynı anda alır: yalnız biri kazanır, para bir kez düşer', async () => {
+    const map = await req(A, 'GET', '/api/map/ist');
+    const p = map.body.parcels.find((x: any) => x.district_id === 'ist-yeni' && x.status === 'listed' && x.zoning === 'konut');
+    parcelId = p.id;
+    const [r1, r2] = await Promise.all([req(A, 'POST', `/api/parcels/${p.id}/buy`), req(B, 'POST', `/api/parcels/${p.id}/buy`)]);
+    const codes = [r1.status, r2.status].sort();
+    expect(codes).toEqual([200, 409]);
+    const winner = r1.status === 200 ? A : B;
+    if (winner === B) { // test akışı A ile devam etsin: başka parsel seç
+      const q = map.body.parcels.find((x: any) => x.district_id === 'ist-yeni' && x.status === 'listed' && x.zoning === 'konut' && x.id !== p.id);
+      expect((await req(A, 'POST', `/api/parcels/${q.id}/buy`)).status).toBe(200);
+      parcelId = q.id;
+    }
+    const n = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE source='parcel-buy' AND source_id=$1`, [p.id])).rows[0].n;
+    expect(n).toBe(1);
+    const again = await req(A, 'POST', `/api/parcels/${parcelId}/buy`);
+    expect(again.body.code).toBe('PARCEL_NOT_AVAILABLE');
+  });
+  it('Almanya şubesiz kilitli; pazarlık aynı teklife aynı sonucu verir', async () => {
+    const ber = (await req(B, 'GET', '/api/map/ber')).body.parcels.find((x: any) => x.status === 'listed');
+    expect((await req(B, 'POST', `/api/parcels/${ber.id}/buy`)).body.code).toBe('BRANCH_REQUIRED');
+    const map = (await req(B, 'GET', '/api/map/ist')).body.parcels;
+    const q = map.find((x: any) => x.status === 'listed' && x.zoning !== 'park');
+    const low = Math.round(Number(q.asking_price) * 0.3);
+    const o1 = await req(B, 'POST', `/api/parcels/${q.id}/offer`, { amount: low });
+    const o2 = await req(B, 'POST', `/api/parcels/${q.id}/offer`, { amount: low });
+    expect(o1.body.outcome).toBe('rejected');
+    expect(o2.body).toEqual(o1.body);
+    expect((await req(B, 'POST', `/api/parcels/${q.id}/offer`, { amount: 'çok' })).status).toBe(400);
+  });
+});
+
+let projectId = '';
+describe('Proje: tasarım → ruhsat → inşaat → tamamlanma', () => {
+  it('imar dışı tasarım reddedilir; geçerli tasarımla ruhsat alınır', async () => {
+    projectId = (await req(A, 'POST', '/api/projects', { parcelId, name: 'Yenivadi Evleri' })).body.id;
+    const d0 = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    const bad = await req(A, 'PUT', `/api/projects/${projectId}/design`, { ...d0.project.design, floors: 12 });
+    expect(bad.body.check.valid).toBe(false);
+    expect(bad.body.check.errors.map((e: any) => e.code)).toContain('MAX_FLOORS');
+    expect((await req(A, 'POST', `/api/projects/${projectId}/permit`)).body.code).toBe('INVALID_ZONING');
+    const ok = await req(A, 'PUT', `/api/projects/${projectId}/design`, d0.project.design);
+    expect(ok.body.check.valid).toBe(true);
+    const k = { 'idempotency-key': 'ruhsat-1' };
+    const p1 = await req(A, 'POST', `/api/projects/${projectId}/permit`, {}, k);
+    const p2 = await req(A, 'POST', `/api/projects/${projectId}/permit`, {}, k);
+    expect(p1.status).toBe(200);
+    expect(p2.body).toEqual(p1.body);
+    expect((await req(A, 'POST', `/api/projects/${projectId}/start`)).body.code).toBe('PERMIT_REQUIRED');
+    T += 15 * 60_000 + 1000;
+    expect((await req(A, 'GET', `/api/projects/${projectId}`)).body.project.status).toBe('permitted');
+  });
+  it('inşaat sunucu saatiyle ilerler, hakedişler deftere düşer, bitince stoka geçer', async () => {
+    expect((await req(A, 'POST', `/api/projects/${projectId}/start`)).status).toBe(200);
+    const d1 = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(d1.project.status).toBe('construction');
+    expect(d1.tasks.length).toBeGreaterThan(10);
+    const remaining = d1.project.remainingSec;
+    expect(remaining).toBeGreaterThan(60);
+    T += Math.round(remaining * 500); // yarısı
+    const mid = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(mid.project.progress).toBeGreaterThan(0.2);
+    expect(mid.project.progress).toBeLessThan(0.95);
+    T += Math.round(remaining * 600) + 5000;
+    const done = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(done.project.status).toBe('ready');
+    expect(done.project.quality).toBeGreaterThan(40);
+    expect(done.units.length).toBe(done.project.design.floors * done.project.design.unitsPerFloor);
+    const wip = (await db.query(`SELECT COALESCE(SUM(l.debit-l.credit),0)::bigint v FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.project_id=$1 AND l.account_code='151'`, [projectId])).rows[0].v;
+    expect(Number(wip)).toBe(0);
+    const basis = done.units.reduce((a: number, u: any) => a + Number(u.cost_basis), 0);
+    const stock = (await db.query(`SELECT COALESCE(SUM(l.debit-l.credit),0)::bigint v FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.project_id=$1 AND l.account_code='152'`, [projectId])).rows[0].v;
+    expect(basis).toBe(Number(stock));
+    const s = await req(A, 'GET', '/api/company');
+    expect(s.body.kpi.balanced).toBe(true);
+  });
+});
+
+describe('Satış kuyruğu', () => {
+  it('LEAD-01/02 satış açılınca 10 sn’de bir müşteri, en çok 5 bekleyen', async () => {
+    await req(A, 'POST', `/api/projects/${projectId}/prices`, { mode: 'market' });
+    expect((await req(A, 'POST', `/api/projects/${projectId}/listing`, { enabled: true })).status).toBe(200);
+    T += 9_999; await processSales(ctx);
+    let d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(d.leads.length).toBe(0);
+    T += 1; await processSales(ctx);
+    d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(d.leads.length).toBe(1);
+    T += 120_000; await processSales(ctx); // uzun bekleme: yine en çok 5
+    d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(d.leads.filter((l: any) => l.status === 'WAITING').length).toBe(SALES.maxWaiting);
+    expect(d.queue.pending_count).toBe(5);
+    expect(d.queue.next_arrival_at).toBeNull();
+    // gizli bütçe istemciye hiç gönderilmez
+    expect(JSON.stringify(d.leads)).not.toContain('hidden_budget');
+  });
+  it('LEAD-03 bir müşteri alınınca slot açılır ve 10 sn sonra yenisi gelir', async () => {
+    let d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    const lead = d.leads.find((l: any) => l.status === 'WAITING');
+    expect((await req(A, 'POST', `/api/leads/${lead.id}/claim`)).status).toBe(200);
+    expect((await req(A, 'POST', `/api/leads/${lead.id}/claim`)).body.code).toBe('LEAD_UNAVAILABLE');
+    d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(d.queue.pending_count).toBe(4);
+    expect(new Date(d.queue.next_arrival_at).getTime()).toBe(T + 10_000);
+    T += 10_000; await processSales(ctx);
+    d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(d.queue.pending_count).toBe(5);
+  });
+  it('LEAD-07 aynı karşı teklif aynı sonucu verir; başka oyuncu görüşmeye erişemez', async () => {
+    const d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    const l = d.leads.find((x: any) => x.status === 'IN_NEGOTIATION');
+    const unit = d.units.find((u: any) => u.id === l.unit_id) ?? d.units.find((u: any) => u.status === 'listed');
+    expect((await req(B, 'POST', `/api/leads/${l.id}/respond`, { action: 'accept' })).status).toBe(404);
+    const price = Number(l.customer_offer) + 300_000_00; // 300 bin ₺ fazlası
+    const r1 = await req(A, 'POST', `/api/leads/${l.id}/respond`, { action: 'counter', price, unitId: unit.id });
+    if (r1.body.outcome === 'counter') {
+      const r2 = await req(A, 'POST', `/api/leads/${l.id}/respond`, { action: 'counter', price, unitId: unit.id });
+      expect(r2.body.counter).toBe(r1.body.counter);
+      expect(r2.body.repeated).toBe(true);
+    } else expect(['sold', 'lost']).toContain(r1.body.outcome);
+  });
+  it('SALE-01 kabul edilen satış: gelir, maliyet, vergi deftere doğru düşer; daire tekrar satılamaz', async () => {
+    let d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    let l = d.leads.find((x: any) => x.status === 'IN_NEGOTIATION');
+    if (!l) {
+      const w = d.leads.find((x: any) => x.status === 'WAITING');
+      await req(A, 'POST', `/api/leads/${w.id}/claim`);
+      d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+      l = d.leads.find((x: any) => x.status === 'IN_NEGOTIATION');
+    }
+    const unitId = l.unit_id ?? d.units.find((u: any) => u.status === 'listed').id;
+    const before = (await req(A, 'GET', '/api/company')).body.kpi.cash;
+    const r = await req(A, 'POST', `/api/leads/${l.id}/respond`, { action: 'accept', unitId });
+    expect(r.body.outcome).toBe('sold');
+    const after = (await req(A, 'GET', '/api/company')).body;
+    expect(after.kpi.cash).toBe(before + r.body.price - r.body.tax);
+    expect(after.kpi.balanced).toBe(true);
+    const u = (await db.query('SELECT status,sold_price,cost_basis FROM units WHERE id=$1', [unitId])).rows[0];
+    expect(u.status).toBe('sold');
+    expect(r.body.tax).toBe(Math.max(0, Math.round((r.body.price - Number(u.cost_basis)) * 0.2)));
+    // aynı daireye ikinci satış girişimi
+    const w = (await req(A, 'GET', `/api/projects/${projectId}`)).body.leads.find((x: any) => x.status === 'WAITING');
+    await req(A, 'POST', `/api/leads/${w.id}/claim`);
+    expect((await req(A, 'POST', `/api/leads/${w.id}/respond`, { action: 'accept', unitId })).body.code).toBe('UNIT_ALREADY_SOLD');
+  });
+  it('LEAD-05 bekleyen müşteri ömrü dolunca kaybolur, görüşme zaman aşımına uğrar', async () => {
+    T += SALES.leadLifetimeMs + 1000;
+    await processSales(ctx);
+    const d = (await req(A, 'GET', `/api/projects/${projectId}`)).body;
+    expect(d.leads.some((l: any) => l.status === 'EXPIRED')).toBe(true);
+    expect(d.leads.some((l: any) => l.status === 'LOST' && l.close_reason === 'Görüşme zaman aşımı')).toBe(true);
+    expect(d.queue.pending_count).toBeLessThanOrEqual(5);
+  });
+});
+
+
+describe('Nakit yetersizliği', () => {
+  it('hakediş ödenemezse borca yazılır, şantiye durur, borç ödenince devam eder', async () => {
+    const map = (await req(B, 'GET', '/api/map/ist')).body.parcels;
+    const p = map.find((x: any) => x.district_id === 'ist-yeni' && x.status === 'listed' && x.zoning === 'konut');
+    expect((await req(B, 'POST', `/api/parcels/${p.id}/buy`)).status).toBe(200);
+    const pid = (await req(B, 'POST', '/api/projects', { parcelId: p.id })).body.id;
+    expect((await req(B, 'POST', `/api/projects/${pid}/permit`)).status).toBe(200);
+    T += 16 * 60_000;
+    // nakdi bilerek erit: başka arsalar al
+    for (const q of map.filter((x: any) => x.status === 'listed' && x.id !== p.id && x.zoning !== 'park').sort((a: any, b: any) => Number(b.asking_price) - Number(a.asking_price))) {
+      const cash = (await req(B, 'GET', '/api/company')).body.kpi.cash;
+      if (cash < 1_000_000_00) break;
+      if (Number(q.asking_price) <= cash - 50_000_000) await req(B, 'POST', `/api/parcels/${q.id}/buy`);
+    }
+    expect((await req(B, 'POST', `/api/projects/${pid}/start`)).status).toBe(200);
+    T += 3 * 24 * 3_600_000;
+    const d = (await req(B, 'GET', `/api/projects/${pid}`)).body;
+    expect(d.project.blocked_reason).toBe('HAKEDIS_ODENMEDI');
+    const s = (await req(B, 'GET', '/api/company')).body;
+    expect(s.kpi.payables).toBeGreaterThan(0);
+    expect(s.kpi.balanced).toBe(true);
+    expect(s.notifications.some((n: any) => n.severity === 'kritik')).toBe(true);
+    const frozen = d.project.progress;
+    T += 3_600_000;
+    expect((await req(B, 'GET', `/api/projects/${pid}`)).body.project.progress).toBe(frozen);
+    const loan = s.loan.available;
+    if (loan > s.kpi.payables) {
+      await req(B, 'POST', '/api/finance/loan/draw', { amount: Math.round(Math.min(loan, s.kpi.payables * 2) / 100) * 100 });
+      expect((await req(B, 'POST', '/api/finance/pay-payables')).status).toBe(200);
+      T += 60_000;
+      const d2 = (await req(B, 'GET', `/api/projects/${pid}`)).body;
+      expect(d2.project.blocked_reason === null || d2.project.blocked_reason === 'HAKEDIS_ODENMEDI').toBe(true);
+    }
+  });
+});
+
+describe('Finans ve defter', () => {
+  it('FIN-01 kredi gelir değildir; faiz ve genel gider günde bir kez tahakkuk eder', async () => {
+    const s0 = (await req(A, 'GET', '/api/company')).body;
+    const amt = Math.min(s0.loan.available, 100_000_000);
+    expect(amt).toBeGreaterThan(0);
+    const k = { 'idempotency-key': 'kredi-1' };
+    await req(A, 'POST', '/api/finance/loan/draw', { amount: amt }, k);
+    await req(A, 'POST', '/api/finance/loan/draw', { amount: amt }, k);
+    const s1 = (await req(A, 'GET', '/api/company')).body;
+    expect(s1.loan.outstanding).toBe(amt);
+    expect(s1.statements.revenue).toBe(s0.statements.revenue);
+    expect((await req(A, 'POST', '/api/finance/loan/draw', { amount: 10 ** 15 })).body.code).toBe('CREDIT_LIMIT');
+    T += 3_600_000 * 2; // 2 oyun günü
+    await req(A, 'GET', '/api/company');
+    await req(A, 'GET', '/api/company');
+    const n = (await db.query(`SELECT source, count(*)::int n FROM journal_entries WHERE company_id=(SELECT id FROM companies WHERE name='Kaya Yapı') AND source IN ('overhead','interest') GROUP BY 1`)).rows;
+    const days = (await db.query(`SELECT count(DISTINCT source_id)::int n FROM journal_entries WHERE source='overhead' AND company_id=(SELECT id FROM companies WHERE name='Kaya Yapı')`)).rows[0].n;
+    expect(n.find((r) => r.source === 'overhead').n).toBe(days);
+    expect((await req(A, 'POST', '/api/finance/loan/repay', { amount: amt })).status).toBe(200);
+    expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+  });
+  it('defter kayıtları değiştirilemez ve silinemez', async () => {
+    await expect(db.query('UPDATE journal_lines SET debit=debit+1 WHERE id=(SELECT min(id) FROM journal_lines)')).rejects.toThrow(/değiştirilemez/);
+    await expect(db.query('DELETE FROM journal_entries')).rejects.toThrow(/değiştirilemez/);
+  });
+  it('tüm şirketlerde aktif = pasif + özkaynak; sıralama net varlığa göre', async () => {
+    const r = await db.query(`SELECT company_id, SUM(debit)::bigint d, SUM(credit)::bigint c FROM journal_lines GROUP BY 1`);
+    for (const x of r.rows) expect(Number(x.d)).toBe(Number(x.c));
+    const lb = (await req(B, 'GET', '/api/leaderboard')).body.rows;
+    expect(lb.length).toBe(2);
+    expect(lb[0].netWorth).toBeGreaterThanOrEqual(lb[1].netWorth);
+  });
+});

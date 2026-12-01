@@ -1,0 +1,128 @@
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import cookie from '@fastify/cookie';
+import fstatic from '@fastify/static';
+import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
+import { accountFromToken, login, logout, logoutAll, rateLimit, register } from './auth';
+import * as G from './game';
+import type { Ctx } from './game';
+
+const COOKIE = 'mge_oturum';
+
+export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: boolean; logger?: boolean } = {}) {
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), trustProxy: true });
+  app.register(cookie);
+
+  // Hata sözleşmesi: {code,message,fieldErrors,retryable,correlationId}
+  app.setErrorHandler((err: any, req, reply) => {
+    const id = req.id;
+    if (err instanceof DomainError) return reply.status(err.status).send({ code: err.code, message: err.message, fieldErrors: err.fieldErrors ?? null, retryable: err.status === 429, correlationId: id });
+    if (err?.validation || err?.statusCode === 400) return reply.status(400).send({ code: 'VALIDATION', message: 'Geçersiz istek', fieldErrors: null, retryable: false, correlationId: id });
+    if (err?.statusCode === 413) return reply.status(413).send({ code: 'TOO_LARGE', message: 'İstek çok büyük', fieldErrors: null, retryable: false, correlationId: id });
+    req.log.error(err);
+    if (!opts.logger) console.error(`[${id}]`, err);
+    return reply.status(500).send({ code: 'INTERNAL', message: 'Sunucu hatası; işlem kaydedilmedi. Tekrar dene.', fieldErrors: null, retryable: true, correlationId: id });
+  });
+
+  // CSRF: durum değiştiren isteklerde özel başlık zorunlu (çapraz site form gönderimi bu başlığı ekleyemez)
+  app.addHook('onRequest', async (req) => {
+    if (req.url.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-requested-with'] !== 'mge')
+      throw new DomainError('CSRF', 'Geçersiz istek kaynağı', 403);
+  });
+  app.addHook('onSend', async (_req, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'same-origin');
+    reply.header('X-Frame-Options', 'SAMEORIGIN');
+    return payload;
+  });
+
+  const setSession = (reply: FastifyReply, s: { token: string; maxAgeSec: number }) =>
+    reply.setCookie(COOKIE, s.token, { httpOnly: true, sameSite: 'lax', secure: !!opts.secureCookies, path: '/', maxAge: s.maxAgeSec });
+  const auth = async (req: FastifyRequest) => {
+    const a = await accountFromToken(ctx.db, req.cookies[COOKIE]);
+    if (!a) throw new DomainError('UNAUTHENTICATED', 'Oturum yok veya süresi doldu', 401);
+    return a as { id: string; username: string; email: string };
+  };
+  const idemKey = (req: FastifyRequest) => (req.headers['idempotency-key'] as string | undefined) || undefined;
+  const P = (req: FastifyRequest) => req.params as Record<string, string>;
+  const B = (req: FastifyRequest) => (req.body ?? {}) as any;
+
+  app.get('/api/health', async () => {
+    await ctx.db.query('SELECT 1');
+    const now = ctx.now();
+    return { ok: true, serverTime: new Date(now).toISOString(), gameDay: gameDay(now), gameDate: gameDateLabel(now), realMsPerGameDay: TIME.realMsPerGameDay };
+  });
+
+  // ---- kimlik ----
+  app.post('/api/auth/register', async (req, reply) => {
+    rateLimit(`reg:${req.ip}`, 10, 3_600_000);
+    const s = await register(ctx.db, B(req), req.headers['user-agent']);
+    setSession(reply, s);
+    return { ok: true };
+  });
+  app.post('/api/auth/login', async (req, reply) => {
+    rateLimit(`login:${req.ip}`, 20, 600_000);
+    const s = await login(ctx.db, B(req), req.headers['user-agent']);
+    setSession(reply, s);
+    return { ok: true };
+  });
+  app.post('/api/auth/logout', async (req, reply) => {
+    await logout(ctx.db, req.cookies[COOKIE]);
+    reply.clearCookie(COOKIE, { path: '/' });
+    return { ok: true };
+  });
+  app.post('/api/auth/logout-all', async (req, reply) => {
+    const a = await auth(req);
+    await logoutAll(ctx.db, a.id);
+    reply.clearCookie(COOKIE, { path: '/' });
+    return { ok: true };
+  });
+  app.get('/api/auth/me', async (req) => {
+    const a = await auth(req);
+    return { account: { id: a.id, username: a.username }, ...(await G.summary(ctx, a.id)) };
+  });
+
+  // ---- dünya / harita ----
+  app.get('/api/world', async () => G.worldInfo());
+  app.get('/api/map/:cityId', async (req) => { await auth(req); return { parcels: await G.mapData(ctx, P(req).cityId), serverTime: new Date(ctx.now()).toISOString() }; });
+  app.get('/api/leaderboard', async (req) => { await auth(req); return { rows: await G.leaderboard(ctx) }; });
+
+  // ---- şirket ----
+  app.post('/api/companies', async (req) => { const a = await auth(req); const co = await G.createCompany(ctx, a.id, B(req)); return { id: co.id }; });
+  app.get('/api/company', async (req) => { const a = await auth(req); return G.summary(ctx, a.id); });
+  app.post('/api/notifications/read', async (req) => { const a = await auth(req); await G.markNotificationsRead(ctx, a.id); return { ok: true }; });
+
+  // ---- arsa ----
+  app.post('/api/parcels/:id/buy', async (req) => { const a = await auth(req); return G.buyParcel(ctx, a.id, P(req).id, idemKey(req)); });
+  app.post('/api/parcels/:id/offer', async (req) => { const a = await auth(req); return G.offerParcel(ctx, a.id, P(req).id, B(req).amount); });
+  app.post('/api/parcels/:id/accept-counter', async (req) => { const a = await auth(req); return G.acceptParcelCounter(ctx, a.id, P(req).id, Number(B(req).counter)); });
+
+  // ---- proje ----
+  app.post('/api/projects', async (req) => { const a = await auth(req); const p = await G.createProject(ctx, a.id, String(B(req).parcelId ?? ''), B(req).name); return { id: p.id }; });
+  app.get('/api/projects/:id', async (req) => { const a = await auth(req); return G.projectDetail(ctx, a.id, P(req).id); });
+  app.put('/api/projects/:id/design', async (req) => { const a = await auth(req); return G.updateDesign(ctx, a.id, P(req).id, B(req)); });
+  app.post('/api/projects/:id/permit', async (req) => { const a = await auth(req); return G.submitPermit(ctx, a.id, P(req).id, idemKey(req)); });
+  app.post('/api/projects/:id/start', async (req) => { const a = await auth(req); return G.startConstruction(ctx, a.id, P(req).id, idemKey(req)); });
+  app.post('/api/projects/:id/cancel', async (req) => { const a = await auth(req); return G.cancelDraft(ctx, a.id, P(req).id); });
+  app.post('/api/projects/:id/prices', async (req) => { const a = await auth(req); return G.setPrices(ctx, a.id, P(req).id, B(req)); });
+  app.post('/api/projects/:id/listing', async (req) => { const a = await auth(req); return G.setListing(ctx, a.id, P(req).id, !!B(req).enabled); });
+
+  // ---- satış ----
+  app.post('/api/leads/:id/claim', async (req) => { const a = await auth(req); return G.claimLead(ctx, a.id, P(req).id); });
+  app.post('/api/leads/:id/respond', async (req) => { const a = await auth(req); return G.respondLead(ctx, a.id, P(req).id, B(req)); });
+
+  // ---- finans ----
+  app.post('/api/finance/loan/draw', async (req) => { const a = await auth(req); return G.drawLoan(ctx, a.id, B(req).amount, idemKey(req)); });
+  app.post('/api/finance/loan/repay', async (req) => { const a = await auth(req); return G.repayLoan(ctx, a.id, B(req).amount); });
+  app.post('/api/finance/pay-payables', async (req) => { const a = await auth(req); return G.payPayables(ctx, a.id); });
+  app.get('/api/finance/ledger', async (req) => { const a = await auth(req); return { entries: await G.ledgerEntries(ctx, a.id) }; });
+
+  app.all('/api/*', async () => { throw new DomainError('NOT_FOUND', 'Uç nokta bulunamadı', 404); });
+
+  if (opts.webDir && existsSync(opts.webDir)) {
+    app.register(fstatic, { root: opts.webDir, prefix: '/' });
+    app.setNotFoundHandler((req, reply) => (req.url.startsWith('/api/') ? reply.status(404).send({ code: 'NOT_FOUND' }) : reply.sendFile('index.html')));
+  }
+  return app;
+}

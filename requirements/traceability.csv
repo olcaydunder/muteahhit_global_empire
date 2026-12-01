@@ -1,0 +1,22 @@
+id,gereksinim,uygulama,test,durum
+AUTH-01,Kayıt/giriş argon2id + oturum,apps/api/src/auth.ts,apps/api/test/api.test.ts AUTH-01,geçti
+SEC-01,CSRF başlığı zorunlu,apps/api/src/app.ts onRequest,api.test.ts CSRF,geçti
+LAND-01,Aynı parsele eşzamanlı alımda tek kazanan,game.ts buyParcelTx (FOR UPDATE),api.test.ts LAND-01,geçti
+LAND-02,Pazarlık deterministik,game.ts offerParcel,api.test.ts Almanya/pazarlık,geçti
+BR-01,Yabancı ülke şube kilidi,game.ts BRANCH_REQUIRED,api.test.ts,geçti
+DES-01,KAKS/TAKS/çekme/kat/kalite kapısı,packages/domain/src/design.ts,domain.test.ts + api.test.ts,geçti
+PER-01,Ruhsat 15 dk + idempotent başvuru,game.ts submitPermit,api.test.ts,geçti
+CON-01,Sunucu saatiyle WBS ilerlemesi,game.ts settleConstruction,api.test.ts inşaat,geçti
+CON-02,Hakediş ödenmezse şantiye durur,game.ts settleConstruction/payPayables,api.test.ts Nakit yetersizliği,geçti
+CON-03,Tamamlanınca WIP→stok ve maliyet dağıtımı,game.ts completeProject,api.test.ts,geçti
+LEAD-01,İlk müşteri satış açılınca tam 10 sn sonra,game.ts processSales + market.queueArrivals,api.test.ts LEAD-01/02,geçti
+LEAD-02,En çok 5 bekleyen,market.queueArrivals,api.test.ts LEAD-01/02 + domain.test.ts,geçti
+LEAD-03,Slot açılınca 10 sn sonra yeni müşteri,market.onSlotFreed,api.test.ts LEAD-03,geçti
+LEAD-05,Bekleme ömrü ve görüşme zaman aşımı,game.ts processSales,api.test.ts LEAD-05,geçti
+LEAD-06,Eşzamanlı en çok 3 görüşme,game.ts claimLead,—,uygulandı (otomatik testi yok)
+LEAD-07,Aynı teklif aynı sonuç,market.decideOffer + lead_offers,api.test.ts LEAD-07 + domain.test.ts,geçti
+SALE-01,Satış defteri: gelir/maliyet/vergi,game.ts sellUnit,api.test.ts SALE-01,geçti
+FIN-01,Kredi gelir değil; günlük tahakkuk bir kez,game.ts drawLoan/accrue,api.test.ts FIN-01,geçti
+LED-01,Defter değiştirilemez,migrations/001_init.sql tetikleyiciler,api.test.ts,geçti
+LED-02,Aktif = pasif + özkaynak,ledger.ts statements,api.test.ts,geçti
+UI-01,Yatay ekran + dikeyde çevir uyarısı,apps/web/src/styles.css,Playwright ekran görüntüleri,elle doğrulandı

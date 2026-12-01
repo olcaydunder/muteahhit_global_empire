@@ -1,0 +1,11 @@
+# Oyun kuralları (A0–A3)
+- **Zaman:** 1 gerçek saat = 1 oyun günü. Oyun takvimi 01.01.2027'de başlar. Tüm süreler sunucu saatiyle hesaplanır; istemci saati kullanılmaz.
+- **Arsa:** Satılık parsel anında alınır veya pazarlık edilir. Teklif gizli taban fiyatın üstündeyse kabul; ilan fiyatının %82'sinin üstündeyse karşı teklif; altındaysa red. Aynı teklif aynı sonucu verir. Yabancı ülke parseli için şube gerekir (2 teslim + 60 itibar, A6).
+- **İmar:** Emsal = alan × KAKS, taban = alan × TAKS, çekme: ön 5 m, arka 3 m, yan 3 m. Kat sınırı semte göre. 4 katın üstünde taban en az 120 m². C20/25 beton taşıyıcı sistemde kabul edilmez (oyun kuralı).
+- **Ruhsat:** Bedel ≈ inşaat alanı × bölge yapım m² maliyetinin %4,9'u. 15 dakika sürer.
+- **İnşaat:** İş kalemleri öncül sırasına göre yürür. Kalem bitince hakedişi kasadan ödenir. Nakit yetmezse hakediş borca yazılır, şantiye durur; borç ödenince kaldığı yerden devam eder (duran süre telafi edilmez).
+- **Kalite:** taşeron + beton + bitiş + küçük deterministik sapma. Kalite, daire değerini %75–132 arası etkiler ve itibarı değiştirir.
+- **Satış:** Satış açılınca 10 sn sonra ilk müşteri gelir; sonra her 10 sn'de bir, en çok 5 bekleyen. Kuyruk doluyken sayaç durur; bir yer açılınca 10 sn sonra yeni müşteri gelir. Bekleyen müşteri 10 dk sonra ayrılır. Görüşme 3 dk içinde sonuçlanmazsa kaybedilir. Müşterinin gizli bütçesi aşılırsa kabul olasılığı sıfırdır.
+- **Vergi:** Satış kârı üzerinden ülke oranı (TR %20, oyun içi).
+- **Kredi:** Limit net varlık, itibar ve senaryo çarpanına bağlı. Faiz günlük tahakkuk eder. Kredi gelir, anapara ödemesi gider değildir.
+- **Gerçek para yoktur.** Mağaza, reklam ve Google/Facebook girişi Android fazında (A8) ayrı izinle eklenecek.

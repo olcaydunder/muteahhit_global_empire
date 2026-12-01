@@ -1,0 +1,266 @@
+import { useEffect, useState } from 'react';
+import { SCENARIOS, gameDateLabel, gameDay } from '@mge/domain';
+import { ApiError, get, post } from './api';
+import { Empty, STATUS_TR, Stat, tl, useAction, useNow, usePoll } from './ui';
+import { MapView } from './screens/MapView';
+import { ProjectsView } from './screens/Projects';
+import { FinanceView } from './screens/Finance';
+
+export type Me = Awaited<ReturnType<typeof loadMe>>;
+const loadMe = () => get<any>('/api/auth/me');
+
+type Screen = 'genel' | 'harita' | 'projeler' | 'finans' | 'siralama';
+const NAV: { id: Screen; label: string; icon: string }[] = [
+  { id: 'genel', label: 'Genel', icon: '◧' },
+  { id: 'harita', label: 'Harita', icon: '⌖' },
+  { id: 'projeler', label: 'Projeler', icon: '▥' },
+  { id: 'finans', label: 'Finans', icon: '₺' },
+  { id: 'siralama', label: 'Sıralama', icon: '♛' },
+];
+// Sonraki fazlar: dürüstçe kilitli gösterilir, sahte içerik yok.
+const LOCKED = [
+  { label: 'Pazar', icon: '⇄', phase: 'A4', note: 'Oyuncular arası pazar ve emanet (escrow)' },
+  { label: 'Ekip', icon: '☺', phase: 'A4', note: 'Satış danışmanı, mimar, şantiye şefi işe alımı ve yetki devri' },
+  { label: 'Fabrika', icon: '⚙', phase: 'A5', note: 'Beton, tuğla, mobilya, tekstil, tarım üretim tesisleri' },
+  { label: 'Ülkeler', icon: '◍', phase: 'A6', note: 'Şube açma ve Almanya/Berlin pazarı' },
+  { label: 'İhale', icon: '⚖', phase: 'A6', note: 'Kamu ihaleleri ve yüklenici puanı' },
+  { label: 'Lig', icon: '🏆', phase: 'A7', note: 'Sezonluk ligler ve turnuvalar' },
+  { label: 'Mesaj', icon: '✉', phase: 'A7', note: 'Arkadaşlar, sohbet ve ortaklık teklifleri' },
+];
+
+export function App() {
+  const [me, setMe] = useState<any>(null);
+  const [state, setState] = useState<'loading' | 'guest' | 'in'>('loading');
+  const refresh = async () => {
+    try { const m = await loadMe(); setMe(m); setState('in'); } catch (e) { if ((e as ApiError).status === 401) setState('guest'); else setState((s) => (s === 'loading' ? 'guest' : s)); }
+  };
+  useEffect(() => { refresh(); }, []);
+  useEffect(() => { if (state !== 'in') return; const t = setInterval(refresh, 5000); return () => clearInterval(t); }, [state]);
+  if (state === 'loading') return <div className="splash"><Logo big /><p>Sunucuya bağlanılıyor…</p></div>;
+  if (state === 'guest') return <AuthScreen onDone={refresh} />;
+  if (!me?.company) return <CompanySetup me={me} onDone={refresh} />;
+  return <Shell me={me} refresh={refresh} />;
+}
+
+function Logo({ big }: { big?: boolean }) {
+  return (
+    <div className={`logo ${big ? 'big' : ''}`}>
+      <img src="/icon.svg" alt="" />
+      <div><b>MÜTEAHHİT</b><span>GLOBAL EMPIRE</span></div>
+    </div>
+  );
+}
+
+function AuthScreen({ onDone }: { onDone: () => void }) {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [f, setF] = useState({ email: '', username: '', password: '', login: '', kvkk: false });
+  const [errs, setErrs] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrs({}); setMsg('');
+    if (mode === 'register' && !f.kvkk) { setErrs({ kvkk: 'Devam etmek için aydınlatma metnini onayla' }); return; }
+    setBusy(true);
+    try {
+      if (mode === 'login') await post('/api/auth/login', { login: f.login, password: f.password });
+      else await post('/api/auth/register', { email: f.email, username: f.username, password: f.password });
+      onDone();
+    } catch (err) { const a = err as ApiError; setMsg(a.message); setErrs(a.fieldErrors ?? {}); } finally { setBusy(false); }
+  };
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  return (
+    <div className="auth">
+      <div className="auth-art" aria-hidden>
+        <Logo big />
+        <p className="tag">Arsayı al, imara uygun tasarla, ruhsatı çıkar, şantiyeyi yönet, daireleri pazarlıkla sat. Herkes aynı kalıcı dünyada.</p>
+        <ul className="bullets">
+          <li>Gerçek zamanlı inşaat: 1 gerçek saat = 1 oyun günü</li>
+          <li>Her 10 saniyede bir müşteri, en fazla 5 bekleyen</li>
+          <li>Çift taraflı muhasebe: nakit, borç, net varlık</li>
+        </ul>
+      </div>
+      <form className="auth-card" onSubmit={submit} noValidate>
+        <div className="tabs">
+          <button type="button" className={mode === 'login' ? 'on' : ''} onClick={() => setMode('login')}>Giriş yap</button>
+          <button type="button" className={mode === 'register' ? 'on' : ''} onClick={() => setMode('register')}>Kayıt ol</button>
+        </div>
+        {mode === 'login' ? (
+          <label className="field"><span>E-posta veya kullanıcı adı</span><input autoComplete="username" value={f.login} onChange={set('login')} required /></label>
+        ) : (
+          <>
+            <label className="field"><span>E-posta</span><input type="email" autoComplete="email" value={f.email} onChange={set('email')} />{errs.email && <em>{errs.email}</em>}</label>
+            <label className="field"><span>Kullanıcı adı</span><input autoComplete="nickname" value={f.username} onChange={set('username')} />{errs.username && <em>{errs.username}</em>}</label>
+          </>
+        )}
+        <label className="field"><span>Parola</span><input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} value={f.password} onChange={set('password')} />{errs.password && <em>{errs.password}</em>}</label>
+        {mode === 'register' && (
+          <label className="check"><input type="checkbox" checked={f.kvkk} onChange={set('kvkk')} /> <span>KVKK aydınlatma metnini okudum. Verilerim yalnızca oyun hesabı için işlenir; hesabımı istediğimde silinmesini talep edebilirim.</span>{errs.kvkk && <em>{errs.kvkk}</em>}</label>
+        )}
+        {msg && <div className="form-err" role="alert">{msg}</div>}
+        <button className="primary wide" disabled={busy}>{busy ? 'Bekle…' : mode === 'login' ? 'Giriş yap' : 'Hesap oluştur'}</button>
+        <div className="soon">Google ve Facebook ile giriş: Android sürümüyle birlikte (A8 fazı). Gerçek para ödemesi yoktur.</div>
+        <div className="soon">İletişim: pcvetpc@gmail.com</div>
+      </form>
+    </div>
+  );
+}
+
+function CompanySetup({ me, onDone }: { me: any; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [color, setColor] = useState('#e8762b');
+  const [scenario, setScenario] = useState('aile');
+  const [err, setErr] = useState('');
+  const { busy, run } = useAction();
+  const COLORS = ['#e8762b', '#2f80ed', '#27ae60', '#c0392b', '#8e44ad', '#16a085', '#d4ac0d', '#e84393'];
+  const create = () => run('c', async () => { setErr(''); try { await post('/api/companies', { name, color, scenario }); onDone(); } catch (e) { setErr((e as ApiError).message); } });
+  return (
+    <div className="setup">
+      <Logo />
+      <h1>Şirketini kur, {me.account.username}</h1>
+      <div className="setup-grid">
+        <div className="panel">
+          <label className="field"><span>Şirket adı</span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Örn. Kaya Yapı" /></label>
+          <div className="field"><span>Renk</span><div className="swatches">{COLORS.map((c) => <button key={c} aria-label={c} className={c === color ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)} />)}</div></div>
+          <div className="preview-badge" style={{ borderColor: color }}><i style={{ background: color }}>{(name || 'FRM').slice(0, 3).toUpperCase()}</i><b>{name || 'Şirket adın'}</b><span>İstanbul merkezli müteahhitlik</span></div>
+        </div>
+        <div className="scen">
+          {SCENARIOS.map((s) => (
+            <button key={s.id} className={`scen-card ${scenario === s.id ? 'on' : ''}`} onClick={() => setScenario(s.id)}>
+              <b>{s.name}</b>
+              <span className="big">{tl(s.cash, true)}</span>
+              <small>{s.note}</small>
+              <small>Günlük gider {tl(s.overheadDay)} · kredi çarpanı {s.creditMult}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+      {err && <div className="form-err">{err}</div>}
+      <button className="primary" disabled={!!busy || name.trim().length < 3} onClick={create}>Şirketi kur ve başla</button>
+    </div>
+  );
+}
+
+function Shell({ me, refresh }: { me: any; refresh: () => void }) {
+  const [screen, setScreen] = useState<Screen>(() => (localStorage.getItem('mge.screen') as Screen) || 'genel');
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [lockedInfo, setLockedInfo] = useState<string | null>(null);
+  const [online, setOnline] = useState(true);
+  const now = useNow(1000);
+  useEffect(() => { try { localStorage.setItem('mge.screen', screen); } catch { /* tarayıcı depolaması kapalı olabilir */ } }, [screen]);
+  useEffect(() => { const t = setInterval(() => get('/api/health').then(() => setOnline(true), () => setOnline(false)), 10000); return () => clearInterval(t); }, []);
+  const unread = me.notifications.filter((n: any) => !n.read_at).length;
+  const [bell, setBell] = useState(false);
+  const openProject = (id: string) => { setProjectId(id); setScreen('projeler'); };
+  const k = me.kpi;
+  const fullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      await (window.screen.orientation as any)?.lock?.('landscape');
+    } catch { /* bazı tarayıcılar yönelim kilidini desteklemez */ }
+  };
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <Logo />
+        <div className="co"><i style={{ background: me.company.color }}>{me.company.shortName}</i><div><b>{me.company.name}</b><small>İtibar {me.company.reputation} · {me.company.deliveredProjects} teslim</small></div></div>
+        <div className="date"><b>{gameDateLabel(now)}</b><small>Oyun günü {gameDay(now)}</small></div>
+        <div className="kpis">
+          <Stat label="Nakit" value={tl(k.cash, true)} tone={k.cash < 0 ? 'bad' : undefined} />
+          <Stat label="Borç" value={tl(k.debt, true)} tone={k.debt > 0 ? 'warn' : undefined} />
+          <Stat label="Net varlık" value={tl(k.netWorth, true)} />
+        </div>
+        <span className={`net ${online ? 'on' : 'off'}`} title={online ? 'Sunucuya bağlı' : 'Bağlantı yok'}>{online ? '● Çevrim içi' : '● Bağlantı yok'}</span>
+        <button className="ghost icon bell" onClick={() => { setBell(!bell); if (!bell && unread) post('/api/notifications/read').then(refresh); }} aria-label="Bildirimler">🔔{unread > 0 && <em>{unread}</em>}</button>
+        <button className="ghost icon" onClick={fullscreen} aria-label="Tam ekran" title="Tam ekran ve yatay kilit">⛶</button>
+        <button className="ghost" onClick={async () => { await post('/api/auth/logout'); location.reload(); }}>Çıkış</button>
+      </header>
+      <nav className="leftnav" aria-label="Ana menü">
+        {NAV.map((n) => <button key={n.id} className={screen === n.id ? 'on' : ''} onClick={() => setScreen(n.id)}><span>{n.icon}</span>{n.label}</button>)}
+        <hr />
+        {LOCKED.map((n) => <button key={n.label} className="locked" onClick={() => setLockedInfo(`${n.label}: ${n.note}. Bu bölüm ${n.phase} fazında açılacak.`)}><span>{n.icon}</span>{n.label}<i>🔒</i></button>)}
+      </nav>
+      <main className="center">
+        {screen === 'genel' && <Overview me={me} go={setScreen} openProject={openProject} />}
+        {screen === 'harita' && <MapView me={me} refresh={refresh} openProject={openProject} />}
+        {screen === 'projeler' && <ProjectsView me={me} refresh={refresh} projectId={projectId} setProjectId={setProjectId} goMap={() => setScreen('harita')} />}
+        {screen === 'finans' && <FinanceView me={me} refresh={refresh} />}
+        {screen === 'siralama' && <Ranking me={me} />}
+      </main>
+      <footer className="bottombar">
+        <span className="tick">{me.notifications[0] ? <><b className={`sev ${me.notifications[0].severity}`}>●</b> {me.notifications[0].message}</> : 'Hoş geldin.'}</span>
+        <span>{k.balanced ? 'Defter dengede ✓' : 'Defter dengesiz!'}</span>
+        <span>Sunucu saati {new Date(now).toLocaleTimeString('tr-TR')}</span>
+      </footer>
+      {bell && (
+        <div className="drawer" role="dialog" aria-label="Bildirimler">
+          <header><b>Bildirimler</b><button className="ghost icon" onClick={() => setBell(false)}>✕</button></header>
+          {me.notifications.length ? me.notifications.map((n: any) => (
+            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); }}>
+              <b>{n.message}</b><small>{new Date(n.created_at).toLocaleString('tr-TR')}</small>
+            </button>
+          )) : <Empty title="Bildirim yok" />}
+        </div>
+      )}
+      {lockedInfo && <div className="drawer small" role="dialog"><header><b>Yakında</b><button className="ghost icon" onClick={() => setLockedInfo(null)}>✕</button></header><p>{lockedInfo}</p><p className="muted">Bu sürüm, belgede istenen sıraya göre önce arsa → tasarım → ruhsat → inşaat → satış → kâr döngüsünü eksiksiz çalıştırır.</p></div>}
+      <div className="rotate" aria-hidden><div className="phone" /><b>Telefonu yan çevir</b><span>Oyun yatay ekranda oynanır.</span></div>
+    </div>
+  );
+}
+
+function Overview({ me, go, openProject }: { me: any; go: (s: Screen) => void; openProject: (id: string) => void }) {
+  const steps = [
+    { done: me.projects.length > 0 || me.kpi.cash < 0, text: 'Haritadan bir arsa satın al', act: () => go('harita') },
+    { done: me.projects.length > 0, text: 'Arsada proje oluştur ve imara uygun tasarla', act: () => go('harita') },
+    { done: me.projects.some((p: any) => !['draft'].includes(p.status)), text: 'Ruhsat başvurusu yap (15 dk)', act: () => go('projeler') },
+    { done: me.projects.some((p: any) => ['construction', 'ready', 'completed'].includes(p.status)), text: 'İnşaatı başlat; hakedişleri zamanında öde', act: () => go('projeler') },
+    { done: me.projects.some((p: any) => ['ready', 'completed'].includes(p.status)), text: 'Daireleri fiyatla, satışa aç, müşteriyle pazarlık yap', act: () => go('projeler') },
+    { done: me.company.deliveredProjects > 0 && me.projects.some((p: any) => p.status === 'completed'), text: 'Tüm daireleri sat, kârı Finans’ta gör', act: () => go('finans') },
+  ];
+  const st = me.statements;
+  return (
+    <div className="overview">
+      <section className="panel hero">
+        <h2>{me.company.name}</h2>
+        <div className="row4">
+          <Stat label="Nakit" value={tl(me.kpi.cash)} />
+          <Stat label="Toplam borç" value={tl(me.kpi.debt)} sub={me.kpi.payables > 0 ? `Ödenmemiş hakediş/gider ${tl(me.kpi.payables)}` : 'Gecikmiş ödeme yok'} tone={me.kpi.payables > 0 ? 'bad' : undefined} />
+          <Stat label="Net varlık" value={tl(me.kpi.netWorth)} />
+          <Stat label="Dönem kârı" value={tl(st.netIncome)} tone={st.netIncome < 0 ? 'bad' : 'ok'} />
+        </div>
+      </section>
+      <section className="panel">
+        <h3>Yol haritası</h3>
+        <ol className="steps">{steps.map((s, i) => <li key={i} className={s.done ? 'done' : ''}><button className="link" onClick={s.act}>{s.done ? '✓' : i + 1}. {s.text}</button></li>)}</ol>
+      </section>
+      <section className="panel">
+        <h3>Projelerin</h3>
+        {me.projects.length ? <div className="plist">{me.projects.map((p: any) => <button key={p.id} className="pitem" onClick={() => openProject(p.id)}><b>{p.name}</b><span className={`pill ${p.status}`}>{STATUS_TR[p.status]}</span></button>)}</div> : <Empty title="Henüz proje yok">Haritada yeşil (satılık) bir parsele dokun.</Empty>}
+      </section>
+      <section className="panel">
+        <h3>Kredi durumu</h3>
+        <div className="row3"><Stat label="Limit" value={tl(me.loan.limit, true)} /><Stat label="Kullanılan" value={tl(me.loan.outstanding, true)} /><Stat label="Yıllık faiz" value={`%${(me.loan.annualRate * 100).toFixed(0)}`} /></div>
+      </section>
+    </div>
+  );
+}
+
+function Ranking({ me }: { me: any }) {
+  const { data } = usePoll(() => get('/api/leaderboard'), 15000);
+  return (
+    <div className="panel full">
+      <h2>Dünya sıralaması</h2>
+      <p className="muted">Net varlığa göre (aktif − pasif). Sezonluk ligler A7 fazında.</p>
+      <table className="tbl">
+        <thead><tr><th>#</th><th>Şirket</th><th>Net varlık</th><th>Gerçekleşen kâr</th><th>Teslim</th><th>İtibar</th></tr></thead>
+        <tbody>
+          {data?.rows.map((r: any) => (
+            <tr key={r.id} className={r.id === me.company.id ? 'me' : ''}>
+              <td>{r.rank}</td><td><i className="dot" style={{ background: r.color }} /> {r.name}</td><td>{tl(r.netWorth, true)}</td><td className={r.realizedProfit < 0 ? 'bad' : 'ok'}>{tl(r.realizedProfit, true)}</td><td>{r.delivered}</td><td>{r.reputation}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
