@@ -5,6 +5,7 @@ import { buildApp } from './app';
 import { processSales, settleAll, type Ctx } from './game';
 import { autoSales } from './a4';
 import { closeTenders, ensureTenders } from './a6';
+import { closeSeasons } from './a7';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const prod = process.env.NODE_ENV === 'production';
@@ -28,7 +29,7 @@ if (process.env.EMBEDDED_WORKER !== '0') {
   setInterval(async () => {
     if (busy) return;
     busy = true;
-    try { await processSales(ctx); await autoSales(ctx); await closeTenders(ctx); await ensureTenders(ctx); await settleAll(ctx); } catch (e) { console.error('worker', e); } finally { busy = false; }
+    try { await processSales(ctx); await autoSales(ctx); await closeTenders(ctx); await ensureTenders(ctx); await closeSeasons(ctx); await settleAll(ctx); } catch (e) { console.error('worker', e); } finally { busy = false; }
   }, 1000);
 }
 

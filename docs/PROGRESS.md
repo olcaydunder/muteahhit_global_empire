@@ -19,8 +19,13 @@ Arsa → tasarım → ruhsat → inşaat → tamamlanma → satış/pazarlık �
 - 30 ülke ve dünya haritası; şube açma; ülke bazlı itibar ve başlangıç limitleri.
 - Kamu ihaleleri: dünya genelinde sürekli 90 açık ihale, kapalı zarf, teminat, aşırı düşük teklif elemesi, süreyle ilerleyen taahhüt ve hakediş.
 
+## A7 eklendi
+- Arkadaşlık, özel mesaj, dünya sohbeti, engelleme ve şikâyet.
+- Günlük giriş ödülü, günlük görevler, 20 başarım, haftalık lig ve ödülleri.
+
 ## Gerçekten çalıştırılan testler
-- `npm test`: 61 test geçti (22 alan kuralı + 39 gerçek PostgreSQL 16 entegrasyon testi).
+- `npm test`: 67 test geçti (22 alan kuralı + 45 gerçek PostgreSQL 16 entegrasyon testi).
+- Playwright ile iki ayrı hesapla arkadaşlık ve karşılıklı mesajlaşma, görevler ve lig ekranları denendi; konsolda hata yok.
 - Playwright ile Ülkeler, şube açma, İhale ve Bakü haritası denendi; konsolda yalnız beklenen 403 (itibar şartı uyarısı) görüldü.
 - Playwright ile Sanayi ekranı (katalog, kurulum, dünya pazarı, depo, Ar-Ge, telefon yatay) denendi; konsolda hata yok.
 - Playwright ile Ekip, Satış yetkisi, Kiralama ve Pazar ekranları tarayıcıda denendi; konsolda hata yok.

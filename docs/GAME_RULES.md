@@ -25,3 +25,11 @@
 - **Başlangıç limitleri:** Yeni ülkede aynı anda 1 proje ve 2 tesis, yerel itibar 50. O ülkede her teslimle proje sınırı +1, tesis sınırı +2. Merkez ülkede 3 proje / 6 tesis ile başlar.
 - **Kamu ihalesi:** Her ülkede sürekli 3 açık ihale. Kapalı zarf. Geçerli aralık: yaklaşık maliyetin %75'i–%110'u. En düşük geçerli teklif kazanır. Geçici teminat %3; kaybedene açılışta, kazanana iş bitince iade edilir.
 - **Taahhüt:** İş süreyle ilerler. İdare ilerleme oranında öder; gerçek maliyet (yaklaşık maliyetin %84–100'ü, şantiye şefiyle %10'a kadar düşer) aynı oranda kasadan çıkar. Bitince itibar +4 ve iş deneyimi.
+
+## Sosyal ve ödüller (A7)
+- **Arkadaşlık:** Kullanıcı adıyla istek gönderilir. Özel mesaj yalnız arkadaşlar arasında. Engellenen oyuncunun mesajı görünmez ve arkadaşlıktan çıkar.
+- **Dünya sohbeti:** Dakikada en çok 8 mesaj, mesaj başına 500 karakter. 3 farklı şikâyet alan mesaj gizlenir.
+- **Günlük giriş ödülü:** 7 günlük seri (50 bin → 500 bin ₺). Bir gün kaçarsa seri başa döner.
+- **Günlük görevler:** Her gün (TSİ) 3 görev. İlerleme sunucudaki işlem kayıtlarından sayılır.
+- **Başarımlar:** 20 rozet, her biri bir kez ödüllü.
+- **Lig:** Haftalık sezon (Pazartesi 00:00 TSİ). Kademe, sezon başındaki net varlığa göre (Bronz / Gümüş ≥60 Mn / Altın ≥250 Mn / Elmas ≥1 Mr). Sıralama, sezon içindeki net varlık artışına göre. İlk 3'e ödül, büyüyen herkese katılım ödülü.

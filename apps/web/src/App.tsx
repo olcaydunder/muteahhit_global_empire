@@ -10,11 +10,12 @@ import { MarketView } from './screens/Market';
 import { IndustryView } from './screens/Industry';
 import { CountriesView } from './screens/Countries';
 import { TendersView } from './screens/Tenders';
+import { LeagueView, RewardsView, SocialView } from './screens/Social';
 
 export type Me = Awaited<ReturnType<typeof loadMe>>;
 const loadMe = () => get<any>('/api/auth/me');
 
-type Screen = 'genel' | 'harita' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'siralama';
+type Screen = 'genel' | 'harita' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
 const NAV: { id: Screen; label: string; icon: string }[] = [
   { id: 'genel', label: 'Genel', icon: '◧' },
   { id: 'harita', label: 'Harita', icon: '⌖' },
@@ -25,12 +26,14 @@ const NAV: { id: Screen; label: string; icon: string }[] = [
   { id: 'ekip', label: 'Ekip', icon: '☺' },
   { id: 'pazar', label: 'Pazar', icon: '⇄' },
   { id: 'finans', label: 'Finans', icon: '₺' },
+  { id: 'gorev', label: 'Görevler', icon: '🎁' },
+  { id: 'lig', label: 'Lig', icon: '🏆' },
+  { id: 'sosyal', label: 'Mesaj', icon: '✉' },
   { id: 'siralama', label: 'Sıralama', icon: '♛' },
 ];
 // Sonraki fazlar: dürüstçe kilitli gösterilir, sahte içerik yok.
-const LOCKED = [
-  { label: 'Lig', icon: '🏆', phase: 'A7', note: 'Sezonluk ligler ve turnuvalar' },
-  { label: 'Mesaj', icon: '✉', phase: 'A7', note: 'Arkadaşlar, sohbet ve ortaklık teklifleri' },
+const LOCKED: { label: string; icon: string; phase: string; note: string }[] = [
+  { label: 'Mağaza', icon: '🛍', phase: 'A8', note: 'Reklamsız sürüm ve görünüm paketleri; Android sürümüyle Google Play üzerinden gelecek (gerçek ödeme ayrı onayla açılır)' },
 ];
 
 export function App() {
@@ -182,8 +185,8 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         <button className="ghost" onClick={async () => { await post('/api/auth/logout'); location.reload(); }}>Çıkış</button>
       </header>
       <nav className="leftnav" aria-label="Ana menü">
-        {NAV.map((n) => <button key={n.id} className={screen === n.id ? 'on' : ''} onClick={() => setScreen(n.id)}><span>{n.icon}</span>{n.label}</button>)}
-        <hr />
+        {NAV.map((n) => <button key={n.id} className={screen === n.id ? 'on' : ''} onClick={() => setScreen(n.id)}><span>{n.icon}</span>{n.label}{n.id === 'sosyal' && (me.social?.unread || me.social?.friendRequests) ? <em className="navbadge">{(me.social.unread ?? 0) + (me.social.friendRequests ?? 0)}</em> : null}</button>)}
+        {LOCKED.length > 0 && <hr />}
         {LOCKED.map((n) => <button key={n.label} className="locked" onClick={() => setLockedInfo(`${n.label}: ${n.note}. Bu bölüm ${n.phase} fazında açılacak.`)}><span>{n.icon}</span>{n.label}<i>🔒</i></button>)}
       </nav>
       <main className="center">
@@ -197,6 +200,9 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         {screen === 'pazar' && <MarketView me={me} refresh={refresh} />}
         {screen === 'finans' && <FinanceView me={me} refresh={refresh} />}
         {screen === 'siralama' && <Ranking me={me} />}
+        {screen === 'gorev' && <RewardsView refresh={refresh} />}
+        {screen === 'lig' && <LeagueView />}
+        {screen === 'sosyal' && <SocialView me={me} refresh={refresh} />}
       </main>
       <footer className="bottombar">
         <span className="tick">{me.notifications[0] ? <><b className={`sev ${me.notifications[0].severity}`}>●</b> {me.notifications[0].message}</> : 'Hoş geldin.'}</span>
@@ -207,7 +213,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         <div className="drawer" role="dialog" aria-label="Bildirimler">
           <header><b>Bildirimler</b><button className="ghost icon" onClick={() => setBell(false)}>✕</button></header>
           {me.notifications.length ? me.notifications.map((n: any) => (
-            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref === 'market') setScreen('pazar'); else if (n.ref === 'facilities') setScreen('sanayi'); else if (n.ref === 'tenders') setScreen('ihale'); }}>
+            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref === 'market') setScreen('pazar'); else if (n.ref === 'facilities') setScreen('sanayi'); else if (n.ref === 'tenders') setScreen('ihale'); else if (n.ref === 'social') setScreen('sosyal'); else if (n.ref === 'rewards') setScreen('gorev'); else if (n.ref === 'league') setScreen('lig'); }}>
               <b>{n.message}</b><small>{new Date(n.created_at).toLocaleString('tr-TR')}</small>
             </button>
           )) : <Empty title="Bildirim yok" />}

@@ -19,6 +19,7 @@ Kalıcı, çok oyunculu, sunucu otoriteli inşaat ve iş imparatorluğu oyunu. T
 - Kiralama (A4): satılmamış daireden günlük kira geliri.
 - Sanayi (A5): 188 sektör, üretim zinciri, dünya pazarı, depo, Ar-Ge, otomatik alım-satım.
 - Ülkeler ve ihaleler (A6): 30 ülke, şube, ülke bazlı limitler, kamu ihaleleri.
+- Sosyal (A7): arkadaşlar, mesajlaşma, dünya sohbeti, günlük ödül, görevler, başarımlar, haftalık lig.
 
 ## Çalıştırma (geliştirme)
 ```

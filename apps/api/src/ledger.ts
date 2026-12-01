@@ -17,9 +17,9 @@ export async function post(c: Tx, companyId: string, now: number, e: { source: s
   if (d !== cr) throw new DomainError('LEDGER_UNBALANCED', `Dengesiz kayıt (${d} ≠ ${cr})`, 500);
   if (d === 0) return false;
   const r = await c.query(
-    `INSERT INTO journal_entries(company_id,game_day,source,source_id,project_id,description) VALUES ($1,$2,$3,$4,$5,$6)
+    `INSERT INTO journal_entries(company_id,game_day,source,source_id,project_id,description,occurred_at) VALUES ($1,$2,$3,$4,$5,$6,$7)
      ON CONFLICT (company_id,source,source_id) DO NOTHING RETURNING id`,
-    [companyId, gameDay(now), e.source, e.sourceId, e.projectId ?? null, e.description],
+    [companyId, gameDay(now), e.source, e.sourceId, e.projectId ?? null, e.description, new Date(now)],
   );
   if (!r.rowCount) return false;
   const id = r.rows[0].id;

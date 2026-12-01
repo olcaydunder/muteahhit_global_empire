@@ -684,3 +684,99 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
     expect(r.rowCount).toBe(0);
   });
 });
+
+describe('A7: sosyal, ödüller, lig', () => {
+  let aId = '', bId = '';
+  beforeAll(async () => {
+    aId = (await req(A, 'GET', '/api/auth/me')).body.account.id;
+    bId = (await req(B, 'GET', '/api/auth/me')).body.account.id;
+  });
+  it('SOC-01 arkadaşlık isteği, kabul; arkadaş olmayana özel mesaj gitmez', async () => {
+    expect((await req(A, 'POST', '/api/messages', { to: bId, body: 'merhaba' })).body.code).toBe('NOT_FRIENDS');
+    expect((await req(A, 'POST', '/api/friends', { username: 'yok-boyle' })).status).toBe(404);
+    expect((await req(A, 'POST', '/api/friends', { username: 'ayse' })).status).toBe(400);
+    expect((await req(A, 'POST', '/api/friends', { username: 'BURAK' })).body.status).toBe('pending');
+    expect((await req(A, 'POST', '/api/friends', { username: 'burak' })).body.code).toBe('ALREADY_SENT');
+    const me = (await req(B, 'GET', '/api/auth/me')).body;
+    expect(me.social.friendRequests).toBe(1);
+    expect((await req(B, 'POST', `/api/friends/${aId}/accept`)).status).toBe(200);
+    expect((await req(A, 'GET', '/api/friends')).body.friends.map((f: any) => f.username)).toEqual(['burak']);
+  });
+  it('SOC-02 özel mesaj, okunmamış sayısı, dünya sohbeti, uzunluk ve hız sınırı, engelleme', async () => {
+    expect((await req(A, 'POST', '/api/messages', { to: bId, body: '  Selam   Burak  ' })).status).toBe(200);
+    expect((await req(B, 'GET', '/api/auth/me')).body.social.unread).toBe(1);
+    const th = (await req(B, 'GET', `/api/messages?with=${aId}`)).body;
+    expect(th.messages.map((m: any) => m.body)).toEqual(['Selam Burak']);
+    expect((await req(B, 'GET', '/api/auth/me')).body.social.unread).toBe(0);
+    expect((await req(A, 'POST', '/api/messages', { body: 'x'.repeat(501) })).status).toBe(400);
+    expect((await req(A, 'POST', '/api/messages', { body: '   ' })).status).toBe(400);
+    for (let i = 0; i < 8; i++) expect((await req(A, 'POST', '/api/messages', { body: `dünya ${i}` })).status).toBe(200);
+    expect((await req(A, 'POST', '/api/messages', { body: 'fazla' })).status).toBe(429);
+    expect((await req(B, 'GET', '/api/messages')).body.messages.length).toBe(8);
+    expect((await req(B, 'POST', `/api/blocks/${aId}`, { block: true })).status).toBe(200);
+    expect((await req(B, 'GET', '/api/messages')).body.messages.length).toBe(0);
+    expect((await req(A, 'POST', '/api/messages', { to: bId, body: 'hâlâ orada mısın' })).body.code).toBe('NOT_FRIENDS');
+    expect((await req(B, 'POST', `/api/blocks/${aId}`, { block: false })).status).toBe(200);
+    // yeniden arkadaş ol (sonraki başarım testi için)
+    await req(B, 'POST', '/api/friends', { username: 'ayse' });
+    await req(A, 'POST', `/api/friends/${bId}/accept`);
+    // HTML olduğu gibi metin olarak saklanır; istemci kaçışlar
+    await req(B, 'POST', '/api/messages', { to: aId, body: '<img src=x onerror=alert(1)>' });
+    const t2 = (await req(A, 'GET', `/api/messages?with=${bId}`)).body.messages;
+    expect(t2[t2.length - 1].body).toBe('<img src=x onerror=alert(1)>');
+  });
+  it('RWD-01 günlük giriş ödülü günde bir kez; seri ertesi gün artar', async () => {
+    const cash0 = (await req(A, 'GET', '/api/company')).body.kpi.cash;
+    const r = await req(A, 'POST', '/api/rewards/login');
+    expect(r.body).toEqual({ streak: 1, reward: 5_000_000 });
+    expect((await req(A, 'POST', '/api/rewards/login')).body.code).toBe('ALREADY_CLAIMED');
+    T += 24 * 3_600_000;
+    expect((await req(A, 'POST', '/api/rewards/login')).body.streak).toBe(2);
+    T += 3 * 24 * 3_600_000;
+    expect((await req(A, 'POST', '/api/rewards/login')).body.streak).toBe(1);
+    expect((await req(A, 'GET', '/api/company')).body.kpi.balanced).toBe(true);
+    expect(cash0).toBeGreaterThan(0);
+    expect((await db.query(`SELECT count(*)::int n FROM journal_entries WHERE source='login-reward' AND company_id=(SELECT id FROM companies WHERE name='Kaya Yapı')`)).rows[0].n).toBe(3);
+  });
+  it('RWD-02 görevler sunucu kayıtlarından sayılır; tamamlanmadan alınamaz; bir kez alınır', async () => {
+    const o = (await req(A, 'GET', '/api/rewards')).body;
+    expect(o.missions.length).toBe(3);
+    const m = o.missions[0];
+    expect((await req(A, 'POST', `/api/rewards/missions/${m.id}`)).body.code).toBe('NOT_DONE');
+    expect((await req(A, 'POST', '/api/rewards/missions/uydurma')).status).toBe(404);
+    // görev kaynağına uygun kayıt üret (doğrudan defter kaydı: yalnız test)
+    const { post: lp } = await import('../src/ledger');
+    const c = await db.connect();
+    const coA = (await db.query(`SELECT id FROM companies WHERE name='Kaya Yapı'`)).rows[0].id;
+    try { for (let i = 0; i < m.target; i++) await lp(c as any, coA, T, { source: m.sources[0], sourceId: `test-${m.id}-${i}`, description: 'test', lines: [{ acct: '100', debit: 100 }, { acct: '500', credit: 100 }] }); } finally { c.release(); }
+    const done = (await req(A, 'GET', '/api/rewards')).body.missions.find((x: any) => x.id === m.id);
+    expect(done.done).toBe(true);
+    expect((await req(A, 'POST', `/api/rewards/missions/${m.id}`)).body.reward).toBe(m.reward);
+    expect((await req(A, 'POST', `/api/rewards/missions/${m.id}`)).body.code).toBe('ALREADY_CLAIMED');
+  });
+  it('RWD-03 başarımlar koşul sağlanınca bir kez otomatik verilir', async () => {
+    const o = (await req(A, 'GET', '/api/rewards')).body;
+    const earned = o.achievements.filter((a: any) => a.earned).map((a: any) => a.id);
+    expect(earned).toEqual(expect.arrayContaining(['ilk-arsa', 'ilk-satis', 'teslim-1', 'tesis-1', 'ulke-2']));
+    const n = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE source='achievement'`)).rows[0].n;
+    await req(A, 'GET', '/api/rewards');
+    expect((await db.query(`SELECT count(*)::int n FROM journal_entries WHERE source='achievement'`)).rows[0].n).toBe(n);
+  });
+  it('LGE-01 lig: sezon kaydı, büyümeye göre sıralama, sezon sonunda ödül bir kez', async () => {
+    const la = (await req(A, 'GET', '/api/league')).body;
+    const lb = (await req(B, 'GET', '/api/league')).body;
+    expect(la.season).toBe(lb.season);
+    expect(la.table.find((r: any) => r.mine)).toBeTruthy();
+    const season = la.season;
+    const { closeSeasons } = await import('../src/a7');
+    T += 8 * 24 * 3_600_000;
+    await closeSeasons(ctx); await closeSeasons(ctx);
+    const prizes = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE source='season-prize' AND source_id=$1`, [String(season)])).rows[0].n;
+    const entries = (await db.query('SELECT * FROM season_entries WHERE season=$1', [season])).rows;
+    expect(entries.every((e: any) => e.rank != null)).toBe(true);
+    expect(prizes).toBeLessThanOrEqual(entries.length);
+    expect(prizes).toBeGreaterThan(0);
+    const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
+    expect(r.rowCount).toBe(0);
+  });
+});

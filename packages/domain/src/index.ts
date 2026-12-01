@@ -8,3 +8,4 @@ export * from './time';
 export * from './staff';
 export * from './sectors';
 export * from './tenders';
+export * from './social';

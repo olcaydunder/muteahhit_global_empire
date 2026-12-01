@@ -9,6 +9,7 @@ import * as G from './game';
 import * as A4 from './a4';
 import * as A5 from './a5';
 import * as A6 from './a6';
+import * as A7 from './a7';
 import type { Ctx } from './game';
 
 const COOKIE = 'mge_oturum';
@@ -83,7 +84,8 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   });
   app.get('/api/auth/me', async (req) => {
     const a = await auth(req);
-    return { account: { id: a.id, username: a.username }, ...(await G.summary(ctx, a.id)) };
+    const pending = Number((await ctx.db.query(`SELECT count(*) FROM friendships WHERE addressee_id=$1 AND status='pending'`, [a.id])).rows[0].count);
+    return { account: { id: a.id, username: a.username }, social: { unread: await A7.unreadCount(ctx.db, a.id), friendRequests: pending }, ...(await G.summary(ctx, a.id)) };
   });
 
   // ---- dünya / harita ----
@@ -153,6 +155,21 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.get('/api/tenders', async (req) => { const a = await auth(req); return A6.tendersOverview(ctx, a.id, (req.query as any)?.country); });
   app.post('/api/tenders/:id/bid', async (req) => { const a = await auth(req); return A6.submitBid(ctx, a.id, P(req).id, B(req).amount); });
   app.post('/api/tenders/:id/withdraw', async (req) => { const a = await auth(req); return A6.withdrawBid(ctx, a.id, P(req).id); });
+
+  // ---- A7: sosyal, ödüller, lig ----
+  app.get('/api/friends', async (req) => { const a = await auth(req); return A7.friendsOverview(ctx, a.id); });
+  app.post('/api/friends', async (req) => { const a = await auth(req); return A7.sendFriendRequest(ctx, a.id, B(req).username); });
+  app.post('/api/friends/:id/accept', async (req) => { const a = await auth(req); return A7.respondFriend(ctx, a.id, P(req).id, true); });
+  app.post('/api/friends/:id/decline', async (req) => { const a = await auth(req); return A7.respondFriend(ctx, a.id, P(req).id, false); });
+  app.post('/api/friends/:id/remove', async (req) => { const a = await auth(req); return A7.removeFriend(ctx, a.id, P(req).id); });
+  app.post('/api/blocks/:id', async (req) => { const a = await auth(req); return A7.setBlock(ctx, a.id, P(req).id, B(req).block !== false); });
+  app.get('/api/messages', async (req) => { const a = await auth(req); return A7.listMessages(ctx, a.id, req.query); });
+  app.post('/api/messages', async (req) => { const a = await auth(req); return A7.sendMessage(ctx, a.id, B(req)); });
+  app.post('/api/messages/:id/report', async (req) => { const a = await auth(req); return A7.reportMessage(ctx, a.id, P(req).id, B(req).reason); });
+  app.get('/api/rewards', async (req) => { const a = await auth(req); return A7.rewardsOverview(ctx, a.id); });
+  app.post('/api/rewards/login', async (req) => { const a = await auth(req); return A7.claimLogin(ctx, a.id); });
+  app.post('/api/rewards/missions/:id', async (req) => { const a = await auth(req); return A7.claimMission(ctx, a.id, P(req).id); });
+  app.get('/api/league', async (req) => { const a = await auth(req); return A7.leagueOverview(ctx, a.id); });
 
   app.all('/api/*', async () => { throw new DomainError('NOT_FOUND', 'Uç nokta bulunamadı', 404); });
 

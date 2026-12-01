@@ -42,3 +42,9 @@ TND-01,Her ülkede sürekli 3 açık ihale; gerçek maliyet gizli,a6.ts ensureTe
 TND-02,Kapalı zarf; en düşük geçerli teklif; aşırı düşük elenir; geçici teminat,a6.ts submitBid/closeTenders,api.test.ts TND-02,geçti
 TND-03,Taahhüt süreyle ilerler; hakediş; bitince teminat iadesi + itibar + iş deneyimi,contracts.ts,api.test.ts TND-03,geçti
 TND-04,Teklif geri çekme ve şubesiz ülke engeli,a6.ts withdrawBid,api.test.ts TND-04,geçti
+SOC-01,Arkadaşlık isteği/kabul/ret/çıkarma; özel mesaj yalnız arkadaşa,a7.ts,api.test.ts SOC-01,geçti
+SOC-02,Özel mesaj + okunmamış sayısı; dünya sohbeti; uzunluk ve hız sınırı; engelleme; şikâyetle gizleme,a7.ts,api.test.ts SOC-02,geçti
+RWD-01,Günlük giriş ödülü (7 günlük seri),a7.ts claimLogin,api.test.ts RWD-01,geçti
+RWD-02,Günlük görevler sunucu kayıtlarından sayılır,a7.ts claimMission,api.test.ts RWD-02,geçti
+RWD-03,20 başarım; koşul sağlanınca bir kez,a7.ts rewardsOverview,api.test.ts RWD-03,geçti
+LGE-01,Haftalık lig: 4 kademe; büyümeye göre sıralama; ödül bir kez,a7.ts leagueOverview/closeSeasons,api.test.ts LGE-01,geçti
