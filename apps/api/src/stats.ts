@@ -165,6 +165,12 @@ const SRC_TR: Record<string, string> = {
   sale: '🏠 Daire satışı', rent: '🔑 Kira geliri', 'goods-sale': '🏭 Ürün satışı', 'goods-autosale': '🏭 Otomatik ürün satışı', 'contract-progress': '⚖ İhale hakedişi',
   'market-sale': '⇄ Pazar satışı', 'land-harvest': '🌾 Hasat', interest: '💸 Kredi faizi', salary: '👷 Maaşlar', overhead: '🏢 Ofis gideri', 'loan-installment': '🏦 Kredi taksiti',
   'land-rent': '📜 Hazine kirası', hakedis: '🏗 Şantiye hakedişi', 'facility-opex': '⚙ Tesis giderleri', 'season-prize': '🏆 Lig ödülü', 'ranking-prize': '🏆 Sıralama ödülü',
+  'goods-buy': '📦 Hammadde alımı', 'goods-autobuy': '📦 Otomatik girdi alımı', 'vehicle-buy': '🚗 Araç alımı', 'vehicle-rent': '🔑 Araç kirası', 'vehicle-sale': '🚗 Araç satışı', 'vehicle-repair': '🔧 Araç onarımı',
+  kasko: '🛡 Kasko primi', 'kasko-muafiyet': '🚨 Kaza masrafı', 'mezat-teklif': '⚒ Mezat teklifi (emanet)', 'mezat-iade': '⚒ Mezat iadesi', 'mezat-satis': '⚒ Mezat satışı', 'mezat-alis': '⚒ Mezattan alım',
+  'gold-buy': '🥇 Altın alımı', 'gold-sell': '🥇 Altın satışı', 'loan-draw': '🏦 Kredi kullanımı', 'loan-repay': '🏦 Kredi ödemesi', 'loan-fee': '🏦 Dosya masrafı', 'loan-early-fee': '🏦 Erken ödeme ücreti',
+  'interest-pay': '💸 Faiz ödemesi', 'parcel-buy': '🗺 Arsa alımı', 'market-buy': '⇄ Pazardan alım', 'land-fee': '📐 İmar/izin harçları', 'land-plant': '🌱 Ekim', 'land-fidan': '🌳 Fidan dikimi',
+  'payable-pay': '🧾 Borç ödemesi', permit: '📐 Ruhsat bedeli', 'facility-build': '⚙ Tesis kurulumu', 'facility-upgrade': '⚙ Tesis yükseltme', research: '🔬 Ar-Ge', bond: '⚖ İhale teminatı', 'bond-refund': '⚖ Teminat iadesi',
+  'contract-cost': '⚖ İhale maliyeti', 'branch-open': '🌍 Şube açılışı', severance: '👷 Tazminat', 'land-crop-loss': '🥀 Ürün kaybı',
 };
 export async function awaySummary(db: Db, accountId: string, now: number) {
   const a = (await db.query('SELECT last_seen_at FROM accounts WHERE id=$1', [accountId])).rows[0];
@@ -178,7 +184,7 @@ export async function awaySummary(db: Db, accountId: string, now: number) {
     `SELECT e.source, count(DISTINCT e.id)::int n, COALESCE(SUM(CASE WHEN l.account_code='100' THEN l.debit-l.credit ELSE 0 END),0)::bigint cash
      FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id WHERE e.company_id=$1 AND e.occurred_at > $2 GROUP BY 1 ORDER BY 3 DESC`, [co.id, new Date(since)])).rows;
   const notes = (await db.query(`SELECT severity, message, ref FROM notifications WHERE company_id=$1 AND created_at > $2 ORDER BY created_at DESC LIMIT 12`, [co.id, new Date(since)])).rows;
-  const items = rows.filter((r: any) => Number(r.cash) !== 0).map((r: any) => ({ source: r.source, label: SRC_TR[r.source] ?? r.source, count: r.n, cash: Number(r.cash) }));
+  const items = rows.filter((r: any) => Number(r.cash) !== 0).map((r: any) => ({ source: r.source, label: SRC_TR[r.source] ?? '📄 Diğer işlemler', count: r.n, cash: Number(r.cash) }));
   const cashDelta = items.reduce((s: number, i: any) => s + i.cash, 0);
   if (!items.length && !notes.length) return { since: new Date(since).toISOString(), minutes: Math.round((now - since) / 60000), items: [], notes: [], cashDelta: 0, quiet: true };
   return { since: new Date(since).toISOString(), minutes: Math.round((now - since) / 60000), items, notes, cashDelta, quiet: false };

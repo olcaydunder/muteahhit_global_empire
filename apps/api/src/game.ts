@@ -11,6 +11,7 @@ import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { districtDef } from './trgeo';
 import { settleLand } from './landcore';
 import { adjustScore, bankDay, scoreDays } from './bankcore';
+import { finishRepairs, garageDay } from './garagecore';
 import { balance, balances, cashOf, post, statements } from './ledger';
 import { accrueFacilitiesDay, settleProduction } from './production';
 import { settleContracts } from './contracts';
@@ -156,6 +157,7 @@ async function accrue(c: Tx, co: any, now: number) {
       await post(c, co.id, now, { source: 'interest', sourceId: `${l.id}:${day}`, description: `Kredi faizi (gün ${day})`, lines: [{ acct: ACCOUNTS.FINANCE, debit: interest }, { acct: toCash ? ACCOUNTS.CASH : ACCOUNTS.INTEREST_PAYABLE, credit: interest }] });
     }
     await bankDay(c, co, day, now, agg);
+    await garageDay(c, co, day, now);
   }
   {
     const st = statements(await balances(c, co.id));
@@ -176,6 +178,7 @@ export async function settleCompany(ctx: Ctx, companyId: string) {
     await settleProduction(c, co.id, now, ctx.timeFactor);
     await settleContracts(c, co, now);
     await settleLand(c, co, now, ctx.timeFactor);
+    await finishRepairs(c, co.id, now);
     await accrue(c, co, now);
     const ps = (await c.query(`SELECT * FROM projects WHERE company_id=$1 AND status IN ('permit_pending','construction') ORDER BY created_at FOR UPDATE`, [companyId])).rows;
     for (const p of ps) {
@@ -320,6 +323,8 @@ export async function createProject(ctx: Ctx, accountId: string, parcelId: strin
     if (usage.projects >= usage.limits.projects) throw new DomainError('BRANCH_LIMIT', `Bu ülkede aynı anda en çok ${usage.limits.projects} proje yürütebilirsin; teslim ettikçe sınır artar`, 409);
     const onMarket = await c.query(`SELECT 1 FROM market_listings WHERE parcel_id=$1 AND status='active'`, [p.id]);
     if (onMarket.rowCount) throw new DomainError('PARCEL_ON_MARKET', 'Parsel pazarda satışta; önce ilanı kaldır', 409);
+    const onAuction = await c.query(`SELECT 1 FROM auctions WHERE item_type='parcel' AND item_ref=$1 AND status='active'`, [p.id]);
+    if (onAuction.rowCount) throw new DomainError('PARCEL_ON_MARKET', 'Parsel mezatta; önce ilanı geri çek', 409);
     if (p.zoning === 'sanayi') throw new DomainError('INVALID_ZONING', 'Sanayi parselinde konut projesi yapılamaz (fabrikalar A5 fazında)', 409);
     if (p.zoning === 'tarim' || p.zoning === 'mera') throw new DomainError('NO_ZONING', 'İmarsız arazi: bina yapılamaz. Önce parsel panelinden imar planı değişikliği başvurusu yap.', 409);
     if (p.zoning === 'park' || p.owner_type === 'hazine') throw new DomainError('INVALID_ZONING', 'Bu alan kamuya ait; bina yapılamaz', 409);
@@ -817,7 +822,8 @@ export async function settleAll(ctx: Ctx) {
         OR EXISTS (SELECT 1 FROM facilities f WHERE f.company_id=c.id AND ((f.status='building' AND f.ready_at <= $2) OR (f.status='active' AND f.last_cycle_at <= $3)))
         OR EXISTS (SELECT 1 FROM land_applications a WHERE a.company_id=c.id AND a.status='pending' AND a.next_at <= $2)
         OR EXISTS (SELECT 1 FROM land_leases l WHERE l.company_id=c.id AND l.status='active' AND l.next_rent_at <= $2)
-        OR EXISTS (SELECT 1 FROM plantings g WHERE g.company_id=c.id AND g.status='growing' AND g.ready_at <= $2)`,
+        OR EXISTS (SELECT 1 FROM plantings g WHERE g.company_id=c.id AND g.status='growing' AND g.ready_at <= $2)
+        OR EXISTS (SELECT 1 FROM vehicles v WHERE v.company_id=c.id AND v.status='repair' AND v.repair_until <= $2)`,
     [gameDay(now), new Date(now), new Date(now - Math.round(10 * 60_000 * ctx.timeFactor))])).rows;
   for (const r of ids) await settleCompany(ctx, r.id);
 }

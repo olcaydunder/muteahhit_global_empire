@@ -121,7 +121,7 @@ export function AwayModal({ away, onClose }: { away: any; onClose: () => void })
       <div className="modal away pop" role="dialog" aria-label="Sen yokken" onClick={(e) => e.stopPropagation()}>
         <header><h3>👋 Tekrar hoş geldin! Sen yokken…</h3><button className="ghost icon" onClick={onClose}>✕</button></header>
         <div className="modal-body">
-          <p className="muted">{h > 0 ? `${h} saat ` : ''}{m} dakikadır yoktun ({h} oyun günü geçti).</p>
+          <p className="muted">{h > 0 ? `${h} saat ` : ''}{m} dakikadır yoktun{h > 0 ? ` (${h} oyun günü geçti)` : ''}.</p>
           <div className={`awaytotal ${away.cashDelta >= 0 ? 'ok' : 'bad'}`}>Kasana net <b><Money v={away.cashDelta} compact={false} /></b> {away.cashDelta >= 0 ? 'girdi' : 'çıktı'}</div>
           {away.items.length > 0 && <ul className="awaylist">{away.items.map((i: any, k: number) => <li key={i.source} className="slidein" style={{ animationDelay: `${k * 60}ms` }}><span>{i.label}</span><small>{i.count} işlem</small><b className={i.cash >= 0 ? 'ok' : 'bad'}>{i.cash >= 0 ? '+' : ''}{tl(i.cash, true)}</b></li>)}</ul>}
           {away.notes.length > 0 && <><h4>Bildirimler</h4><ul className="awaynotes">{away.notes.map((n: any, k: number) => <li key={k} className={`note ${n.severity}`}>{n.message}</li>)}</ul></>}

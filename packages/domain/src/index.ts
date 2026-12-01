@@ -14,3 +14,4 @@ export * from './questbook';
 export * from './provinces';
 export * from './land';
 export * from './finance';
+export * from './garage';

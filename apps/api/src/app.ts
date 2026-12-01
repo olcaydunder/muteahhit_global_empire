@@ -7,6 +7,8 @@ import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
 import * as L from './land';
 import * as BK from './bank';
 import * as ST from './stats';
+import * as GR from './garage';
+import * as MZ from './mezat';
 import { accountFromToken, login, logout, logoutAll, rateLimit, register } from './auth';
 import * as G from './game';
 import * as A4 from './a4';
@@ -131,6 +133,20 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/gold/trade', async (req) => { const a = await auth(req); return BK.goldTrade(ctx, a.id, B(req).side, B(req).grams); });
   app.get('/api/dashboard', async (req) => { const a = await auth(req); return ST.dashboard(ctx, a.id); });
   app.get('/api/rankings', async (req) => { const a = await auth(req); return ST.rankings(ctx, a.id, (req.query as any)?.cat); });
+  // ---- garaj ve mezat ----
+  app.get('/api/garage', async (req) => { const a = await auth(req); return GR.garageOverview(ctx, a.id); });
+  app.post('/api/garage/buy', async (req) => { const a = await auth(req); return GR.buyNew(ctx, a.id, B(req).modelId, B(req).kasko); });
+  app.post('/api/garage/buy-damaged', async (req) => { const a = await auth(req); return GR.buyDamaged(ctx, a.id, B(req).slot); });
+  app.post('/api/garage/:id/repair', async (req) => { const a = await auth(req); return GR.repair(ctx, a.id, P(req).id); });
+  app.post('/api/garage/:id/rent', async (req) => { const a = await auth(req); return GR.setRent(ctx, a.id, P(req).id, B(req).on); });
+  app.post('/api/garage/:id/kasko', async (req) => { const a = await auth(req); return GR.setKasko(ctx, a.id, P(req).id, B(req).on); });
+  app.post('/api/garage/:id/sell', async (req) => { const a = await auth(req); return GR.sellToDealer(ctx, a.id, P(req).id); });
+  app.get('/api/mezat', async (req) => { const a = await auth(req); const q = req.query as any; return MZ.mezatOverview(ctx, a.id, { type: q?.type, search: q?.q, sort: q?.sort }); });
+  app.get('/api/mezat/sellable', async (req) => { const a = await auth(req); return MZ.sellable(ctx, a.id); });
+  app.post('/api/mezat', async (req) => { const a = await auth(req); return MZ.createAuction(ctx, a.id, B(req)); });
+  app.post('/api/mezat/:id/bid', async (req) => { const a = await auth(req); return MZ.placeBid(ctx, a.id, P(req).id, B(req).amount); });
+  app.post('/api/mezat/:id/buy-now', async (req) => { const a = await auth(req); return MZ.placeBid(ctx, a.id, P(req).id, null, true); });
+  app.post('/api/mezat/:id/cancel', async (req) => { const a = await auth(req); return MZ.cancelAuction(ctx, a.id, P(req).id); });
   app.get('/api/leaderboard', async (req) => { await auth(req); return { rows: await G.leaderboard(ctx) }; });
 
   // ---- şirket ----

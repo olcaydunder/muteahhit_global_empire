@@ -7,6 +7,7 @@ import { autoSales } from './a4';
 import { closeTenders, ensureTenders } from './a6';
 import { closeSeasons } from './a7';
 import { closeRankingWeeks, takeSnapshots } from './stats';
+import { closeAuctions } from './mezat';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const prod = process.env.NODE_ENV === 'production';
@@ -30,7 +31,7 @@ if (process.env.EMBEDDED_WORKER !== '0') {
   setInterval(async () => {
     if (busy) return;
     busy = true;
-    try { await processSales(ctx); await autoSales(ctx); await closeTenders(ctx); await ensureTenders(ctx); await closeSeasons(ctx); await settleAll(ctx); await takeSnapshots(ctx); await closeRankingWeeks(ctx); } catch (e) { console.error('worker', e); } finally { busy = false; }
+    try { await processSales(ctx); await autoSales(ctx); await closeTenders(ctx); await ensureTenders(ctx); await closeSeasons(ctx); await settleAll(ctx); await takeSnapshots(ctx); await closeRankingWeeks(ctx); await closeAuctions(ctx); } catch (e) { console.error('worker', e); } finally { busy = false; }
   }, 1000);
 }
 

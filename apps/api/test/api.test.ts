@@ -1250,3 +1250,154 @@ describe('Faz 1 finans: bankalar, kredi puanı, altın, panel, sıralama', () =>
     expect(f.open.every((x: any) => x.category === cat)).toBe(true);
   });
 });
+
+describe('Faz 2: garaj, hasarlı araç, mezat', () => {
+  const E: Client = {}, F: Client = {};
+  let coE = '', coF = '';
+  const acct = async (co: string, code: string) => Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0)::bigint v FROM journal_lines WHERE company_id=$1 AND account_code=$2`, [co, code])).rows[0].v);
+  const balanced = async () => expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  it('GRJ-01 sıfır araç al, kirala: her oyun günü kira (bakım düşülür), yıpranma; kasko primi; galeriye satış kâr/zarar', async () => {
+    expect((await req(E, 'POST', '/api/auth/register', { email: 'galeri@ornek.test', username: 'galerici', password: 'parola-888' })).status).toBe(200);
+    expect((await req(E, 'POST', '/api/companies', { name: 'Galeri Otomotiv Yapı', scenario: 'yatirim' })).status).toBe(200);
+    expect((await req(F, 'POST', '/api/auth/register', { email: 'mezat@ornek.test', username: 'mezatci', password: 'parola-999' })).status).toBe(200);
+    expect((await req(F, 'POST', '/api/companies', { name: 'Mezat Ticaret Yapı', scenario: 'yatirim' })).status).toBe(200);
+    coE = (await db.query(`SELECT id FROM companies WHERE name='Galeri Otomotiv Yapı'`)).rows[0].id;
+    coF = (await db.query(`SELECT id FROM companies WHERE name='Mezat Ticaret Yapı'`)).rows[0].id;
+    const g = (await req(E, 'GET', '/api/garage')).body;
+    expect(g.models.length).toBe(20);
+    expect(g.offers.length).toBe(16);
+    const b = await req(E, 'POST', '/api/garage/buy', { modelId: 'toros-hb', kasko: true });
+    expect(b.status).toBe(200);
+    expect(await acct(coE, '256')).toBe(b.body.price);
+    expect((await req(E, 'POST', `/api/garage/${b.body.id}/rent`, { on: true })).status).toBe(200);
+    T += 3_600_000 * 4;
+    await req(E, 'GET', '/api/garage');
+    const rents = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='vehicle-rent'`, [coE])).rows[0].n;
+    const kasko = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='kasko'`, [coE])).rows[0].n;
+    expect(kasko).toBeGreaterThanOrEqual(3);
+    const v = (await db.query('SELECT * FROM vehicles WHERE id=$1', [b.body.id])).rows[0];
+    if (v.status === 'rented') { expect(rents).toBeGreaterThanOrEqual(3); expect(Number(v.condition)).toBeLessThan(1); }
+    else expect(['idle', 'repair']).toContain(v.status); // kaza olduysa kiradan döner
+    expect((await req(E, 'POST', `/api/garage/${b.body.id}/sell`)).status).toBe(409); // kirada/onarımda satılamaz
+    if (v.status === 'rented') await req(E, 'POST', `/api/garage/${b.body.id}/rent`, { on: false });
+    if (v.status === 'repair') { T += 11 * 60_000; await req(E, 'GET', '/api/garage'); }
+    const s = await req(E, 'POST', `/api/garage/${b.body.id}/sell`);
+    expect(s.status).toBe(200);
+    expect(s.body.gain).toBeLessThan(0); // galeri %85'e alır
+    expect(await acct(coE, '256')).toBe(0);
+    await balanced();
+  });
+  it('GRJ-02 hasarlı araç pazarı: aynı ilan iki kez satılmaz; onarım 10 dk; onarılan değeri artar', async () => {
+    const g = (await req(E, 'GET', '/api/garage')).body;
+    const o = g.offers.find((x: any) => !x.sold);
+    const b = await req(E, 'POST', '/api/garage/buy-damaged', { slot: o.slot });
+    expect(b.status).toBe(200);
+    expect((await req(F, 'POST', '/api/garage/buy-damaged', { slot: o.slot })).status).toBe(409);
+    expect((await req(E, 'POST', `/api/garage/${b.body.id}/rent`, { on: true })).body.code).toBe('DAMAGED');
+    const before = (await req(E, 'GET', '/api/garage')).body.vehicles.find((x: any) => x.id === b.body.id);
+    expect(before.damage).toBeGreaterThan(0);
+    const r = await req(E, 'POST', `/api/garage/${b.body.id}/repair`);
+    expect(r.status).toBe(200);
+    expect(r.body.cost).toBe(before.repairCost);
+    T += 11 * 60_000;
+    const after = (await req(E, 'GET', '/api/garage')).body.vehicles.find((x: any) => x.id === b.body.id);
+    expect(after.status).toBe('idle');
+    expect(after.damage).toBe(0);
+    expect(after.value).toBeGreaterThan(before.value);
+    await balanced();
+  });
+  it('MZT-01 mal mezatı: emanet, geçilen teklif iadesi, son dakikada süre uzar, devirde komisyon ve stok aktarımı', async () => {
+    // F'ye ürün: dünya pazarından ithal
+    expect((await req(F, 'POST', '/api/goods/buy', { sku: 'bugday', qty: 20 })).status).toBe(200);
+    const inv0 = Number((await db.query(`SELECT qty FROM inventory WHERE company_id=$1 AND sku='bugday'`, [coF])).rows[0].qty);
+    const sl = (await req(F, 'GET', '/api/mezat/sellable')).body;
+    const gd = sl.goods.find((x: any) => x.ref === 'bugday');
+    expect(gd.market).toBeGreaterThan(0);
+    const cr = await req(F, 'POST', '/api/mezat', { type: 'goods', ref: 'bugday', qty: 10, startPrice: 5_000_000, durationMin: 10 });
+    expect(cr.status).toBe(200);
+    expect(cr.body.vs.label).toBeTruthy();
+    expect(Number((await db.query(`SELECT qty FROM inventory WHERE company_id=$1 AND sku='bugday'`, [coF])).rows[0].qty)).toBeCloseTo(inv0 - 10, 3);
+    const id = cr.body.id;
+    expect((await req(F, 'POST', `/api/mezat/${id}/bid`, { amount: 6_000_000 })).status).toBe(409); // kendi ilanı
+    expect((await req(E, 'POST', `/api/mezat/${id}/bid`, { amount: 4_000_000 })).body.code).toBe('BID_TOO_LOW');
+    expect((await req(E, 'POST', `/api/mezat/${id}/bid`, { amount: 5_000_000 })).status).toBe(200);
+    expect(await acct(coE, '127')).toBe(5_000_000);
+    expect((await req(A, 'POST', `/api/mezat/${id}/bid`, { amount: 5_050_000 })).body.code).toBe('BID_TOO_LOW'); // %2 artış şart
+    const ca = (await db.query(`SELECT id FROM companies WHERE name='Kaya Yapı'`)).rows[0].id;
+    expect((await req(A, 'POST', `/api/mezat/${id}/bid`, { amount: 5_200_000 })).status).toBe(200);
+    expect(await acct(coE, '127')).toBe(0); // E'nin parası iade
+    T += 9 * 60_000 + 30_000; // son 30 sn
+    const late = await req(E, 'POST', `/api/mezat/${id}/bid`, { amount: 6_000_000 });
+    expect(late.body.extended).toBe(true);
+    T += 40_000;
+    await req(E, 'GET', '/api/mezat');
+    expect((await db.query('SELECT status FROM auctions WHERE id=$1', [id])).rows[0].status).toBe('active'); // uzadı
+    T += 30_000;
+    await req(E, 'GET', '/api/mezat');
+    const a = (await db.query('SELECT * FROM auctions WHERE id=$1', [id])).rows[0];
+    expect(a.status).toBe('sold');
+    expect(a.buyer_company_id).toBe(coE);
+    expect(Number((await db.query(`SELECT qty FROM inventory WHERE company_id=$1 AND sku='bugday'`, [coE])).rows[0].qty)).toBeCloseTo(10, 3);
+    expect(await acct(coE, '127')).toBe(0);
+    expect(await acct(ca, '127')).toBe(0);
+    const fee = (await db.query(`SELECT COALESCE(SUM(l.debit),0)::bigint v FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.company_id=$1 AND e.source='mezat-satis' AND l.account_code='634'`, [coF])).rows[0].v;
+    expect(Number(fee)).toBe(Math.round(6_000_000 * 0.03));
+    await balanced();
+  });
+  it('MZT-02 araç "hemen al"; teklifsiz ilan geri çekilir, teklifli çekilemez; süresi dolan teklifsiz ilan sahibine döner', async () => {
+    const b = await req(F, 'POST', '/api/garage/buy', { modelId: 'efe-motor' });
+    const cr = await req(F, 'POST', '/api/mezat', { type: 'vehicle', ref: b.body.id, startPrice: 20_000_000, buyNow: 26_000_000, durationMin: 30 });
+    expect(cr.status).toBe(200);
+    expect((await req(F, 'POST', `/api/garage/${b.body.id}/sell`)).status).toBe(409); // mezatta
+    const bn = await req(E, 'POST', `/api/mezat/${cr.body.id}/buy-now`);
+    expect(bn.body.bought).toBe(true);
+    expect((await db.query('SELECT company_id, status FROM vehicles WHERE id=$1', [b.body.id])).rows[0]).toEqual({ company_id: coE, status: 'idle' });
+    // geri çekme
+    const b2 = await req(F, 'POST', '/api/garage/buy', { modelId: 'efe-motor' });
+    const c2 = await req(F, 'POST', '/api/mezat', { type: 'vehicle', ref: b2.body.id, startPrice: 10_000_000, durationMin: 10 });
+    expect((await req(F, 'POST', `/api/mezat/${c2.body.id}/cancel`)).status).toBe(200);
+    expect((await db.query('SELECT status FROM vehicles WHERE id=$1', [b2.body.id])).rows[0].status).toBe('idle');
+    const c3 = await req(F, 'POST', '/api/mezat', { type: 'vehicle', ref: b2.body.id, startPrice: 10_000_000, durationMin: 10 });
+    await req(E, 'POST', `/api/mezat/${c3.body.id}/bid`, { amount: 10_000_000 });
+    expect((await req(F, 'POST', `/api/mezat/${c3.body.id}/cancel`)).body.code).toBe('HAS_BIDS');
+    T += 11 * 60_000; await req(F, 'GET', '/api/mezat');
+    expect((await db.query('SELECT company_id FROM vehicles WHERE id=$1', [b2.body.id])).rows[0].company_id).toBe(coE);
+    const b3 = await req(F, 'POST', '/api/garage/buy', { modelId: 'efe-motor' });
+    const c4 = await req(F, 'POST', '/api/mezat', { type: 'vehicle', ref: b3.body.id, startPrice: 10_000_000, durationMin: 10 });
+    T += 11 * 60_000; await req(F, 'GET', '/api/mezat');
+    expect((await db.query('SELECT status FROM auctions WHERE id=$1', [c4.body.id])).rows[0].status).toBe('expired');
+    expect((await db.query('SELECT company_id, status FROM vehicles WHERE id=$1', [b3.body.id])).rows[0]).toEqual({ company_id: coF, status: 'idle' });
+    await balanced();
+  });
+  it('MZT-03 yarım kalmış inşaat mezatta satılır; alan kaldığı yerden devam eder; maliyet (WIP) doğru aktarılır', async () => {
+    // F: hazır bölgeden arsa al, proje → ruhsat → inşaat
+    const map = (await req(F, 'GET', '/api/map/ist')).body.parcels;
+    const p = map.filter((x: any) => x.status === 'listed' && ['konut', 'karma'].includes(x.zoning)).sort((a: any, b: any) => Number(a.asking_price) - Number(b.asking_price))[0];
+    expect((await req(F, 'POST', `/api/parcels/${p.id}/buy`, {})).status).toBe(200);
+    const pr = (await req(F, 'POST', '/api/projects', { parcelId: p.id })).body;
+    expect((await req(F, 'POST', `/api/projects/${pr.id}/permit`, {})).status).toBe(200);
+    T += 16_000;
+    const st = await req(F, 'POST', `/api/projects/${pr.id}/start`, {});
+    expect(st.status).toBe(200);
+    T += 60_000; await req(F, 'GET', `/api/projects/${pr.id}`);
+    const sl = (await req(F, 'GET', '/api/mezat/sellable')).body;
+    const item = sl.projects.find((x: any) => x.ref === pr.id);
+    expect(item.book).toBeGreaterThan(0);
+    const cr = await req(F, 'POST', '/api/mezat', { type: 'project', ref: pr.id, startPrice: item.book, buyNow: Math.round(item.book * 1.1 / 100) * 100, durationMin: 60 });
+    expect(cr.status).toBe(200);
+    const bn = await req(E, 'POST', `/api/mezat/${cr.body.id}/buy-now`);
+    expect(bn.body.bought).toBe(true);
+    const proj = (await db.query('SELECT company_id, status FROM projects WHERE id=$1', [pr.id])).rows[0];
+    expect(proj.company_id).toBe(coE);
+    const wipF = Number((await db.query(`SELECT COALESCE(SUM(l.debit-l.credit),0)::bigint v FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.company_id=$1 AND e.project_id=$2 AND l.account_code='151'`, [coF, pr.id])).rows[0].v);
+    expect(wipF).toBe(0);
+    const wipE = Number((await db.query(`SELECT COALESCE(SUM(l.debit-l.credit),0)::bigint v FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.company_id=$1 AND e.project_id=$2 AND l.account_code='151'`, [coE, pr.id])).rows[0].v);
+    expect(wipE).toBe(Math.round(item.book * 1.1 / 100) * 100);
+    // alıcı inşaatı sürdürür
+    T += 3 * 60_000;
+    const d = (await req(E, 'GET', `/api/projects/${pr.id}`)).body;
+    expect(d.project.status === 'construction' || d.project.status === 'ready').toBe(true);
+    expect((await req(F, 'GET', `/api/projects/${pr.id}`)).status).toBeGreaterThanOrEqual(400);
+    await balanced();
+  });
+});
