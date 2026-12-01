@@ -3,7 +3,7 @@
  * Para hareketleri defterden; şirket satırı her işlemde önce kilitlenir.
  */
 import {
-  ACCOUNTS, FACILITY_SALVAGE, MAX_FACILITY_LEVEL, MAX_RESEARCH_LEVEL, SECTOR, SECTORS, SECTOR_CATEGORIES, SITE_NAMES, SKU, SKUS,
+  ACCOUNTS, FACILITY_BUILD_MS, FACILITY_SALVAGE, MAX_FACILITY_LEVEL, MAX_RESEARCH_LEVEL, SECTOR, SECTORS, SECTOR_CATEGORIES, SITE_NAMES, SKU, SKUS,
   DomainError, cycleSpec, facilityOpex, gameDay, importPrice, priceFactor, researchCost, saleQuote, sectorEconomics, upgradeCost,
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
@@ -11,7 +11,7 @@ import { cashOf, post } from './ledger';
 import { branchUsage, companyOf, countryOfCity, requireBranch, settleCompany, type Ctx } from './game';
 import { cycleMs, researchLevel, sellToWorld, takeInventory } from './production';
 
-const BUILD_MIN = 10; // tesis kurulum süresi (gerçek dakika × zaman katsayısı)
+
 
 async function settleFor(ctx: Ctx, accountId: string) {
   const r = await ctx.db.query('SELECT id FROM companies WHERE world_id=$1 AND account_id=$2', [WORLD_ID, accountId]);
@@ -125,7 +125,7 @@ export async function buildFacility(ctx: Ctx, accountId: string, b: any) {
     }
     if ((await cashOf(c, co.id)) < s.setupCost) throw new DomainError('INSUFFICIENT_CASH', 'Kurulum için nakit yetersiz', 409);
     const now = ctx.now();
-    const ready = now + Math.round(BUILD_MIN * 60_000 * ctx.timeFactor);
+    const ready = now + Math.round(FACILITY_BUILD_MS * ctx.timeFactor);
     const n = Number((await c.query('SELECT count(*) FROM facilities WHERE company_id=$1 AND sector_id=$2', [co.id, s.id])).rows[0].count);
     const name = `${s.facility}${n ? ` ${n + 1}` : ''}`;
     let r;

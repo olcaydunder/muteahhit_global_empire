@@ -8,7 +8,7 @@ import { between, pick, rng } from './rng';
 
 export const TENDER = {
   openPerCountry: 3, // her ülkede aynı anda açık ihale sayısı
-  biddingMin: 30, // teklif süresi (gerçek dakika × zaman katsayısı)
+  biddingMin: 5, // teklif süresi (gerçek dakika × zaman katsayısı)
   lowLimit: 0.75, // aşırı düşük sınırı
   highLimit: 1.1, // yaklaşık maliyet üst sınırı
   bondPct: 0.03, // geçici teminat
@@ -50,7 +50,8 @@ export function makeTender(countryCode: string, seq: number): TenderDef {
   const [typeId, name, category, lo, hi, dur, minRep, minDel] = t;
   const estimate = Math.round((between(r, lo, hi) * 1_000_000 * 100 * k.buildIndex) / 100_000) * 100_000;
   const realCost = Math.round((estimate * between(r, 0.84, 1.0)) / 100) * 100;
-  return { id: `${countryCode}-${seq}`, countryCode, seq, typeId, name: `${k.city} ${name}`, category, estimate, realCost, durationMin: dur, minReputation: minRep, minDelivered: minDel };
+  // Tempo: iş süresi tablodaki değerin altıda biri (en az 5 dk)
+  return { id: `${countryCode}-${seq}`, countryCode, seq, typeId, name: `${k.city} ${name}`, category, estimate, realCost, durationMin: Math.max(5, Math.round(dur / 6)), minReputation: minRep, minDelivered: minDel };
 }
 
 export function bidValidity(amount: number, estimate: number): 'ok' | 'low' | 'high' {

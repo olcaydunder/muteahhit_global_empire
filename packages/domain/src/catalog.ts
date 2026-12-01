@@ -163,7 +163,9 @@ export const LAYOUTS = [
 export const CIRCULATION_RATIO = 0.227; // ortak alan/sirkülasyon payı (fixture: 880 GBA → 680 satılabilir)
 
 export const OFFICE_FEE_PERMIT_BASE = TL(600_000); // 880 m² fixture referansı
-export const PERMIT_MS = 15 * 60_000;
+/** Oyun temposu (sıkmayacak şekilde): ruhsat 15 sn, tesis kurulumu 30 sn. */
+export const PERMIT_MS = 15_000;
+export const FACILITY_BUILD_MS = 30_000;
 
 export const CUSTOMER_PROFILES = [
   { id: 'ilk-ev', name: 'İlk evini alan çift', budgetMult: 0.92, patience: 3, urgency: 0.6, layouts: ['1+1', '2+1'] },

@@ -3,12 +3,12 @@
  * game.ts'ten çağrılır; game.ts'i içe aktarmaz (döngüsel bağımlılık yok).
  */
 import {
-  ACCOUNTS, FACILITY_DEPRECIATION_DAY, SECTOR, SKU, cycleSpec, facilityOpex, gameDay, importPrice, saleQuote, type Sku,
+  ACCOUNTS, cycleSeconds, FACILITY_DEPRECIATION_DAY, SECTOR, SKU, cycleSpec, facilityOpex, gameDay, importPrice, saleQuote, type Sku,
 } from '@mge/domain';
 import { WORLD_ID, type Tx } from './db';
 import { cashOf, post } from './ledger';
 
-export const cycleMs = (cycleMin: number, timeFactor: number) => Math.max(1000, Math.round(cycleMin * 60_000 * timeFactor));
+export const cycleMs = (cycleMin: number, timeFactor: number) => Math.max(1000, Math.round(cycleSeconds(cycleMin) * 1000 * timeFactor));
 const EPS = 1e-9;
 
 export async function researchLevel(c: Tx, companyId: string, category: string): Promise<number> {

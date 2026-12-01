@@ -111,7 +111,8 @@ export function generateWbs(d: DesignInput, dist: Pick<DistrictDef, 'buildM2'>, 
   const gba = d.floors * d.footprintM2;
   const scale = Math.pow(Math.max(gba, 60) / 880, 0.55);
   const floorScale = Math.pow(Math.max(d.footprintM2, 40) / 220, 0.6);
-  const m = (min: number) => Math.max(20, Math.round(min * 60 * scale * timeFactor));
+  // Tempo: kalem süresi tablodaki 'dakika' değeri kadar saniye (4 katlı bina ≈ 6 dakikada biter)
+  const m = (min: number) => Math.max(5, Math.round(min * scale * timeFactor));
   const tasks: WbsTaskDef[] = [];
   let seq = 0;
   const add = (code: string, name: string, preds: string[], baseSeconds: number, cost: number, stage: string, floor?: number) =>
@@ -122,7 +123,7 @@ export function generateWbs(d: DesignInput, dist: Pick<DistrictDef, 'buildM2'>, 
   let prev = 'D';
   for (let f = 1; f <= d.floors; f++) {
     const code = 'E' + f;
-    add(code, `${f}. kat taşıyıcı sistem`, [prev], Math.max(20, Math.round(25 * 60 * floorScale * timeFactor)), lines.kaba / d.floors, 'kat', f);
+    add(code, `${f}. kat taşıyıcı sistem`, [prev], Math.max(5, Math.round(25 * floorScale * timeFactor)), lines.kaba / d.floors, 'kat', f);
     prev = code;
   }
   add('G', 'Çatı ve üst kabuk', [prev], m(20), lines.cephe * 0.15, 'cati');

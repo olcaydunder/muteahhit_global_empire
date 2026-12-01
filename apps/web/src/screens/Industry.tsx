@@ -119,7 +119,7 @@ function NewFacility({ d, me, onChange }: { d: any; me: any; onChange: () => voi
             <div className="facts">
               <div><span>Kurulum</span><b>{tl(sel.setupCost)}</b></div>
               <div><span>Günlük gider</span><b>{tl(sel.opexDay)}</b></div>
-              <div><span>Döngü</span><b>{sel.cycleMin} dk (gerçek)</b></div>
+              <div><span>Döngü</span><b>{formatDuration(sel.cycleMin * 6000)}</b></div>
               <div><span>Ürün fiyatı</span><b>{tl(sel.output.price)}/{sel.output.unit === 'hizmet' ? 'iş' : sel.output.unit}</b></div>
               <div><span>Tahmini net</span><b className={sel.estDayNet > 0 ? 'ok' : 'bad'}>{tl(sel.estDayNet)}/gün</b></div>
               <div><span>Geri dönüş</span><b>{sel.paybackDays ? `≈${sel.paybackDays} oyun günü` : '—'}</b></div>

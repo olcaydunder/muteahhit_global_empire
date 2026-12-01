@@ -243,7 +243,7 @@ function Overview({ me, go, openProject }: { me: any; go: (s: Screen) => void; o
   const steps = [
     { done: me.projects.length > 0 || me.kpi.cash < 0, text: 'Haritadan bir arsa satın al', act: () => go('harita') },
     { done: me.projects.length > 0, text: 'Arsada proje oluştur ve imara uygun tasarla', act: () => go('harita') },
-    { done: me.projects.some((p: any) => !['draft'].includes(p.status)), text: 'Ruhsat başvurusu yap (15 dk)', act: () => go('projeler') },
+    { done: me.projects.some((p: any) => !['draft'].includes(p.status)), text: 'Ruhsat başvurusu yap (15 sn)', act: () => go('projeler') },
     { done: me.projects.some((p: any) => ['construction', 'ready', 'completed'].includes(p.status)), text: 'İnşaatı başlat; hakedişleri zamanında öde', act: () => go('projeler') },
     { done: me.projects.some((p: any) => ['ready', 'completed'].includes(p.status)), text: 'Daireleri fiyatla, satışa aç, müşteriyle pazarlık yap', act: () => go('projeler') },
     { done: me.company.deliveredProjects > 0 && me.projects.some((p: any) => p.status === 'completed'), text: 'Tüm daireleri sat, kârı Finans’ta gör', act: () => go('finans') },

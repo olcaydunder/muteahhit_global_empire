@@ -7,6 +7,10 @@ import { clamp } from './rng';
 export type SiteType = 'osb' | 'kirsal' | 'ticari';
 export type Unit = 'ton' | 'm³' | 'adet' | 'm²' | 'MWh' | 'koli' | 'paket' | 'hizmet';
 
+/** Tempo: üretim döngüsü, tablodaki 'dakika' başına 6 saniye (10 dk → 1 dk). Denge buna göre kalibre edilir. */
+export const CYCLE_SEC_PER_MIN = 6;
+export const cycleSeconds = (cycleMin: number) => cycleMin * CYCLE_SEC_PER_MIN;
+
 export interface Sku { id: string; name: string; unit: Unit; basePrice: number; dailyDemand: number; importable: boolean; service: boolean }
 export interface Sector {
   id: string; name: string; category: string; facility: string; site: SiteType;
@@ -352,7 +356,7 @@ export const PAYBACK_TARGET_DAYS = (setup: number) => Math.round(24 + 8 * Math.l
   }
   for (const x of SECTORS) {
     const unitMargin = SKU[x.output].basePrice - x.inputs.reduce((a, i) => a + i.qty * eff(i.sku), 0);
-    const cpd = 60 / x.cycleMin;
+    const cpd = 3600 / cycleSeconds(x.cycleMin);
     const needDay = x.setupCost / PAYBACK_TARGET_DAYS(x.setupCost) + x.opexDay;
     const raw = needDay / (unitMargin * cpd);
     const mag = Math.pow(10, Math.floor(Math.log10(raw)) - 1);
@@ -360,7 +364,7 @@ export const PAYBACK_TARGET_DAYS = (setup: number) => Math.round(24 + 8 * Math.l
     x.batch = Number(x.batch.toPrecision(3));
   }
   for (const k of SKUS) {
-    const maxDay = Math.max(0, ...SECTORS.filter((x) => x.output === k.id).map((x) => x.batch * (60 / x.cycleMin)));
+    const maxDay = Math.max(0, ...SECTORS.filter((x) => x.output === k.id).map((x) => x.batch * (3600 / cycleSeconds(x.cycleMin))));
     k.dailyDemand = Math.max(k.dailyDemand, Math.round(maxDay * 12));
   }
 })();
@@ -408,7 +412,7 @@ export function sectorEconomics(s: Sector, level = 1, research = 0) {
   const { out, inputs } = cycleSpec(s, level, research);
   const revenue = out * SKU[s.output].basePrice;
   const inputCost = inputs.reduce((a, i) => a + i.qty * importPrice(SKU[i.sku]), 0);
-  const cyclesPerDay = 60 / s.cycleMin; // 1 oyun günü = 60 gerçek dakika
+  const cyclesPerDay = 3600 / cycleSeconds(s.cycleMin); // 1 oyun günü = 1 gerçek saat
   const dayGross = (revenue - inputCost) * cyclesPerDay;
   const opex = s.opexDay * (level === 1 ? 1 : 1 + (level - 1) * 0.35);
   return { outPerCycle: out, revenuePerCycle: Math.round(revenue), inputCostPerCycle: Math.round(inputCost), cyclesPerDay, dayNet: Math.round(dayGross - opex), paybackDays: dayGross - opex > 0 ? Math.round(s.setupCost / (dayGross - opex)) : null };

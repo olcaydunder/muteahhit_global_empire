@@ -429,20 +429,21 @@ describe('A5: tesisler, üretim zinciri, dünya pazarı, Ar-Ge', () => {
     const r = await req(A, 'POST', '/api/facilities', { sectorId: 'bugday-ciftligi' });
     expect(r.status).toBe(200);
     farm = r.body.id;
-    T += 5 * MIN;
+    T += 15_000;
     let o = (await req(A, 'GET', '/api/industry')).body;
     expect(o.facilities.find((f: any) => f.id === farm).status).toBe('building');
-    T += 5 * MIN + 1000;
+    T += 16_000;
     o = (await req(A, 'GET', '/api/industry')).body;
     const f = o.facilities.find((x: any) => x.id === farm);
     expect(f.status).toBe('active');
     // gübre yoksa üretemez → hammadde uyarısı
-    T += 31 * MIN;
+    expect(f.cycleMs).toBe(180_000); // 30 "dakikalık" döngü = 3 gerçek dakika
+    T += 181_000;
     await req(A, 'GET', '/api/industry');
     expect(await inv('bugday')).toBe(0);
     expect((await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.id === farm).starved).toBe(true);
-    expect((await req(A, 'POST', '/api/goods/buy', { sku: 'gubre', qty: 5 })).status).toBe(200);
-    T += 60 * MIN;
+    expect((await req(A, 'POST', '/api/goods/buy', { sku: 'gubre', qty: f.inputs[0].qty * 2 + 1e-6 })).status).toBe(200);
+    T += 360_000;
     await req(A, 'GET', '/api/industry');
     const per = f.output.perCycle;
     expect(await inv('bugday')).toBeCloseTo(per * 2, 6);
@@ -452,11 +453,11 @@ describe('A5: tesisler, üretim zinciri, dünya pazarı, Ar-Ge', () => {
     expect((await req(A, 'POST', `/api/facilities/${farm}/pause`)).status).toBe(200);
     const r = await req(A, 'POST', '/api/facilities', { sectorId: 'un-fabrikasi' });
     mill = r.body.id;
-    T += 10 * MIN + 1000;
+    T += 31_000;
     const spec = (await req(A, 'GET', '/api/industry')).body.facilities.find((x: any) => x.id === mill);
     expect((await req(A, 'POST', '/api/goods/buy', { sku: 'bugday', qty: Math.ceil(spec.inputs[0].qty * 2.5) })).status).toBe(200);
     const wheat0 = await inv('bugday');
-    T += 15 * MIN * 3;
+    T += 90_000 * 3;
     await req(A, 'GET', '/api/industry');
     const o = (await req(A, 'GET', '/api/industry')).body;
     const m = o.facilities.find((x: any) => x.id === mill);
@@ -486,7 +487,7 @@ describe('A5: tesisler, üretim zinciri, dünya pazarı, Ar-Ge', () => {
   it('IND-04 hizmet sektörü (rent a car) üretimini anında satar; günlük gider ve amortisman günde bir kez', async () => {
     rac = (await req(A, 'POST', '/api/facilities', { sectorId: 'rent-a-car' })).body.id;
     await req(A, 'POST', '/api/goods/buy', { sku: 'akaryakit', qty: 5 });
-    T += 10 * MIN + 1000;
+    T += 31_000;
     await req(A, 'GET', '/api/industry');
     const before = (await db.query(`SELECT count(*)::int n FROM journal_entries WHERE company_id=$1 AND source='goods-sale' AND description LIKE '%Araç kiralama%'`, [coA])).rows[0].n;
     T += 30 * MIN;
@@ -551,9 +552,9 @@ describe('A5 otomasyon', () => {
     const id = r.body.id;
     expect((await req(A, 'POST', `/api/facilities/${id}/automation`, { autoBuy: true, autoSell: true })).body).toEqual({ autoBuy: true, autoSell: true });
     expect((await req(B, 'POST', `/api/facilities/${id}/automation`, { autoBuy: false })).status).toBe(404);
-    T += 10 * MIN + 1000;
+    T += 31_000;
     await req(A, 'GET', '/api/industry');
-    T += 45 * MIN;
+    T += 270_000;
     const o = (await req(A, 'GET', '/api/industry')).body;
     const f = o.facilities.find((x: any) => x.id === id);
     expect(f.produced).toBeCloseTo(f.output.perCycle * 3, 6);
