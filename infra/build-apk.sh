@@ -11,6 +11,13 @@ SDK=/opt/android-sdk
 OUT=/opt/muteahhit-apk
 WORK=/opt/muteahhit-apk/build
 export DEBIAN_FRONTEND=noninteractive
+# Derleme çıktısı oyun sunucusunun okuyabildiği yere de yazılır (durum /api/app-info üzerinden izlenir)
+mkdir -p "$OUT"
+LOG="$OUT/derleme.log"
+: > "$LOG"; chmod 644 "$LOG"
+exec > >(tee -a "$LOG") 2>&1
+echo "$(date -Is) derleme başladı: $GAME_URL"
+trap 'echo "$(date -Is) DERLEME HATASI (satır $LINENO, kod $?)"' ERR
 
 echo "==> Java 21 ve araçlar"
 apt-get install -y openjdk-21-jdk-headless unzip imagemagick >/dev/null
@@ -68,3 +75,4 @@ build_variant "$WORK" com.muteahhit.globalempire "Müteahhit" "$GAME_URL" Muteah
 # Yönetici uygulaması: aynı sunucunun /yonetim adresini açar (dikey/yatay serbest, ayrı simge rengi). Oyun APK'sı hazır olduktan sonra derlenir;
 # hata verirse oyun uygulaması etkilenmez.
 build_variant "$OUT/build-yonetim" com.muteahhit.yonetim "Müteahhit Yönetim" "${GAME_URL%/}/yonetim" MuteahhitYonetim.apk free 35 || echo "Yönetici uygulaması derlenemedi (oyun uygulaması hazır)"
+echo "$(date -Is) derleme bitti"
