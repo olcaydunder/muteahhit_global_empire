@@ -24,6 +24,7 @@ export function validateRegistration(b: any) {
 
 export async function register(db: Db, b: any, ua?: string) {
   const v = validateRegistration(b);
+  if (/^npc[_-]/i.test(v.username) || /@npc\.invalid$/i.test(v.email)) throw new DomainError('VALIDATION', 'Bu kullanıcı adı yapay şirketlere ayrılmıştır', 400, { username: 'Ayrılmış ad' });
   const hash = await hashPassword(v.password);
   try {
     const r = await db.query('INSERT INTO accounts(email,username,password_hash,kvkk_accepted_at) VALUES ($1,$2,$3,$4) RETURNING id,username', [v.email, v.username, hash, b?.kvkk === true ? new Date() : null]);

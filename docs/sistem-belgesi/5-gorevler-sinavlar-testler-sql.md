@@ -875,7 +875,7 @@ Açtığı işletmeler: — · Avantaj: Tarla ve bahçe hasadın %10 artar.
 
 ## 13. Testler
 
-vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (79):
+vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (84):
 
 - AUTH-01 kayıt, tekrar kayıt, hatalı giriş, oturum
 - CSRF başlığı olmadan durum değiştiren istek reddedilir
@@ -956,10 +956,15 @@ vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Enteg
 - FIN-04 veritabanı dengesiz fişi, başka şirketin fişine satırı ve tanımsız hesabı reddeder; defter değiştirilemez
 - SEC-06 hız sınırı paylaşımlı (veritabanı) ve sahte X-Forwarded-For başlığıyla atlatılamaz
 - JOB-03 bir arka plan işi hata verse de diğer işler aynı turda çalışır; durum ucu hata metni sızdırmaz
+- NPC-01 NPC şirketler etiketli kurulur, tekrar kurulmaz, giriş yapamaz; oyuncu NPC adı/kullanıcı adı alamaz
+- NPC-02 NPC hamleleri gerçek kurallarla işler: ihale teklifi geçerli aralıkta, mal alıp mezata koyar, defter dengeli
+- NPC-03 NPC, oyuncu ilanına yalnız piyasa değerinin altındaki tavanına kadar teklif verir; pahalı ilana vermez
+- NPC-04 npcTick sırası gelen NPC\
+- NPC-05 sıralama, ödül, lig ve dünya sırası yalnız gerçek oyuncular arasında; dünya akışı NPC\
 
 Alan kuralı test dosyaları: domain.test.ts
 
-Son çalıştırma: 2 Aralık 2026, 102/102 test geçti (vitest, PostgreSQL 16). Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
+Son çalıştırma: 2 Aralık 2026, 107/107 test geçti (vitest, PostgreSQL 16). Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
 
 ## Ek A. Migration SQL dosyaları (tam metin)
 
@@ -1886,6 +1891,36 @@ CREATE INDEX rate_limits_reset ON rate_limits(reset_at);
 -- 5) Otomatik satışta adil sıra: en uzun süredir işlenmeyen proje önce
 ALTER TABLE projects ADD COLUMN auto_checked_at timestamptz;
 CREATE INDEX projects_auto_sales_idx ON projects(auto_checked_at NULLS FIRST, id) WHERE auto_sales AND status IN ('ready','completed');
+```
+
+### 015_canli_dunya.sql
+
+```sql
+-- Canlı dünya: etiketli NPC şirketler ve dünya haber akışı. Yalnız ekleme.
+ALTER TABLE accounts ADD COLUMN is_npc boolean NOT NULL DEFAULT false;
+ALTER TABLE companies ADD COLUMN is_npc boolean NOT NULL DEFAULT false;
+
+CREATE TABLE npc_state (
+  company_id uuid PRIMARY KEY REFERENCES companies(id),
+  profile text NOT NULL,
+  next_act_at timestamptz NOT NULL,
+  actions int NOT NULL DEFAULT 0,
+  last_action text,
+  last_fund_day int NOT NULL DEFAULT -1,
+  injected bigint NOT NULL DEFAULT 0, -- sistemin verdiği toplam sermaye desteği (kuruş)
+  swept bigint NOT NULL DEFAULT 0     -- tavan aşımı nedeniyle sistemden çekilen toplam (kuruş)
+);
+CREATE INDEX npc_state_due ON npc_state(next_act_at);
+
+CREATE TABLE world_events (
+  id bigserial PRIMARY KEY,
+  world_id text NOT NULL REFERENCES worlds(id),
+  company_id uuid NOT NULL REFERENCES companies(id),
+  kind text NOT NULL,
+  text text NOT NULL,
+  at timestamptz NOT NULL
+);
+CREATE INDEX world_events_at ON world_events(world_id, id DESC);
 ```
 
 

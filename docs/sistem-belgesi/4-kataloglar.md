@@ -64,6 +64,51 @@
 | mimar | Mimar | Ruhsat süresini ve proje bedelini düşürür. | 320000 (3.200 ₺) |
 | santiye | Şantiye şefi | İnşaatı hızlandırır ve kaliteyi yükseltir. | 300000 (3.000 ₺) |
 
+### NPC_COMPANIES — NPC şirketler (40)
+
+| n | name | shortName | username | email | profile | color | reputation | delivered |
+|---|---|---|---|---|---|---|---|---|
+| 1 | [NPC] Karatepe Yapı | KARA | npc_01 | npc-01@npc.invalid | temkinli | #5b8def | 50 | 0 |
+| 2 | [NPC] Bozkır İnşaat | BOZK | npc_02 | npc-02@npc.invalid | agresif | #3ccf8e | 55 | 1 |
+| 3 | [NPC] Yedigöl Taahhüt | YEDI | npc_03 | npc-03@npc.invalid | ihaleci | #e7a84a | 60 | 2 |
+| 4 | [NPC] Çınaraltı Yapı | ÇINA | npc_04 | npc-04@npc.invalid | temkinli | #f16b70 | 65 | 3 |
+| 5 | [NPC] Demirkapı İnşaat | DEMI | npc_05 | npc-05@npc.invalid | ihaleci | #a78bfa | 70 | 4 |
+| 6 | [NPC] Akçaağaç Gayrimenkul | AKÇA | npc_06 | npc-06@npc.invalid | arsaci | #2dd4bf | 50 | 0 |
+| 7 | [NPC] Gökova Yapı | GÖKO | npc_07 | npc-07@npc.invalid | agresif | #f472b6 | 55 | 1 |
+| 8 | [NPC] Sarıkaya Taahhüt | SARI | npc_08 | npc-08@npc.invalid | ihaleci | #94a3b8 | 60 | 2 |
+| 9 | [NPC] Ilgaz İnşaat | ILGA | npc_09 | npc-09@npc.invalid | temkinli | #5b8def | 65 | 3 |
+| 10 | [NPC] Zeytinli Yapı | ZEYT | npc_10 | npc-10@npc.invalid | arsaci | #3ccf8e | 70 | 4 |
+| 11 | [NPC] Kumluca Ticaret | KUML | npc_11 | npc-11@npc.invalid | tuccar | #e7a84a | 50 | 0 |
+| 12 | [NPC] Aladağ Yapı | ALAD | npc_12 | npc-12@npc.invalid | agresif | #f16b70 | 55 | 1 |
+| 13 | [NPC] Taşköprü İnşaat | TAŞK | npc_13 | npc-13@npc.invalid | ihaleci | #a78bfa | 60 | 2 |
+| 14 | [NPC] Yeşilırmak Taahhüt | YEŞI | npc_14 | npc-14@npc.invalid | ihaleci | #2dd4bf | 65 | 3 |
+| 15 | [NPC] Kızılkaya Yapı | KIZI | npc_15 | npc-15@npc.invalid | temkinli | #f472b6 | 70 | 4 |
+| 16 | [NPC] Dereboyu İnşaat | DERE | npc_16 | npc-16@npc.invalid | agresif | #94a3b8 | 50 | 0 |
+| 17 | [NPC] Poyraz Ticaret | POYR | npc_17 | npc-17@npc.invalid | tuccar | #5b8def | 55 | 1 |
+| 18 | [NPC] Lodos Yapı | LODO | npc_18 | npc-18@npc.invalid | temkinli | #3ccf8e | 60 | 2 |
+| 19 | [NPC] Karayel İnşaat | KARA | npc_19 | npc-19@npc.invalid | ihaleci | #e7a84a | 65 | 3 |
+| 20 | [NPC] Meltem Gayrimenkul | MELT | npc_20 | npc-20@npc.invalid | arsaci | #f16b70 | 70 | 4 |
+| 21 | [NPC] Bereket Tarım Ticaret | BERE | npc_21 | npc-21@npc.invalid | tuccar | #a78bfa | 50 | 0 |
+| 22 | [NPC] Harman Yapı | HARM | npc_22 | npc-22@npc.invalid | temkinli | #2dd4bf | 55 | 1 |
+| 23 | [NPC] Çamlıbel İnşaat | ÇAML | npc_23 | npc-23@npc.invalid | agresif | #f472b6 | 60 | 2 |
+| 24 | [NPC] Sütlüce Ticaret | SÜTL | npc_24 | npc-24@npc.invalid | tuccar | #94a3b8 | 65 | 3 |
+| 25 | [NPC] Uzunyol Ticaret | UZUN | npc_25 | npc-25@npc.invalid | tuccar | #5b8def | 70 | 4 |
+| 26 | [NPC] Ağaçlı Yapı | AĞAÇ | npc_26 | npc-26@npc.invalid | arsaci | #3ccf8e | 50 | 0 |
+| 27 | [NPC] Tuna Taahhüt | TUNA | npc_27 | npc-27@npc.invalid | ihaleci | #e7a84a | 55 | 1 |
+| 28 | [NPC] Kıyıköy İnşaat | KIYI | npc_28 | npc-28@npc.invalid | temkinli | #f16b70 | 60 | 2 |
+| 29 | [NPC] Yaylacık Yapı | YAYL | npc_29 | npc-29@npc.invalid | arsaci | #a78bfa | 65 | 3 |
+| 30 | [NPC] Gediz Yapı | GEDI | npc_30 | npc-30@npc.invalid | agresif | #2dd4bf | 70 | 4 |
+| 31 | [NPC] Menderes İnşaat | MEND | npc_31 | npc-31@npc.invalid | ihaleci | #f472b6 | 50 | 0 |
+| 32 | [NPC] Fırtına Taahhüt | FIRT | npc_32 | npc-32@npc.invalid | agresif | #94a3b8 | 55 | 1 |
+| 33 | [NPC] Derebağ Ticaret | DERE | npc_33 | npc-33@npc.invalid | tuccar | #5b8def | 60 | 2 |
+| 34 | [NPC] Kuzeyyıldızı Yapı | KUZE | npc_34 | npc-34@npc.invalid | temkinli | #3ccf8e | 65 | 3 |
+| 35 | [NPC] Altınova Gayrimenkul | ALTI | npc_35 | npc-35@npc.invalid | arsaci | #e7a84a | 70 | 4 |
+| 36 | [NPC] Sarmaşık Yapı | SARM | npc_36 | npc-36@npc.invalid | temkinli | #f16b70 | 50 | 0 |
+| 37 | [NPC] Kervan Ticaret | KERV | npc_37 | npc-37@npc.invalid | tuccar | #a78bfa | 55 | 1 |
+| 38 | [NPC] Dorukkent İnşaat | DORU | npc_38 | npc-38@npc.invalid | ihaleci | #2dd4bf | 60 | 2 |
+| 39 | [NPC] Ovacık Tarım Ticaret | OVAC | npc_39 | npc-39@npc.invalid | tuccar | #f472b6 | 65 | 3 |
+| 40 | [NPC] Yakamoz Yapı | YAKA | npc_40 | npc-40@npc.invalid | agresif | #94a3b8 | 70 | 4 |
+
 ### BANKS — 10 kurgusal banka
 
 | id | name | short | color | motto | kind | minScore | baseRate | spread | maxAmount | terms | feePct | earlyPct | note | specialty |

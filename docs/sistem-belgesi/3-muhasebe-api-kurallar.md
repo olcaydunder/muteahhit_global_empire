@@ -50,12 +50,12 @@ Kaynak koddan otomatik çıkarıldı: her `source` değeri, yazıldığı dosya 
 
 | source | dosya | hesaplar |
 |---|---|---|
-| `bond` | a6.ts:168 | B 126 Verilen teminatlar · A 100 Nakit ve banka |
-| `bond-adjust` | a6.ts:169 | B 100 Nakit ve banka · A 126 Verilen teminatlar |
-| `bond-refund` | a6.ts:100, a6.ts:186, contracts.ts:35 | B 100 Nakit ve banka · A 126 Verilen teminatlar |
-| `branch-open` | a6.ts:48 | B 637 Şube açılış gideri · A 100 Nakit ve banka |
-| `cogs` | game.ts:597 | B 620 Satılan gayrimenkul maliyeti · A 152 Tamamlanmış gayrimenkul stoku |
-| `complete` | game.ts:251 | B 152 Tamamlanmış gayrimenkul stoku · A 151 Devam eden proje maliyeti |
+| `bond` | a6.ts:170 | B 126 Verilen teminatlar · A 100 Nakit ve banka |
+| `bond-adjust` | a6.ts:171 | B 100 Nakit ve banka · A 126 Verilen teminatlar |
+| `bond-refund` | a6.ts:101, a6.ts:188, contracts.ts:35 | B 100 Nakit ve banka · A 126 Verilen teminatlar |
+| `branch-open` | a6.ts:49 | B 637 Şube açılış gideri · A 100 Nakit ve banka |
+| `cogs` | game.ts:602 | B 620 Satılan gayrimenkul maliyeti · A 152 Tamamlanmış gayrimenkul stoku |
+| `complete` | game.ts:254 | B 152 Tamamlanmış gayrimenkul stoku · A 151 Devam eden proje maliyeti |
 | `contract-cost` | contracts.ts:29 | B 622 Taahhüt maliyeti |
 | `contract-revenue` | contracts.ts:26 | B 100 Nakit ve banka · A 604 Taahhüt (ihale) geliri |
 | `depreciation` | production.ts:128 | B 636 Amortisman · A 254 Tesis ve makineler |
@@ -69,9 +69,9 @@ Kaynak koddan otomatik çıkarıldı: her `source` değeri, yazıldığı dosya 
 | `goods-buy` | a5.ts:239 | B 153 Hammadde ve mamul stoku · A 100 Nakit ve banka |
 | `goods-cogs` | production.ts:46 | B 621 Satılan ürün maliyeti · A 153 Hammadde ve mamul stoku |
 | `goods-sale` | production.ts:45 | B 100 Nakit ve banka · A 603 Ürün ve hizmet satış geliri |
-| `hakedis` | game.ts:214, game.ts:216 | B 151 Devam eden proje maliyeti · A 100 Nakit ve banka · A 320 Ticari borç (hakediş) |
-| `interest` | game.ts:155 | B 660 Finansman gideri |
-| `interest-pay` | game.ts:656 | B 381 Faiz borcu · A 100 Nakit ve banka |
+| `hakedis` | game.ts:217, game.ts:219 | B 151 Devam eden proje maliyeti · A 100 Nakit ve banka · A 320 Ticari borç (hakediş) |
+| `interest` | game.ts:158 | B 660 Finansman gideri |
+| `interest-pay` | game.ts:661 | B 381 Faiz borcu · A 100 Nakit ve banka |
 | `kasko` | garagecore.ts:22 | B 635 İşletme giderleri · A 100 Nakit ve banka |
 | `kasko-muafiyet` | garagecore.ts:36 | B 635 İşletme giderleri · A 100 Nakit ve banka |
 | `land-crop-loss` | landcore.ts:147 | B 635 İşletme giderleri · A 154 Ekili ürün (yetişen tarımsal üretim) |
@@ -80,34 +80,36 @@ Kaynak koddan otomatik çıkarıldı: her `source` değeri, yazıldığı dosya 
 | `land-harvest` | land.ts:249, land.ts:262 | B 153 Hammadde ve mamul stoku · A 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
 | `land-plant` | land.ts:209 | B 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
 | `land-rent` | landcore.ts:129, landcore.ts:179 | B 638 Hazine arazisi kira gideri · A 100 Nakit ve banka |
-| `land-to-wip` | game.ts:402 | B 151 Devam eden proje maliyeti · A 150 Arsa varlıkları |
-| `loan-draw` | bank.ts:78, game.ts:638 | B 100 Nakit ve banka · A 300 Banka kredisi |
-| `loan-early-fee` | bank.ts:105, game.ts:664 | B 660 Finansman gideri · A 100 Nakit ve banka |
+| `land-to-wip` | game.ts:407 | B 151 Devam eden proje maliyeti · A 150 Arsa varlıkları |
+| `loan-draw` | bank.ts:78, game.ts:643 | B 100 Nakit ve banka · A 300 Banka kredisi |
+| `loan-early-fee` | bank.ts:105, game.ts:669 | B 660 Finansman gideri · A 100 Nakit ve banka |
 | `loan-fee` | bank.ts:79 | B 660 Finansman gideri · A 100 Nakit ve banka |
 | `loan-installment` | bankcore.ts:30, bankcore.ts:59 | B 300 Banka kredisi · A 100 Nakit ve banka |
-| `loan-repay` | bank.ts:104, game.ts:662 | B 300 Banka kredisi · A 100 Nakit ve banka |
-| `market-buy` | a4.ts:208 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
-| `market-sell` | a4.ts:212 |  |
-| `mezat-alis` | mezat.ts:186 | A 127 Mezat teklif emaneti |
-| `mezat-iade` | mezat.ts:109 | B 100 Nakit ve banka · A 127 Mezat teklif emaneti |
-| `mezat-satis` | mezat.ts:198 |  |
-| `mezat-teklif` | mezat.ts:134 | B 127 Mezat teklif emaneti · A 100 Nakit ve banka |
-| `opening` | game.ts:110 | B 100 Nakit ve banka · A 500 Özkaynak (sermaye) |
-| `overhead` | game.ts:143, game.ts:145 | B 632 Genel yönetim gideri · A 100 Nakit ve banka · A 320 Ticari borç (hakediş) |
-| `parcel-buy` | game.ts:271 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
-| `payable-pay` | game.ts:684 | B 320 Ticari borç (hakediş) · A 100 Nakit ve banka |
-| `permit` | game.ts:383 | B 151 Devam eden proje maliyeti · A 100 Nakit ve banka |
+| `loan-repay` | bank.ts:104, game.ts:667 | B 300 Banka kredisi · A 100 Nakit ve banka |
+| `market-buy` | a4.ts:210 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
+| `market-sell` | a4.ts:214 |  |
+| `mezat-alis` | mezat.ts:188 | A 127 Mezat teklif emaneti |
+| `mezat-iade` | mezat.ts:111 | B 100 Nakit ve banka · A 127 Mezat teklif emaneti |
+| `mezat-satis` | mezat.ts:200 |  |
+| `mezat-teklif` | mezat.ts:136 | B 127 Mezat teklif emaneti · A 100 Nakit ve banka |
+| `npc-cekis` | npc.ts:83 | B 500 Özkaynak (sermaye) · A 100 Nakit ve banka |
+| `npc-sermaye` | npc.ts:79 | B 100 Nakit ve banka · A 500 Özkaynak (sermaye) |
+| `opening` | game.ts:112 | B 100 Nakit ve banka · A 500 Özkaynak (sermaye) |
+| `overhead` | game.ts:146, game.ts:148 | B 632 Genel yönetim gideri · A 100 Nakit ve banka · A 320 Ticari borç (hakediş) |
+| `parcel-buy` | game.ts:275 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
+| `payable-pay` | game.ts:689 | B 320 Ticari borç (hakediş) · A 100 Nakit ve banka |
+| `permit` | game.ts:388 | B 151 Devam eden proje maliyeti · A 100 Nakit ve banka |
 | `quest` | quests.ts:107 | B 100 Nakit ve banka · A 605 Ödül ve görev gelirleri |
-| `ranking-prize` | stats.ts:118 | B 100 Nakit ve banka · A 605 Ödül ve görev gelirleri |
-| `rent` | game.ts:128 | B 100 Nakit ve banka · A 601 Kira geliri |
+| `ranking-prize` | stats.ts:122 | B 100 Nakit ve banka · A 605 Ödül ve görev gelirleri |
+| `rent` | game.ts:131 | B 100 Nakit ve banka · A 601 Kira geliri |
 | `research` | a5.ts:204 | B 750 Ar-Ge gideri · A 100 Nakit ve banka |
-| `salary` | a4.ts:52, game.ts:135 | B 633 Personel maaşları · A 100 Nakit ve banka |
-| `sale` | game.ts:596 | B 100 Nakit ve banka · A 600 Satış geliri |
-| `severance` | a4.ts:66 | B 633 Personel maaşları |
+| `salary` | a4.ts:53, game.ts:138 | B 633 Personel maaşları · A 100 Nakit ve banka |
+| `sale` | game.ts:601 | B 100 Nakit ve banka · A 600 Satış geliri |
+| `severance` | a4.ts:67 | B 633 Personel maaşları |
 | `stray-food` | straycore.ts:14, straycore.ts:19 | B 689 Bağış ve sosyal sorumluluk giderleri · A 153 Hammadde ve mamul stoku · A 100 Nakit ve banka |
-| `stray-station` | exams.ts:223 | B 689 Bağış ve sosyal sorumluluk giderleri · A 100 Nakit ve banka |
-| `stray-treat` | exams.ts:204 | B 689 Bağış ve sosyal sorumluluk giderleri · A 100 Nakit ve banka |
-| `tax` | game.ts:598 | B 691 Oyun içi vergi gideri · A 100 Nakit ve banka |
+| `stray-station` | exams.ts:225 | B 689 Bağış ve sosyal sorumluluk giderleri · A 100 Nakit ve banka |
+| `stray-treat` | exams.ts:206 | B 689 Bağış ve sosyal sorumluluk giderleri · A 100 Nakit ve banka |
+| `tax` | game.ts:603 | B 691 Oyun içi vergi gideri · A 100 Nakit ve banka |
 | `vehicle-buy` | garage.ts:58, garage.ts:76 | B 256 Taşıtlar · A 100 Nakit ve banka |
 | `vehicle-rent` | garagecore.ts:27 | B 100 Nakit ve banka · B 635 İşletme giderleri · A 601 Kira geliri |
 | `vehicle-repair` | garage.ts:91 | B 256 Taşıtlar · A 100 Nakit ve banka |
@@ -120,7 +122,7 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | yöntem | yol | giriş | çağrılan fonksiyon |
 |---|---|---|---|
 | GET | `/api/health` | açık |  |
-| GET | `/api/health/jobs` | açık |  |
+| GET | `/api/health/jobs` | açık | `npcStats` |
 | POST | `/api/auth/register` | açık | `rateLimit` |
 | POST | `/api/auth/login` | açık | `rateLimit` |
 | POST | `/api/auth/logout` | açık | `logout` |
@@ -147,6 +149,7 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | POST | `/api/gold/trade` | gerekli | `BK.goldTrade` |
 | GET | `/api/dashboard` | gerekli | `ST.dashboard` |
 | GET | `/api/rankings` | gerekli | `ST.rankings` |
+| GET | `/api/world/feed` | gerekli | `worldFeed` |
 | GET | `/api/exams` | gerekli | `EX.examsOverview` |
 | POST | `/api/exams/start` | gerekli | `EX.startExam` |
 | POST | `/api/exams/:id/submit` | gerekli | `EX.submitExam` |
@@ -238,7 +241,7 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | GET | `/api/account/export` | gerekli |  |
 | POST | `/api/account/delete` | gerekli |  |
 
-Toplam 118 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=bank.ts, ST=stats.ts, GR=garage.ts, MZ=mezat.ts, EX=exams.ts (app.ts içindeki içe aktarma adlarıdır).
+Toplam 119 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=bank.ts, ST=stats.ts, GR=garage.ts, MZ=mezat.ts, EX=exams.ts (app.ts içindeki içe aktarma adlarıdır).
 
 ## 9. Oyun kuralı sabitleri
 
@@ -465,6 +468,42 @@ Toplam 118 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=b
 | parcel | Arsa / arazi | 🗺 | Boş arsa ve arazilerin. Alıcının o ülkede şubesi olmalı. |
 | project | Yarım kalmış inşaat | 🏗 | İnşaatı süren projen; alan kişi kaldığı yerden devam eder. Ödenmemiş hakedişi olan proje satılamaz. |
 | vehicle | Araç | 🚗 | Garajındaki araçlar (kirada olmayan). |
+
+### NPC — NPC şirket sınırları
+
+| anahtar | değer |
+|---|---|
+| defaultCount | 40 |
+| actEveryMin | `[5,14]` |
+| batch | 2 |
+| cashFloor | 1000000000 |
+| topUpTo | 3000000000 |
+| cashCeiling | 15000000000 |
+| sweepTo | 10000000000 |
+| maxPendingBids | 2 |
+| maxActiveContracts | 2 |
+| maxActiveAuctions | 3 |
+| lotBudgetPct | `[0.01,0.04]` |
+| goodsStart | `[1.1,1.13]` |
+| goodsBuyNow | `[1.14,1.18]` |
+| goodsCap | `[0.8,0.96]` |
+| vehicleCap | `[0.8,0.9]` |
+| parcelCap | `[0.68,0.82]` |
+| parcelAuctionMaxPrice | 800000000 |
+| maxOwnedParcels | 3 |
+| landBudgetPct | 0.2 |
+| landMarkup | `[1.04,1.18]` |
+| noBidLastSec | 90 |
+
+### NPC_WEIGHTS — NPC profil ağırlıkları
+
+| id | tender | goods | bid | land | bidRange |
+|---|---|---|---|---|---|
+| temkinli | 3 | 2 | 2 | 1 | `[0.98,1.08]` |
+| agresif | 3 | 2 | 4 | 2 | `[0.86,0.98]` |
+| ihaleci | 7 | 1 | 1 | 0 | `[0.9,1.02]` |
+| tuccar | 1 | 5 | 4 | 0 | `[0.95,1.06]` |
+| arsaci | 1 | 1 | 2 | 5 | `[0.96,1.07]` |
 
 ### EXAM — Meslek sınavı
 

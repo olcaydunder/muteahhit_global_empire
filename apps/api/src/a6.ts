@@ -1,6 +1,7 @@
 /**
  * A6: 30 ülke, şube açma (ülke bazlı itibar ve başlangıç limitleri) ve kamu ihaleleri.
  */
+import { feed } from './worldfeed';
 import {
   ACCOUNTS, COUNTRIES, COUNTRY, DomainError, TENDER, bidValidity, openTendersFor, bondOf, branchLimits, cityOfCountry, contractCostFactor, makeTender,
 } from '@mge/domain';
@@ -111,6 +112,7 @@ export async function closeTenders(ctx: Ctx) {
       const contractCost = Math.round(Number(t.real_cost) * contractCostFactor(site));
       await c.query(`UPDATE tenders SET status='awarded', winner_company_id=$2, winning_bid=$3, contract_cost=$4, started_at=$5, bid_count=$6 WHERE id=$1`,
         [t.id, winner.company_id, winner.amount, contractCost, new Date(at), bids.length]);
+      await feed(c, winner.company_id, 'ihale', `"${t.name}" ihalesini ${bids.length} teklif arasından kazandı (${Math.round(Number(winner.amount) / 100).toLocaleString('tr-TR')} ₺)`, at);
     });
   }
 }

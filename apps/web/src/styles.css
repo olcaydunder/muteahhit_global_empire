@@ -757,3 +757,19 @@ ol.lb li i { display: inline-block; width: 10px; height: 10px; border-radius: 3p
 ol.lb li b { float: right; }
 @media (prefers-reduced-motion: reduce) { .profico, .strayico, .pawrain, .prof.grad::after, .confetti i { animation: none !important; } }
 @media (max-width: 600px) { .examnav { grid-template-columns: 1fr 1fr; } .qgrid { grid-column: 1 / -1; order: 3; } .examres { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+
+/* ===================== dünya akışı ve NPC rozeti ===================== */
+.worldfeed .hrow h3 { display: flex; align-items: center; gap: 8px; }
+.livedot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 #3ccf8e88; animation: mgeLive 1.8s ease-out infinite; }
+@keyframes mgeLive { 0% { box-shadow: 0 0 0 0 #3ccf8e88; } 100% { box-shadow: 0 0 0 9px #3ccf8e00; } }
+.feedlist { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; max-height: 300px; overflow: auto; }
+.feeditem { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: start; font-size: 13px; padding: 5px 6px; border-radius: 8px; animation: mgeSlide .35s ease both; }
+.feeditem:nth-child(odd) { background: #ffffff06; }
+.feedtext .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+.npcbadge { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .5px; padding: 1px 5px; margin-left: 5px; border-radius: 4px; border: 1px solid var(--line2); color: var(--muted); vertical-align: 1px; }
+.npc-toggle { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+@media (prefers-reduced-motion: reduce) { .livedot, .feeditem { animation: none !important; } }
+.worldfeed .hrow label, .npc-toggle { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.worldfeed input[type=checkbox], .npc-toggle input[type=checkbox] { width: auto; margin: 0; }
+.npc-toggle { white-space: normal; }
+.worldfeed .feedlist { max-height: 210px; }

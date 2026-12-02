@@ -171,6 +171,13 @@ Açılış ekranında yükselen şehir, vinç ve aşamalı yükleme çubuğu var
   - Mama ve su istasyonu: kurulumu 30.000 ₺, her oyun günü 5 kg mama kendiliğinden konur, en çok 30 istasyon.
   - Her 25 iyilik puanı şirkete +1 itibar kazandırır. En çok hayvan doyuranların sıralaması da var.
 
+## 9b. Canlı dünya (NPC şirketler ve dünya akışı)
+- **40 yapay (NPC) şirket:** adlarında her zaman `[NPC]` yazar. Oyuncularla aynı kurallarla ihaleye teklif verir, dünya pazarından mal alıp mezata koyar, oyuncu ilanlarına piyasa değerinin altında teklif verir, arsa alıp arsa pazarına koyar.
+- NPC'ler ödül, lig ve sohbete katılmaz; oyuncunun teklifini göremez; mezatta son 90 saniyede teklif vermez.
+- **Dünya akışı:** Genel ekranında ihale kazananlar, teslim edilen projeler, mezat ve arsa hareketleri canlı listelenir; oyuncu ve NPC sayısı ayrı gösterilir.
+- Dünya sırası ve ödüller yalnız gerçek oyuncular arasında hesaplanır.
+- Ayrıntı: `docs/canli-dunya.md`.
+
 ## 10. Sosyal ve bağlılık
 - Arkadaşlık, özel mesaj, dünya sohbeti, engelleme ve şikâyet.
 - Günlük giriş ödülü, günlük görevler, 20 başarım, haftalık lig ve ödülleri.

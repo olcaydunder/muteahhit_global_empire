@@ -2,11 +2,11 @@
 
 ## 4. Veritabanı şeması (tablo tablo)
 
-Toplam **64 tablo**, 14 migration (001_init.sql … 014_defter_butunlugu.sql). Şema PostgreSQL 16; `gen_random_uuid()` kullanılır.
+Toplam **66 tablo**, 15 migration (001_init.sql … 015_canli_dunya.sql). Şema PostgreSQL 16; `gen_random_uuid()` kullanılır.
 
 | tablo | oluşturan migration | amaç |
 |---|---|---|
-| `account_codes` | 014_defter_butunlugu.sql |  |
+| `account_codes` | 014_defter_butunlugu.sql | Hesap planı: defter satırları yalnız bu kodlara yazılabilir (domain hesap planıyla açılışta eşitlenir). |
 | `accounts` | 001_init.sql | Oyuncu hesabı: e-posta, kullanıcı adı, argon2id parola özeti, son görülme (sen yokken özeti için). |
 | `achievements` | 006_sosyal.sql | Kazanılan başarımlar. |
 | `auction_bids` | 012_mezat_garaj.sql | Mezat teklifleri (emanete alınan tutar). |
@@ -44,6 +44,7 @@ Toplam **64 tablo**, 14 migration (001_init.sql … 014_defter_butunlugu.sql). �
 | `messages` | 006_sosyal.sql | Özel mesajlar ve dünya sohbeti. |
 | `mission_claims` | 006_sosyal.sql | Günlük görev ödülü alımları. |
 | `notifications` | 001_init.sql | Bildirimler (önem, mesaj, ilgili ekran, tekrar önleme anahtarı). |
+| `npc_state` | 015_canli_dunya.sql | NPC şirketlerin durumu: profil, sıradaki hamle zamanı, hamle sayısı, son hamle, sistemden aldığı/verdiği toplam nakit. |
 | `oauth_identities` | 007_hesap_kvkk.sql | Google/Facebook hesap bağları (sağlayıcı + dış kimlik → hesap). |
 | `parcel_offers` | 001_init.sql | Arsa pazarlık teklifleri (oyuncu teklifi, satıcı karşı teklifi). |
 | `parcels` | 001_init.sql | Parseller: sahip, alan, geometri, imar durumu, toprak sınıfı, sulama, bahçe/ağaç, hazine/mera durumu, fiyat. |
@@ -54,7 +55,7 @@ Toplam **64 tablo**, 14 migration (001_init.sql … 014_defter_butunlugu.sql). �
 | `quest_claims` | 008_gorev_defteri.sql | Görev defteri ödül alımları. |
 | `ranking_awards` | 011_finans.sql | Haftalık sıralama ödülleri. |
 | `ranking_weeks_closed` | 011_finans.sql | Ödülü dağıtılmış sıralama haftaları. |
-| `rate_limits` | 014_defter_butunlugu.sql |  |
+| `rate_limits` | 014_defter_butunlugu.sql | Paylaşımlı hız sınırı sayaçları (anahtar, sayı, sıfırlanma zamanı). |
 | `research` | 003_tesisler.sql | Ar-Ge seviyeleri (sektör başına). |
 | `sales_queues` | 001_init.sql | Proje başına müşteri kuyruğu durumu (10 sn’de bir müşteri). |
 | `schema_migrations` | — | Uygulanmış migration dosyaları. |
@@ -68,10 +69,13 @@ Toplam **64 tablo**, 14 migration (001_init.sql … 014_defter_butunlugu.sql). �
 | `units` | 001_init.sql | Daireler: tip, net m², piyasa değeri, maliyet payı, liste fiyatı, durum (stok/satıldı/kirada). |
 | `vehicles` | 012_mezat_garaj.sql | Garajdaki araçlar: model, kondisyon, hasar, kirada mı, kasko, onarımda mı. |
 | `wbs_tasks` | 001_init.sql | Projenin iş kalemleri (hafriyat, kaba, cephe, tesisat, ince, ortak alan): süre, bedel, ilerleme, hakediş. |
+| `world_events` | 015_canli_dunya.sql | Dünya haber akışı: şirketlerin herkese açık hareketleri (7 gün saklanır). |
 | `world_sales` | 003_tesisler.sql | Dünya pazarındaki satış/alış hacmi (arz-talep fiyatı için). |
 | `worlds` | 001_init.sql | Oyun dünyası (şu an tek dünya, WORLD_ID). Oyun zamanı başlangıcı. |
 
 ### `account_codes`
+
+Hesap planı: defter satırları yalnız bu kodlara yazılabilir (domain hesap planıyla açılışta eşitlenir).
 
 | kolon | tür | boş olamaz | varsayılan |
 |---|---|---|---|
@@ -99,6 +103,7 @@ Oyuncu hesabı: e-posta, kullanıcı adı, argon2id parola özeti, son görülme
 | `deleted_at` | timestamp with time zone |  |  |
 | `kvkk_accepted_at` | timestamp with time zone |  |  |
 | `last_seen_at` | timestamp with time zone |  |  |
+| `is_npc` | boolean | evet | false |
 
 Kısıtlar:
 
@@ -268,6 +273,7 @@ Oyuncunun şirketi: ad, kısa ad, renk, itibar, senaryo, ana ülke, kredi puanı
 | `version` | integer | evet | 1 |
 | `credit_score` | integer | evet | 1350 |
 | `goodwill` | integer | evet | 0 |
+| `is_npc` | boolean | evet | false |
 
 Kısıtlar:
 
@@ -1009,6 +1015,30 @@ Ek indeksler:
 
 - `CREATE INDEX notifications_company_idx ON notifications USING btree (company_id, created_at DESC)`
 
+### `npc_state`
+
+NPC şirketlerin durumu: profil, sıradaki hamle zamanı, hamle sayısı, son hamle, sistemden aldığı/verdiği toplam nakit.
+
+| kolon | tür | boş olamaz | varsayılan |
+|---|---|---|---|
+| `company_id` 🔑 | uuid | evet |  |
+| `profile` | text | evet |  |
+| `next_act_at` | timestamp with time zone | evet |  |
+| `actions` | integer | evet | 0 |
+| `last_action` | text |  |  |
+| `last_fund_day` | integer | evet | '-1'::integer |
+| `injected` | bigint | evet | 0 |
+| `swept` | bigint | evet | 0 |
+
+Kısıtlar:
+
+- yabancı anahtar: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- birincil anahtar: `PRIMARY KEY (company_id)`
+
+Ek indeksler:
+
+- `CREATE INDEX npc_state_due ON npc_state USING btree (next_act_at)`
+
 ### `oauth_identities`
 
 Google/Facebook hesap bağları (sağlayıcı + dış kimlik → hesap).
@@ -1283,6 +1313,8 @@ Kısıtlar:
 - birincil anahtar: `PRIMARY KEY (season)`
 
 ### `rate_limits`
+
+Paylaşımlı hız sınırı sayaçları (anahtar, sayı, sıfırlanma zamanı).
 
 | kolon | tür | boş olamaz | varsayılan |
 |---|---|---|---|
@@ -1635,6 +1667,29 @@ Kısıtlar:
 - birincil anahtar: `PRIMARY KEY (id)`
 - tekil: `UNIQUE (project_id, code)`
 
+### `world_events`
+
+Dünya haber akışı: şirketlerin herkese açık hareketleri (7 gün saklanır).
+
+| kolon | tür | boş olamaz | varsayılan |
+|---|---|---|---|
+| `id` 🔑 | bigint | evet | nextval('world_events_id_seq'::regclass) |
+| `world_id` | text | evet |  |
+| `company_id` | uuid | evet |  |
+| `kind` | text | evet |  |
+| `text` | text | evet |  |
+| `at` | timestamp with time zone | evet |  |
+
+Kısıtlar:
+
+- yabancı anahtar: `FOREIGN KEY (company_id) REFERENCES companies(id)`
+- yabancı anahtar: `FOREIGN KEY (world_id) REFERENCES worlds(id)`
+- birincil anahtar: `PRIMARY KEY (id)`
+
+Ek indeksler:
+
+- `CREATE INDEX world_events_at ON world_events USING btree (world_id, id DESC)`
+
 ### `world_sales`
 
 Dünya pazarındaki satış/alış hacmi (arz-talep fiyatı için).
@@ -1725,6 +1780,7 @@ messages.recipient_id → accounts.id  ON DELETE CASCADE
 messages.sender_id → accounts.id  ON DELETE CASCADE
 mission_claims.company_id → companies.id
 notifications.company_id → companies.id
+npc_state.company_id → companies.id
 oauth_identities.account_id → accounts.id  ON DELETE CASCADE
 parcel_offers.company_id → companies.id
 parcel_offers.parcel_id → parcels.id
@@ -1754,6 +1810,8 @@ tenders.world_id → worlds.id
 units.project_id → projects.id
 vehicles.company_id → companies.id
 wbs_tasks.project_id → projects.id
+world_events.company_id → companies.id
+world_events.world_id → worlds.id
 world_sales.world_id → worlds.id
 ```
 

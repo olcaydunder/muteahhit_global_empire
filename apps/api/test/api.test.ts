@@ -1585,3 +1585,129 @@ describe('V2 FAZ 1 — P0 güvenlik ve bütünlük', () => {
     delete J.jobStats.bozukIs;
   });
 });
+
+describe('CANLI DÜNYA — NPC şirketler ve dünya akışı', () => {
+  const P: Client = {};
+  let coP = '';
+  const npcs = async () => (await db.query(`SELECT c.id, c.name, c.account_id, s.profile FROM companies c JOIN npc_state s ON s.company_id=c.id ORDER BY c.name`)).rows;
+  const balanced = async () => expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  it('NPC-01 NPC şirketler etiketli kurulur, tekrar kurulmaz, giriş yapamaz; oyuncu NPC adı/kullanıcı adı alamaz', async () => {
+    const N = await import('../src/npc');
+    expect(await N.ensureNpcs(ctx, 8)).toBe(8);
+    expect(await N.ensureNpcs(ctx, 8)).toBe(0);
+    const list = await npcs();
+    expect(list.length).toBe(8);
+    expect(list.every((n: any) => n.name.startsWith('[NPC] '))).toBe(true);
+    expect((await db.query(`SELECT count(*)::int n FROM companies WHERE is_npc`)).rows[0].n).toBe(8);
+    expect((await db.query(`SELECT count(*)::int n FROM notifications nt JOIN companies c ON c.id=nt.company_id WHERE c.is_npc`)).rows[0].n).toBe(0);
+    const login = await app.inject({ method: 'POST', url: '/api/auth/login', remoteAddress: '10.0.0.81', headers: { 'x-requested-with': 'mge', 'content-type': 'application/json' }, payload: JSON.stringify({ login: 'npc_01', password: '!' }) });
+    expect(login.statusCode).toBe(401);
+    const reg = (u: string, e: string, ip: string) => app.inject({ method: 'POST', url: '/api/auth/register', remoteAddress: ip, headers: { 'x-requested-with': 'mge', 'content-type': 'application/json' }, payload: JSON.stringify({ email: e, username: u, password: 'parola-900' }) });
+    expect((await reg('npc_99', 'sahte@ornek.test', '10.0.0.82')).statusCode).toBe(400);
+    const ok = await reg('canlioyuncu', 'canli@ornek.test', '10.0.0.83');
+    expect(ok.statusCode).toBe(200);
+    P.cookie = String(ok.headers['set-cookie']).split(';')[0];
+    expect((await req(P, 'POST', '/api/companies', { name: '[NPC] Sahte Yapı', scenario: 'yatirim' })).status).toBe(400);
+    expect((await req(P, 'POST', '/api/companies', { name: 'Canlı Dünya Yapı', scenario: 'yatirim' })).status).toBe(200);
+    coP = (await db.query(`SELECT id FROM companies WHERE name='Canlı Dünya Yapı'`)).rows[0].id;
+    expect((await req(P, 'POST', '/api/friends', { username: 'npc_01' })).status).toBe(404);
+  });
+  it('NPC-02 NPC hamleleri gerçek kurallarla işler: ihale teklifi geçerli aralıkta, mal alıp mezata koyar, defter dengeli', async () => {
+    const N = await import('../src/npc');
+    const { ensureTenders } = await import('../src/a6');
+    await ensureTenders(ctx);
+    const list = await npcs();
+    const r = () => 0.5;
+    let bids = 0;
+    for (const n of list) if (await N.NPC_ACTIONS.tender(ctx, n.id, n.account_id, n.profile, r).catch(() => null)) bids++;
+    expect(bids).toBeGreaterThan(0);
+    const tb = (await db.query(`SELECT b.amount, t.estimate FROM tender_bids b JOIN tenders t ON t.id=b.tender_id JOIN companies c ON c.id=b.company_id WHERE c.is_npc`)).rows;
+    expect(tb.length).toBe(bids);
+    for (const b of tb) expect(DOMAIN.bidValidity(Number(b.amount), Number(b.estimate))).toBe('ok');
+    // mal: ilk hamlede pazardan alır, ikincide mezata koyar
+    const m = list[0];
+    expect(await N.NPC_ACTIONS.goods(ctx, m.id, m.account_id, m.profile, r)).toContain('mezata mal koydu');
+    // satılmayıp depoya dönen mal yeniden ilana çıkar
+    await db.query(`UPDATE inventory SET qty=qty+2, value=value+1000 WHERE company_id=$1`, [m.id]);
+    await db.query(`INSERT INTO inventory(company_id,sku,qty,value) VALUES ($1,'cimento',3,300000) ON CONFLICT (company_id,sku) DO UPDATE SET qty=3, value=300000`, [m.id]);
+    expect(await N.NPC_ACTIONS.goods(ctx, m.id, m.account_id, m.profile, r)).toContain('mezata mal koydu');
+    const a = (await db.query(`SELECT * FROM auctions WHERE seller_company_id=$1 AND status='active' ORDER BY created_at LIMIT 1`, [m.id])).rows[0];
+    expect(Number(a.buy_now)).toBeGreaterThanOrEqual(Number(a.start_price));
+    // NPC ilanı ithal fiyatının altında "hemen al" sunar ama dünya satış fiyatının altında açılmaz (bedava arbitraj yok)
+    const k = DOMAIN.SKU[a.item_ref];
+    expect(Number(a.buy_now)).toBeLessThan(DOMAIN.importPrice(k) * Number(a.qty));
+    expect(Number(a.start_price)).toBeGreaterThanOrEqual(Number(a.market_price)); // dünya pazarının o anki alış fiyatından ucuz açılmaz
+    await balanced();
+  });
+  it('NPC-03 NPC, oyuncu ilanına yalnız piyasa değerinin altındaki tavanına kadar teklif verir; pahalı ilana vermez', async () => {
+    const N = await import('../src/npc');
+    expect((await req(P, 'POST', '/api/goods/buy', { sku: 'cimento', qty: 20 })).status).toBe(200);
+    const mk = async (start: number) => (await req(P, 'POST', '/api/mezat', { type: 'goods', ref: 'cimento', qty: 10, startPrice: start, durationMin: 60 })).body;
+    const base = DOMAIN.SKU.cimento.basePrice * 10;
+    const cheap = await mk(Math.round(base * 0.5 / 100) * 100);
+    const pricey = await mk(Math.round(cheap.market * 0.99 / 100) * 100); // tavanların (en çok %96) üstünde
+    expect(cheap.id && pricey.id).toBeTruthy();
+    const list = await npcs();
+    let got = 0;
+    for (const n of list) if (await N.NPC_ACTIONS.bid(ctx, n.id, n.account_id, n.profile, () => 0.5).catch(() => null)) got++;
+    expect(got).toBeGreaterThan(0);
+    const c1 = (await db.query('SELECT highest_bid, market_price, bid_count FROM auctions WHERE id=$1', [cheap.id])).rows[0];
+    const c2 = (await db.query('SELECT highest_bid FROM auctions WHERE id=$1', [pricey.id])).rows[0];
+    expect(Number(c1.highest_bid)).toBeGreaterThan(0);
+    expect(Number(c1.highest_bid)).toBeLessThanOrEqual(Number(c1.market_price) * DOMAIN.NPC.goodsCap[1]);
+    expect(c2.highest_bid).toBeNull();
+    await balanced();
+  });
+  it('NPC-04 npcTick sırası gelen NPC\'lere hamle yaptırır, kapalıyken hiçbir şey yapmaz; sermaye desteği tabanla sınırlı ve izlenir', async () => {
+    const N = await import('../src/npc');
+    const before = Number((await db.query('SELECT COALESCE(sum(actions),0)::int n FROM npc_state')).rows[0].n);
+    await N.npcTick({ ...ctx, npcCount: 0 });
+    expect(Number((await db.query('SELECT COALESCE(sum(actions),0)::int n FROM npc_state')).rows[0].n)).toBe(before);
+    const live = { ...ctx, npcCount: 8 };
+    for (let i = 0; i < 40; i++) { T += 60_000; await N.npcTick(live); }
+    const st = await N.npcStats(ctx);
+    expect(st.actions).toBeGreaterThan(before + 20);
+    expect((await db.query(`SELECT count(*)::int n FROM npc_state WHERE last_action LIKE 'hata:%'`)).rows[0].n).toBe(0);
+    // nakdi tabanın altına düşen NPC bir kez desteklenir; aynı oyun gününde ikinci kez desteklenmez
+    const v = (await npcs())[1];
+    await db.query('UPDATE npc_state SET last_fund_day=-1 WHERE company_id=$1', [v.id]);
+    const cash = Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0)::bigint v FROM journal_lines WHERE company_id=$1 AND account_code='100'`, [v.id])).rows[0].v);
+    const c = await db.connect();
+    try { await c.query('BEGIN'); const { post } = await import('../src/ledger'); await post(c as any, v.id, T, { source: 'test-drain', sourceId: 'x', description: 'test', lines: [{ acct: '500', debit: cash - 100_000 }, { acct: '100', credit: cash - 100_000 }] }); await c.query('COMMIT'); } finally { c.release(); }
+    await db.query('UPDATE npc_state SET next_act_at=$2 WHERE company_id=$1', [v.id, new Date(T - 1000)]);
+    await db.query('UPDATE npc_state SET next_act_at=$2 WHERE company_id<>$1', [v.id, new Date(T + 3_600_000)]);
+    await N.npcTick(live);
+    const inj = Number((await db.query('SELECT injected FROM npc_state WHERE company_id=$1', [v.id])).rows[0].injected);
+    expect(inj).toBe(DOMAIN.NPC.topUpTo - 100_000);
+    await db.query('UPDATE npc_state SET next_act_at=$2 WHERE company_id=$1', [v.id, new Date(T - 1000)]);
+    await N.npcTick(live);
+    expect(Number((await db.query('SELECT injected FROM npc_state WHERE company_id=$1', [v.id])).rows[0].injected)).toBe(inj);
+    expect((await req({}, 'GET', '/api/health/jobs')).body.npc.injected).toBeGreaterThanOrEqual(inj);
+    await balanced();
+  });
+  it('NPC-05 sıralama, ödül, lig ve dünya sırası yalnız gerçek oyuncular arasında; dünya akışı NPC\'yi etiketler', async () => {
+    const r1 = (await req(P, 'GET', '/api/rankings?cat=net-varlik')).body;
+    expect(r1.rows.some((x: any) => x.npc)).toBe(false);
+    expect(r1.npcCount).toBe(8);
+    const r2 = (await req(P, 'GET', '/api/rankings?cat=net-varlik&npc=1')).body;
+    expect(r2.rows.filter((x: any) => x.npc).length).toBe(8);
+    expect(r2.rows.filter((x: any) => x.npc).every((x: any) => x.name.startsWith('[NPC]'))).toBe(true);
+    const d = (await req(P, 'GET', '/api/dashboard')).body;
+    expect(d.totalCompanies).toBe((await db.query('SELECT count(*)::int n FROM companies WHERE NOT is_npc')).rows[0].n);
+    // hafta kapanışı: ödül kayıtlarında NPC olmaz
+    const { closeRankingWeeks } = await import('../src/stats');
+    const { closeSeasons } = await import('../src/a7');
+    T += 8 * 86_400_000;
+    await closeSeasons(ctx); await closeRankingWeeks(ctx);
+    expect((await db.query(`SELECT count(*)::int n FROM ranking_awards r JOIN companies c ON c.id=r.company_id WHERE c.is_npc`)).rows[0].n).toBe(0);
+    expect((await db.query(`SELECT count(*)::int n FROM season_entries e JOIN companies c ON c.id=e.company_id WHERE c.is_npc`)).rows[0].n).toBe(0);
+    expect((await db.query(`SELECT count(*)::int n FROM journal_entries e JOIN companies c ON c.id=e.company_id WHERE c.is_npc AND e.source IN ('ranking-prize','season-prize','quest','mission','login','achievement')`)).rows[0].n).toBe(0);
+    const f = (await req(P, 'GET', '/api/world/feed')).body;
+    expect(f.companies.npcs).toBe(8);
+    expect(f.events.length).toBeGreaterThan(0);
+    expect(f.events.filter((e: any) => e.npc).every((e: any) => e.company.startsWith('[NPC]'))).toBe(true);
+    expect(f.events.some((e: any) => !e.npc && e.kind === 'kurulus')).toBe(true);
+    expect(JSON.stringify(f)).not.toMatch(/nakit|cash|hidden/i);
+    expect((await req({}, 'GET', '/api/world/feed')).status).toBe(401);
+  });
+});

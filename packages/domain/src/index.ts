@@ -16,3 +16,4 @@ export * from './land';
 export * from './finance';
 export * from './garage';
 export * from './professions';
+export * from './npc';

@@ -8,6 +8,8 @@ import * as L from './land';
 import * as BK from './bank';
 import * as ST from './stats';
 import { installSecretRng } from './secret';
+import { worldFeed } from './worldfeed';
+import { npcStats } from './npc';
 import { jobStats, tickStats } from './jobs';
 import * as EX from './exams';
 import * as GR from './garage';
@@ -73,6 +75,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   // İş durumu: yalnız sayaç ve süreler (hata metni içeride loglanır, dışarı verilmez)
   app.get('/api/health/jobs', async () => ({
     tick: tickStats,
+    npc: await npcStats(ctx),
     jobs: Object.fromEntries(Object.entries(jobStats).map(([k, v]) => [k, { runs: v.runs, errors: v.errors, lastMs: v.lastMs, maxMs: v.maxMs, lastOkAt: v.lastOkAt, lastErrorAt: v.lastErrorAt }])),
   }));
 
@@ -143,8 +146,9 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/bank/loan/:id/prepay', async (req) => { const a = await auth(req); return BK.prepayLoan(ctx, a.id, P(req).id, B(req).amount); });
   app.post('/api/gold/trade', async (req) => { const a = await auth(req); return BK.goldTrade(ctx, a.id, B(req).side, B(req).grams); });
   app.get('/api/dashboard', async (req) => { const a = await auth(req); return ST.dashboard(ctx, a.id); });
-  app.get('/api/rankings', async (req) => { const a = await auth(req); return ST.rankings(ctx, a.id, (req.query as any)?.cat); });
+  app.get('/api/rankings', async (req) => { const a = await auth(req); return ST.rankings(ctx, a.id, (req.query as any)?.cat, (req.query as any)?.npc === '1'); });
   // ---- garaj ve mezat ----
+  app.get('/api/world/feed', async (req) => { await auth(req); return worldFeed(ctx.db); });
   app.get('/api/exams', async (req) => { const a = await auth(req); return EX.examsOverview(ctx, a.id); });
   app.post('/api/exams/start', async (req) => { const a = await auth(req); return EX.startExam(ctx, a.id, B(req).profession); });
   app.post('/api/exams/:id/submit', async (req) => { const a = await auth(req); return EX.submitExam(ctx, a.id, P(req).id, B(req).answers); });

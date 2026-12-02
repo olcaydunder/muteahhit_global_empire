@@ -2,7 +2,7 @@
  * Sunucu otoriteli oyun servisleri. Her para hareketi defterden geçer; şirket satırı kilidi ile seri hale gelir.
  * Kilit sırası: şirket → satış kuyruğu → proje → parsel/daire/müşteri.
  */
-import { ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, COUNTRY, DISTRICTS, BANK, DomainError, branchLimits, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS, checkDesign, decideOffer, defaultDesign, estimateCost, gameDay, generateUnits, generateWbs, makeLead, onSlotFreed, projectQuality, queueArrivals, unitMarketValue, effects, roleSkill, dailyRent, type DesignInput, type ParcelGeom, type StaffRole, srng } from '@mge/domain';
+import { ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, COUNTRY, DISTRICTS, BANK, DomainError, branchLimits, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS, checkDesign, decideOffer, defaultDesign, estimateCost, gameDay, generateUnits, generateWbs, makeLead, onSlotFreed, projectQuality, queueArrivals, unitMarketValue, effects, roleSkill, dailyRent, type DesignInput, type ParcelGeom, type StaffRole, srng, looksLikeNpcName } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { districtDef } from './trgeo';
 import { settleLand } from './landcore';
@@ -11,10 +11,11 @@ import { finishRepairs, garageDay } from './garagecore';
 import { strayDay } from './straycore';
 import { balance, balances, cashOf, post, statements } from './ledger';
 import { perk } from './diploma';
+import { feed } from './worldfeed';
 import { accrueFacilitiesDay, settleProduction } from './production';
 import { settleContracts } from './contracts';
 
-export interface Ctx { db: Db; now: () => number; timeFactor: number }
+export interface Ctx { db: Db; now: () => number; timeFactor: number; /** NPC şirket sayısı (0/boş = kapalı) */ npcCount?: number }
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const ms = (d: Date | string | null) => (d ? new Date(d).getTime() : null);
@@ -83,12 +84,13 @@ export async function staffSkill(c: Tx | Db, companyId: string, role: StaffRole)
 }
 
 // ---------- şirket ----------
-export async function createCompany(ctx: Ctx, accountId: string, b: any) {
+export async function createCompany(ctx: Ctx, accountId: string, b: any, opts: { npc?: boolean } = {}) {
   const name = String(b?.name ?? '').trim();
   const short = String(b?.shortName ?? name.slice(0, 4)).trim().toUpperCase().slice(0, 5);
   const color = /^#[0-9a-fA-F]{6}$/.test(b?.color) ? b.color : '#e8762b';
   const sc = SCENARIOS.find((s) => s.id === b?.scenario) ?? SCENARIOS[0];
   if (name.length < 3 || name.length > 40) throw new DomainError('VALIDATION', 'Şirket adı 3–40 karakter olmalı', 400, { name: '3–40 karakter' });
+  if (!opts.npc && looksLikeNpcName(name)) throw new DomainError('VALIDATION', 'Şirket adında "NPC" kullanılamaz (bu etiket yapay şirketlere ayrılmıştır)', 400, { name: 'NPC etiketi kullanılamaz' });
   if (/zootopia|disney/i.test(name)) throw new DomainError('VALIDATION', 'Bu ad tescilli bir markayı çağrıştırıyor; başka bir ad seç', 400, { name: 'Tescilli marka adı kullanılamaz' });
   const now = ctx.now();
   return withTx(ctx.db, async (c) => {
@@ -109,6 +111,7 @@ export async function createCompany(ctx: Ctx, accountId: string, b: any) {
     await c.query('INSERT INTO branches(company_id,country_code,reputation,delivered) VALUES ($1,$2,$3,0)', [co.id, co.home_country, co.reputation]);
     await post(c, co.id, now, { source: 'opening', sourceId: co.id, description: `Başlangıç sermayesi (${sc.name})`, lines: [{ acct: ACCOUNTS.CASH, debit: sc.cash }, { acct: ACCOUNTS.EQUITY, credit: sc.cash }] });
     await notify(c, co.id, 'bilgi', 'Şirketin kuruldu. Haritadan bir arsa seçerek ilk projeni başlat.', 'map', 'welcome');
+    if (!opts.npc) await feed(c, co.id, 'kurulus', 'kuruldu ve piyasaya girdi', now);
     return co;
   });
 }
@@ -254,6 +257,7 @@ async function completeProject(c: Tx, co: any, p: any, at: number) {
   const repDelta = q >= 70 ? 3 : q >= 55 ? 1 : -2;
   await c.query('UPDATE companies SET delivered_projects=delivered_projects+1, reputation=LEAST(100, GREATEST(0, reputation + $2)) WHERE id=$1', [co.id, repDelta]);
   await adjustScore(c, co.id, 'delivered', at);
+  await feed(c, co.id, 'teslim', `${dist.name}'de ${design.floors} katlı "${p.name}" projesini teslim etti (kalite ${q})`, at);
   await c.query(`UPDATE branches b SET delivered=delivered+1, reputation=LEAST(100, GREATEST(0, b.reputation + $3)) FROM cities ci WHERE ci.id=$2 AND b.company_id=$1 AND b.country_code=ci.country_code`, [co.id, parcel.city_id, repDelta]);
   await notify(c, co.id, 'firsat', `${p.name} tamamlandı (kalite ${q}). Daireleri fiyatla ve satışa aç.`, `project:${p.id}`, `done-${p.id}`);
 }
@@ -270,6 +274,7 @@ async function buyParcelTx(c: Tx, co: any, parcelId: string, price: number | nul
   if (cash < amount) throw new DomainError('INSUFFICIENT_CASH', 'Nakit yetersiz', 409);
   await post(c, co.id, now, { source: 'parcel-buy', sourceId: p.id, description: `Arsa alımı: ${p.no}`, lines: [{ acct: ACCOUNTS.LAND, debit: amount }, { acct: ACCOUNTS.CASH, credit: amount }] });
   await c.query(`UPDATE parcels SET owner_company_id=$2, status='owned', acquired_price=$3, version=version+1 WHERE id=$1`, [p.id, co.id, amount]);
+  await feed(c, co.id, 'arsa', `${districtOf(p.district_id).name}'de ${Math.round(Number(p.area_m2)).toLocaleString('tr-TR')} m² arsa aldı`, now);
   return { parcelId: p.id, price: amount };
 }
 
@@ -735,7 +740,7 @@ export async function projectDetail(ctx: Ctx, accountId: string, projectId: stri
   const queue = (await ctx.db.query('SELECT enabled,next_arrival_at,pending_count FROM sales_queues WHERE project_id=$1', [p.id])).rows[0] ?? null;
   const leads = (await ctx.db.query(
     `SELECT id,seq,handled_by,scheduled_at,profile_name,name,pref_layout,unit_id,visible_low,visible_high,initial_offer,customer_offer,patience,down_pct,credit,status,expires_at,claimed_by,opened_at,rounds,closed_at,close_reason
-     FROM leads WHERE project_id=$1 AND (status IN ('WAITING','IN_NEGOTIATION') OR closed_at > now() - interval '30 minutes') ORDER BY seq DESC LIMIT 40`, [p.id])).rows;
+     FROM leads WHERE project_id=$1 AND (status IN ('WAITING','IN_NEGOTIATION') OR closed_at > $2) ORDER BY seq DESC LIMIT 40`, [p.id, new Date(ctx.now() - 30 * 60_000)])).rows;
   const offers = leads.length ? (await ctx.db.query('SELECT lead_id,round,price,outcome,counter,probability,reason FROM lead_offers WHERE lead_id = ANY($1) ORDER BY round', [leads.map((l) => l.id)])).rows : [];
   const ledger = (await ctx.db.query(`SELECT e.source, COALESCE(SUM(l.debit),0)::bigint d FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id WHERE e.project_id=$1 AND l.account_code=$2 GROUP BY e.source`, [p.id, ACCOUNTS.WIP])).rows;
   const spent = ledger.reduce((a, r) => a + Number(r.d), 0);
@@ -786,7 +791,7 @@ export async function leaderboard(ctx: Ctx) {
             COALESCE(SUM(CASE WHEN l.account_code = ANY($3) THEN l.credit-l.debit ELSE 0 END),0)::bigint AS liabilities,
             COALESCE(SUM(CASE WHEN l.account_code = ANY($4) THEN l.credit-l.debit ELSE 0 END),0)::bigint AS profit
      FROM companies c JOIN accounts acc ON acc.id=c.account_id AND acc.deleted_at IS NULL
-     LEFT JOIN journal_lines l ON l.company_id=c.id WHERE c.world_id=$1 GROUP BY c.id`,
+     LEFT JOIN journal_lines l ON l.company_id=c.id WHERE c.world_id=$1 AND NOT c.is_npc GROUP BY c.id`,
     [WORLD_ID, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, [...INCOME_ACCOUNTS, ...EXPENSE_ACCOUNTS]])).rows;
   return rows
     .map((r) => ({ id: r.id, name: r.name, shortName: r.short_name, color: r.color, reputation: r.reputation, delivered: r.delivered_projects, netWorth: Number(r.assets) - Number(r.liabilities), realizedProfit: Number(r.profit) }))

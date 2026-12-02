@@ -60,7 +60,7 @@ export async function sendFriendRequest(ctx: Ctx, accountId: string, username: u
   const name = clean(username).toLowerCase();
   if (!name) throw new DomainError('VALIDATION', 'Kullanıcı adı gir');
   return withTx(ctx.db, async (c) => {
-    const other = (await c.query('SELECT id, username FROM accounts WHERE lower(username)=$1', [name])).rows[0];
+    const other = (await c.query('SELECT id, username FROM accounts WHERE lower(username)=$1 AND NOT is_npc', [name])).rows[0];
     if (!other) throw new DomainError('NOT_FOUND', 'Bu kullanıcı adıyla oyuncu bulunamadı', 404);
     if (other.id === accountId) throw new DomainError('VALIDATION', 'Kendini arkadaş ekleyemezsin');
     if (await blockedEither(c, accountId, other.id)) throw new DomainError('BLOCKED', 'Bu oyuncuyla etkileşim engellenmiş', 403);
@@ -281,11 +281,11 @@ export async function closeSeasons(ctx: Ctx) {
   const now = ctx.now();
   const cur = seasonOf(now);
   // Bu sezona henüz kaydı olmayan şirketleri lige yaz (sezon başı net varlığıyla)
-  const missing = Number((await ctx.db.query('SELECT count(*) FROM companies c WHERE c.world_id=$1 AND NOT EXISTS (SELECT 1 FROM season_entries e WHERE e.season=$2 AND e.company_id=c.id)', [WORLD_ID, cur])).rows[0].count);
+  const missing = Number((await ctx.db.query('SELECT count(*) FROM companies c WHERE c.world_id=$1 AND NOT c.is_npc AND NOT EXISTS (SELECT 1 FROM season_entries e WHERE e.season=$2 AND e.company_id=c.id)', [WORLD_ID, cur])).rows[0].count);
   let lbCache: Awaited<ReturnType<typeof leaderboard>> | null = null;
   if (missing > 0) {
     lbCache = await leaderboard(ctx);
-    const all = (await ctx.db.query('SELECT id FROM companies WHERE world_id=$1', [WORLD_ID])).rows;
+    const all = (await ctx.db.query('SELECT id FROM companies WHERE world_id=$1 AND NOT is_npc', [WORLD_ID])).rows;
     const nwm = new Map(lbCache.map((r) => [r.id, r.netWorth]));
     for (const c of all) {
       const v = nwm.get(c.id) ?? (await leaderboardFor(ctx.db, c.id));

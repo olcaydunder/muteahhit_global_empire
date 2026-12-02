@@ -2,6 +2,7 @@
  * A4: ekip (işe alım/çıkarma, maaş), satış yetkisi (danışman müşteriyle kendisi görüşür),
  * oyuncular arası arsa pazarı (iki şirket tek işlemde, kilit sırası id'ye göre) ve kiralama.
  */
+import { feed } from './worldfeed';
 import { ACCOUNTS, CANDIDATES_PER_ROLE, DISTRICTS, DomainError, MARKET_FEE, MAX_STAFF_PER_ROLE, SALES, SEVERANCE_DAYS, STAFF_ROLES, candidatesFor, dailyRent, decideOffer, effects, gameDay, pick, FIRST_NAMES, LAST_NAMES, type StaffRole, srng } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
 import { cashOf, post } from './ledger';
@@ -171,6 +172,7 @@ export async function listParcel(ctx: Ctx, accountId: string, parcelId: string, 
     if (auc.rowCount) throw new DomainError('PARCEL_BUSY', 'Parsel mezatta', 409);
     try {
       const r = await c.query('INSERT INTO market_listings(parcel_id,seller_company_id,price) VALUES ($1,$2,$3) RETURNING id', [p.id, co.id, price]);
+      await feed(c, co.id, 'pazar', `arsa pazarına parsel koydu: ${p.no} (${Math.round(price / 100).toLocaleString('tr-TR')} ₺)`, ctx.now());
       return { listingId: r.rows[0].id };
     } catch (e: any) { if (e?.code === '23505') throw new DomainError('ALREADY_LISTED', 'Bu parsel zaten pazarda', 409); throw e; }
   });
