@@ -5,7 +5,7 @@
  */
 import { perk } from './diploma';
 import { randomUUID } from 'node:crypto';
-import { ACCOUNTS, APPLICATIONS, FIELD_CROP, FIELD_CROPS, LAND, ORCHARD, ORCHARDS, SKU, DomainError, agriValuePerM2, cropNeedsWater, fieldHarvest, imarChance, imarFees, isProtectedSoil, landLabel, leaseRentPerSeason, orchardHarvest, regionOf, between, treeAgeFactor, SOIL, type ApplicationKind, srng, climatePlate, COUNTRY, WORLD_CELL, worldCellFromId } from '@mge/domain';
+import { ACCOUNTS, APPLICATIONS, FIELD_CROP, FIELD_CROPS, LAND, ORCHARD, ORCHARDS, SKU, DomainError, agriValuePerM2, cropNeedsWater, fieldHarvest, imarChance, imarFees, isProtectedSoil, landLabel, leaseRentPerSeason, stateUseTerms, orchardHarvest, regionOf, between, treeAgeFactor, SOIL, type ApplicationKind, srng, climatePlate, COUNTRY, WORLD_CELL, worldCellFromId } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
 import { cashOf, post } from './ledger';
 import { addInventory } from './production';
@@ -95,7 +95,7 @@ export async function parcelDetail(ctx: Ctx, accountId: string, parcelId: string
   const planting = co ? (await ctx.db.query(`SELECT * FROM plantings WHERE parcel_id=$1 AND company_id=$2 AND status IN ('growing','ready')`, [p.id, co.id])).rows[0] ?? null : null;
   const lease = co ? (await ctx.db.query(`SELECT * FROM land_leases WHERE parcel_id=$1 AND company_id=$2 AND status='active'`, [p.id, co.id])).rows[0] ?? null : null;
   const kind = mahalleKind(p);
-  const farmer = (mine && p.status === 'owned' && p.zoning === 'tarim') || lessee;
+  const farmer = p.zoning === 'tarim' && ((mine && p.status === 'owned') || lessee);
   const o = p.orchard ? ORCHARD[p.orchard] : null;
   const age = orchardAge(p, now, tf);
   const season = LAND.seasonMs * tf;
@@ -115,6 +115,8 @@ export async function parcelDetail(ctx: Ctx, accountId: string, parcelId: string
     const mature = orchardHarvest(x, trees, x.mature, p.soil_class);
     return { id: x.id, name: x.name, emoji: x.emoji, unit: x.unit, regional: reg.orchards.includes(x.id), trees, cost: trees * (fidanPrice + LAND.fidanLabor), first: x.first, mature: x.mature, matureValue: mature.value - mature.cost };
   });
+  const use = stateUseTerms(p.zoning, area, districtOf(p.district_id).landM2, aK);
+  const stateOps = co && use ? await stateOpsOf(ctx.db, co.id) : 0;
   const fees = imarFees(area);
   const chance = imarChance({ mahalleKind: kind, urban: urbanOf(p), reputation: co?.reputation ?? 0, orchard: !!p.orchard });
   const options = {
@@ -125,7 +127,11 @@ export async function parcelDetail(ctx: Ctx, accountId: string, parcelId: string
       seconds: APPLICATIONS.imar.stages.reduce((a, s) => a + s.sec, 0) * tf,
     } : null,
     soku: mine && p.orchard ? { can: !pending.has('soku') && !planting, fee: LAND.sokumFee + p.tree_count * LAND.sokumPerTree, wood: Math.round(p.tree_count * 0.15 * 10) / 10, protectedTree: !!o?.protectedTree, seconds: APPLICATIONS.soku.stages.reduce((a, s) => a + s.sec, 0) * tf } : null,
-    kiralama: p.owner_type === 'hazine' && p.zoning === 'tarim' && !p.lessee_id ? { can: !!co && !pending.has('kiralama'), fee: LAND.kiraFee, rent: leaseRentPerSeason(plate, area, !!p.irrigated, p.soil_class), seconds: APPLICATIONS.kiralama.stages.reduce((a, s) => a + s.sec, 0) * tf } : null,
+    kiralama: p.owner_type === 'hazine' && !p.owner_company_id && (p.zoning === 'tarim' || use) && !p.lessee_id ? {
+      can: !!co && !pending.has('kiralama') && (!use || stateOps < LAND.maxStateOps), why: use && stateOps >= LAND.maxStateOps ? `Aynı anda en çok ${LAND.maxStateOps} işletme kiran olabilir.` : null,
+      fee: LAND.kiraFee, rent: use ? use.rent : Math.round(leaseRentPerSeason(plate, area, !!p.irrigated, p.soil_class) * aK), seconds: APPLICATIONS.kiralama.stages.reduce((a, s) => a + s.sec, 0) * tf,
+      use: use ? { name: use.name, emoji: use.emoji, info: use.info, income: use.income, odun: use.odun, count: stateOps, max: LAND.maxStateOps } : null,
+    } : null,
     ekim: farmer && !p.orchard && !planting && !pending.has('imar') ? { fields } : null,
     fidan: mine && p.status === 'owned' && p.zoning === 'tarim' && !p.orchard && !planting && !pending.size ? { orchards } : null,
   };
@@ -133,9 +139,17 @@ export async function parcelDetail(ctx: Ctx, accountId: string, parcelId: string
     parcel: decorate(p), mine, lessee, farmer, orchard: orchardInfo, region: reg, soilName: SOIL[p.soil_class], protectedSoil: isProtectedSoil(p.soil_class),
     agriValue: Math.round(area * agriValuePerM2(plate, !!p.irrigated, p.soil_class) * aK), zonedValueKonut: p.zoning === 'tarim' ? zonedValue(p, area * 0.65, 'konut') : null,
     planting: planting ? { ...planting, cropName: FIELD_CROP[planting.crop]?.name, emoji: FIELD_CROP[planting.crop]?.emoji, expected_qty: undefined, estimate: Number(planting.expected_qty) > 0 ? [Math.round(Number(planting.expected_qty) * 0.85 * 10) / 10, Math.round(Number(planting.expected_qty) * 1.1 * 10) / 10] : [0, 0] } : null,
-    lease, applications: apps.map((a) => ({ ...a, name: APPLICATIONS[a.kind as ApplicationKind].name, emoji: APPLICATIONS[a.kind as ApplicationKind].emoji, stages: APPLICATIONS[a.kind as ApplicationKind].stages })),
+    lease, leaseUse: lease && use ? { name: use.name, emoji: use.emoji, income: Math.round(Number(lease.rent_per_season) * use.margin), odun: use.odun } : null, applications: apps.map((a) => ({ ...a, name: APPLICATIONS[a.kind as ApplicationKind].name, emoji: APPLICATIONS[a.kind as ApplicationKind].emoji, stages: APPLICATIONS[a.kind as ApplicationKind].stages })),
     options, mahalle: p.mahalle_id ? mahalleOf(p.mahalle_id) : null, ilce: il ? { id: il.id, name: il.name } : null, serverTime: new Date(now).toISOString(),
   };
+}
+
+/** Şirketin tarım dışı devlet arazisi işletme kirası sayısı (süren başvurular dâhil). */
+async function stateOpsOf(c: { query: Tx['query'] }, coId: string) {
+  const r = await c.query(
+    `SELECT (SELECT count(*) FROM land_leases l JOIN parcels p ON p.id=l.parcel_id WHERE l.company_id=$1 AND l.status='active' AND p.zoning <> 'tarim')
+          + (SELECT count(*) FROM land_applications a JOIN parcels p ON p.id=a.parcel_id WHERE a.company_id=$1 AND a.status='pending' AND a.kind='kiralama' AND p.zoning <> 'tarim') AS n`, [coId]);
+  return Number(r.rows[0].n);
 }
 
 // ---------------- başvuru ----------------
@@ -166,10 +180,13 @@ export async function apply(ctx: Ctx, accountId: string, parcelId: string, kind:
       if (busyPlant) throw new DomainError('LAND_BUSY', 'Parselde ekili ürün var', 409);
       fee = LAND.sokumFee + p.tree_count * LAND.sokumPerTree;
     } else {
-      if (p.owner_type !== 'hazine' || p.zoning !== 'tarim') throw new DomainError('VALIDATION', p.zoning === 'mera' ? 'Meralar Mera Kanunu gereği tarım için kiralanamaz' : 'Yalnız hazine tarlaları kiralanabilir', 409);
+      const use = stateUseTerms(p.zoning, area, districtOf(p.district_id).landM2, agriK(p));
+      if (p.owner_type !== 'hazine' || p.owner_company_id || (p.zoning !== 'tarim' && !use)) throw new DomainError('VALIDATION', 'Yalnız devlet (hazine) arazileri kiralanabilir', 409);
+      if (use && (await stateOpsOf(c, co.id)) >= LAND.maxStateOps) throw new DomainError('LIMIT', `Aynı anda en çok ${LAND.maxStateOps} işletme kiran olabilir (mera, orman, park, kamu alanı)`, 409);
       const busy = await c.query(`SELECT 1 FROM land_leases WHERE parcel_id=$1 AND status='active'`, [p.id]);
       if (busy.rowCount) throw new DomainError('LEASED', 'Bu arazi şu an kirada', 409);
-      params.rent = Math.round(leaseRentPerSeason(plateOf(p), area, !!p.irrigated, p.soil_class) * agriK(p));
+      params.rent = use ? use.rent : Math.round(leaseRentPerSeason(plateOf(p), area, !!p.irrigated, p.soil_class) * agriK(p));
+      if (use) params.use = use.zoning;
       fee = LAND.kiraFee;
     }
     const dup = await c.query(`SELECT 1 FROM land_applications WHERE parcel_id=$1 AND kind=$2 AND company_id=$3 AND status='pending'`, [p.id, kind, co.id]);

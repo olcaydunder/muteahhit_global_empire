@@ -11,8 +11,8 @@ export interface MapFocus { cityId: string; ilceId?: string | null; mahalleId?: 
 
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string | null) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* yok say */ } } };
 
-/** Üzerinde bina olan, sahibinin satmadığı parsel: haritadaki binaların üstünü kapatmasın diye yalnız ince çerçeveyle çizilir. */
-const isBuilt = (p: any) => Number(p.built_pct ?? 0) >= 0.08 && p.status === 'restricted' && !p.owner_company_id && !p.lessee_id;
+/** Üzerinde eski yapı olan satılık parsel (kentsel dönüşüm): haritadaki binalar görünsün diye açık kiremit tonunda, hafif dolgulu çizilir. */
+const isBuilt = (p: any) => Number(p.built_pct ?? 0) >= 0.08 && !p.owner_company_id && !p.lessee_id && p.owner_type !== 'hazine';
 /** Parsel rengi: sahip/kiracı rengi, yoksa arazi niteliği. */
 function fillOf(p: any) {
   if (p.owner_company_id) return p.owner_color;
@@ -195,9 +195,9 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
       if (ilce && !p.mahalle_id && filter !== 'benim') continue; // ilçe görünümünde hazır bölgeleri gizle
       const mine = p.owner_company_id === me.company.id || p.lessee_id === me.company.id;
       const shape = L.polygon(p.geom, {
-        color: sel === p.id ? '#f08a24' : mine ? '#ffffff' : isBuilt(p) ? '#7d8590' : p.status === 'restricted' ? '#556' : '#0e151d', weight: sel === p.id ? 3 : mine ? 2 : isBuilt(p) ? 0.7 : 1,
+        color: sel === p.id ? '#f08a24' : mine ? '#ffffff' : isBuilt(p) ? '#9a5b2e' : p.status === 'restricted' ? '#556' : '#0e151d', weight: sel === p.id ? 3 : mine ? 2 : 1,
         dashArray: p.lessee_id ? '5 4' : undefined,
-        fillColor: isBuilt(p) ? '#8a8f98' : fillOf(p), fillOpacity: isBuilt(p) ? 0.05 : dim(p) ? 0.12 : p.owner_company_id || p.lessee_id ? 0.62 : p.status === 'restricted' ? 0.28 : 0.5, opacity: dim(p) ? 0.3 : 1,
+        fillColor: isBuilt(p) ? '#d08a4a' : fillOf(p), fillOpacity: isBuilt(p) ? (dim(p) ? 0.08 : 0.2) : dim(p) ? 0.12 : p.owner_company_id || p.lessee_id ? 0.62 : p.status === 'restricted' ? 0.28 : 0.5, opacity: dim(p) ? 0.3 : 1,
       });
       shape.on('click', (e) => { L.DomEvent.stopPropagation(e); setSel(p.id); });
       const tip = p.status === 'listed' ? `${p.label ?? ''} · ${tl(p.asking_price, true)} · ${Math.round(Number(p.area_m2)).toLocaleString('tr-TR')} m²`
@@ -387,18 +387,16 @@ function ParcelPanel({ id, me, locked, onChange, openProject }: { id: string; me
               )}
             </div>
           )}
-          {p.status === 'restricted' && !p.owner_company_id && p.owner_type !== 'hazine' && (isBuilt(p)
-            ? <p className="muted">Bu parselde yapı var (yaklaşık %{Math.round(Number(p.built_pct) * 100)} yapılı); sahibi satmıyor. Renkli dolu parseller boş ve satılık olanlardır.</p>
-            : <p className="muted">Sahibi bu parseli satmıyor. Komşu parsellere bak.</p>)}
-          {p.zoning === 'mera' && <p className="muted">Mera hazine malıdır; Mera Kanunu gereği tarım için kiralanamaz ve satılamaz.</p>}
-          {p.zoning === 'park' && <p className="muted">Kamuya ait yeşil alan; yapılaşmaya kapalı.</p>}
-          {p.zoning === 'orman' && <p className="muted">Orman vasıflı alan devletindir; satılamaz ve yapılaşmaya kapalıdır.</p>}
-          {p.zoning === 'kamu' && <p className="muted">Kamu alanı ({p.transit}); satışa ve yapılaşmaya kapalı.</p>}
+          {isBuilt(p) && p.status === 'listed' && <p className="muted small">🏚 Üzerinde eski yapı var (yaklaşık %{Math.round(Number(p.built_pct) * 100)} yapılı). Fiyata tahliye ve yıkım dâhildir; satın alınca boş arsa gibi kullanırsın (kentsel dönüşüm).</p>}
+          {p.owner_type === 'hazine' && !p.owner_company_id && p.zoning !== 'tarim' && <p className="muted">{p.zoning === 'mera' ? 'Mera' : p.zoning === 'orman' ? 'Orman' : p.zoning === 'park' ? 'Park' : `Kamu alanı (${p.transit})`} devletindir: satılmaz ve yapılaşmaya kapalıdır, ama işletme hakkı devletten kiralanır.</p>}
 
           {o.kiralama && (
             <div className="landbox">
-              <b>📜 Hazine arazisini kirala</b>
-              <p className="muted small">Milli Emlak'a başvurursun; onaylanırsa her sezon (30 dk) <b>{tl(o.kiralama.rent)}</b> kira ödersin, ekim ve hasat senin olur. Kiralıkta kalıcı ağaç dikilemez, imar yapılamaz.</p>
+              <b>{o.kiralama.use ? `${o.kiralama.use.emoji} Devletten kirala: ${o.kiralama.use.name}` : '📜 Hazine arazisini kirala'}</b>
+              {o.kiralama.use
+                ? <p className="muted small">{o.kiralama.use.info} Sezonluk (30 dk) kira <b>{tl(o.kiralama.rent)}</b>; sezon getirisi <b>{o.kiralama.use.odun > 0 ? `${o.kiralama.use.odun.toLocaleString('tr-TR')} ton odun` : tl(o.kiralama.use.income)}</b>. İşletme kiraların: {o.kiralama.use.count}/{o.kiralama.use.max}.</p>
+                : <p className="muted small">Milli Emlak'a başvurursun; onaylanırsa her sezon (30 dk) <b>{tl(o.kiralama.rent)}</b> kira ödersin, ekim ve hasat senin olur. Kiralıkta kalıcı ağaç dikilemez, imar yapılamaz.</p>}
+              {o.kiralama.why && <p className="warn small">{o.kiralama.why}</p>}
               <button className="primary wide" disabled={!!busy || !o.kiralama.can || locked} onClick={() => run('kira', () => post(`/api/parcels/${p.id}/apply`, { kind: 'kiralama' }), 'Kiralama başvurusu yapıldı').then((r) => { done(r); if (r) setTab('basvuru'); })}>Kiralama başvurusu ({tl(o.kiralama.fee)} harç · ~{Math.round(o.kiralama.seconds)} sn)</button>
             </div>
           )}
@@ -406,6 +404,7 @@ function ParcelPanel({ id, me, locked, onChange, openProject }: { id: string; me
             <div className="landbox">
               <b>📜 Kira sözleşmen</b>
               <p className="small">Sezonluk kira {tl(data.lease.rent_per_season)} · {data.lease.seasons_paid}. sezon ödendi · sonraki tahsilat <Countdown to={data.lease.next_rent_at} /></p>
+              {data.leaseUse && <p className="small">{data.leaseUse.emoji} {data.leaseUse.name}: her sezon sonunda <b>{data.leaseUse.odun > 0 ? `${data.leaseUse.odun.toLocaleString('tr-TR')} ton odun depona` : `${tl(data.leaseUse.income)} gelir kasaya`}</b> girer.</p>}
               <button className="wide danger" disabled={!!busy} onClick={() => confirm('Kira sözleşmesi feshedilsin mi? Ekili ürün kaybolur.') && run('fesih', () => post(`/api/parcels/${p.id}/end-lease`), 'Kira sözleşmesi feshedildi').then(done)}>Sözleşmeyi feshet</button>
             </div>
           )}

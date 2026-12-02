@@ -107,6 +107,9 @@ export async function seed(db: Db) {
            ON CONFLICT (id) DO NOTHING`,
           [p.id, WORLD_ID, p.cityId, p.districtId, p.no, p.x, p.y, p.w, p.d, p.areaM2, p.frontageM, p.depthM, p.corner, p.slope, p.view, p.zoning, p.kaks, p.taks, p.maxFloors, p.groundRisk, p.askingPrice, p.reservePrice, p.transit, p.zoning === 'park' ? 'restricted' : 'listed'],
         );
+    // Arazi kuralları: parklar devletindir (kiralanır); sahipsiz her özel parsel satılıktır ("sahibi satmıyor" durumu kaldırıldı)
+    await c.query(`UPDATE parcels SET owner_type='hazine' WHERE zoning='park' AND owner_company_id IS NULL AND owner_type<>'hazine'`);
+    await c.query(`UPDATE parcels SET status='listed' WHERE status='restricted' AND owner_type='ozel' AND owner_company_id IS NULL AND project_id IS NULL`);
     // Eski (hazır) semt parselleri: kare yerine gerçekçi düzensiz şekil (alan ve sahiplik korunur)
     const legacy = (await c.query(`SELECT id, district_id, area_m2 FROM parcels WHERE mahalle_id IS NULL AND geom IS NULL ORDER BY id`)).rows;
     const byD = new Map<string, { id: string; area: number }[]>();
