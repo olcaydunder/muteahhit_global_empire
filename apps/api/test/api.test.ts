@@ -2259,3 +2259,144 @@ describe('DÖNEMSEL GÖREVLER — günlük, haftalık, aylık, sezonluk', () => 
     expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
   });
 });
+
+describe('YÖNETİCİ PANELİ — yetki, parola kilidi, hediye, engelleme, kayıt', () => {
+  const Y: Client = {}, U: Client = {};
+  let coU = '', accU = '';
+  const reg = async (cl: Client, ip: string, email: string, username: string, password: string, company: string) => {
+    const r = await app.inject({ method: 'POST', url: '/api/auth/register', remoteAddress: ip, headers: { 'x-requested-with': 'mge', 'content-type': 'application/json' }, payload: JSON.stringify({ email, username, password }) });
+    cl.cookie = String(r.headers['set-cookie']).split(';')[0];
+    expect((await req(cl, 'POST', '/api/companies', { name: company, scenario: 'yatirim' })).status).toBe(200);
+  };
+  const cash = async (co: string) => Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0) v FROM journal_lines WHERE company_id=$1 AND account_code='100'`, [co])).rows[0].v);
+  afterAll(() => { delete process.env.ADMIN_USERS; delete process.env.ADMIN_CLAIM_HASH; });
+
+  it('YNT-01 yönetici olmayan hiçbir uca erişemez; yönetici okur ama kilit açılmadan değiştiremez; yanlış parola kilidi açmaz', async () => {
+    await reg(U, '10.0.0.97', 'oyuncu7@ornek.test', 'siradanoyuncu', 'parola-905', 'Sıradan Oyuncu Yapı');
+    await reg(Y, '10.0.0.98', 'yonetici@ornek.test', 'YoneticiHesap', 'parola-906', 'Yönetim Yapı');
+    coU = (await db.query(`SELECT id FROM companies WHERE name='Sıradan Oyuncu Yapı'`)).rows[0].id;
+    accU = (await db.query(`SELECT id FROM accounts WHERE username='siradanoyuncu'`)).rows[0].id;
+    // henüz kimse yönetici değil; etkinleştirme kodu: yanlış kod reddedilir, doğru kod bir kez çalışır
+    const { createHash } = await import('node:crypto');
+    process.env.ADMIN_CLAIM_HASH = createHash('sha256').update('dogru-kod-123').digest('hex');
+    expect((await req(U, 'GET', '/api/admin/status')).body).toMatchObject({ admin: false, claimable: true });
+    expect((await req(U, 'POST', '/api/admin/claim', { code: 'yanlis' })).status).toBe(401);
+    expect((await req({}, 'POST', '/api/admin/claim', { code: 'dogru-kod-123' })).status).toBe(401); // oturumsuz olmaz
+    const T3: Client = {};
+    await reg(T3, '10.0.0.99', 'sahip@ornek.test', 'oyunsahibi', 'parola-907', 'Sahip Yapı');
+    expect((await req(T3, 'POST', '/api/admin/claim', { code: ' dogru-kod-123 ' })).body).toEqual({ admin: true });
+    expect((await req(T3, 'GET', '/api/auth/me')).body.account.isAdmin).toBe(true);
+    expect((await req(T3, 'GET', '/api/admin/overview')).status).toBe(200);
+    expect((await req(U, 'POST', '/api/admin/claim', { code: 'dogru-kod-123' })).body.code).toBe('ALREADY_CLAIMED'); // kod artık geçersiz
+    expect((await req(U, 'GET', '/api/admin/status')).body).toMatchObject({ admin: false, claimable: false });
+    expect((await req(U, 'GET', '/api/admin/overview')).status).toBe(403);
+    expect((await req(Y, 'GET', '/api/admin/overview')).status).toBe(403);
+    expect((await req(Y, 'GET', '/api/auth/me')).body.account.isAdmin).toBe(false);
+    process.env.ADMIN_USERS = 'yoneticihesap';
+    expect((await req(Y, 'GET', '/api/auth/me')).body.account.isAdmin).toBe(true);
+    expect((await req(U, 'GET', '/api/auth/me')).body.account.isAdmin).toBe(false);
+    for (const u of ['/api/admin/overview', '/api/admin/users', `/api/admin/users/${accU}`, '/api/admin/audit', '/api/admin/news']) expect((await req(U, 'GET', u)).status, u).toBe(403);
+    expect((await req(U, 'POST', '/api/admin/gift', { companyId: coU, amount: 1_000_000 })).status).toBe(403);
+    expect((await req(U, 'POST', '/api/admin/unlock', { password: 'parola-905' })).status).toBe(403);
+    expect((await req({}, 'GET', '/api/admin/overview')).status).toBe(401);
+    expect((await req(U, 'GET', '/api/admin/status')).body).toEqual({ admin: false, unlocked: false, until: null, claimable: false });
+    // yönetici: okuma serbest
+    const ov = (await req(Y, 'GET', '/api/admin/overview')).body;
+    expect(ov.accounts.players).toBeGreaterThan(1); expect(ov.economy.companies).toBeGreaterThan(1); expect(ov.server.jobs.newsTick).toBeDefined(); expect(ov.admins).toEqual(['yoneticihesap', 'oyunsahibi']);
+    const us = (await req(Y, 'GET', '/api/admin/users?q=siradan')).body;
+    expect(us.users.length).toBe(1); expect(us.users[0]).toMatchObject({ username: 'siradanoyuncu', company_id: coU, admin: false });
+    expect(JSON.stringify(us)).not.toContain('password');
+    const det = (await req(Y, 'GET', `/api/admin/users/${accU}`)).body;
+    expect(det.company.cash).toBe(await cash(coU)); expect(det.journal.length).toBeGreaterThan(0);
+    // değiştirme: kilit kapalı
+    const c0 = await cash(coU);
+    expect((await req(Y, 'POST', '/api/admin/gift', { companyId: coU, amount: 5_000_000 })).body.code).toBe('ADMIN_LOCKED');
+    expect(await cash(coU)).toBe(c0);
+    expect((await req(Y, 'POST', '/api/admin/unlock', { password: 'yanlis-parola' })).status).toBe(401);
+    expect((await req(Y, 'GET', '/api/admin/status')).body.unlocked).toBe(false);
+    expect((await req(Y, 'POST', '/api/admin/unlock', { password: 'parola-906' })).status).toBe(200);
+    expect((await req(Y, 'GET', '/api/admin/status')).body).toMatchObject({ admin: true, unlocked: true });
+  });
+
+  it('YNT-02 hediye ve kesinti deftere işlenir; herkese hediye yalnız gerçek oyunculara gider; şirket alanları sınırlı değişir; her işlem kayda geçer', async () => {
+    const c0 = await cash(coU);
+    expect((await req(Y, 'POST', '/api/admin/gift', { companyId: coU, amount: 5_000_000, note: 'Hoş geldin' })).body).toEqual({ count: 1, total: 5_000_000 });
+    expect(await cash(coU)).toBe(c0 + 5_000_000);
+    expect((await db.query(`SELECT count(*)::int n FROM notifications WHERE company_id=$1 AND message LIKE '🎁 Yönetimden hediye%'`, [coU])).rows[0].n).toBe(1);
+    for (const bad of [0, -5, 1.5, '100', 1e17]) expect((await req(Y, 'POST', '/api/admin/gift', { companyId: coU, amount: bad })).status).toBe(400);
+    expect((await req(Y, 'POST', '/api/admin/gift', { companyId: '00000000-0000-0000-0000-000000000000', amount: 100 })).status).toBe(404);
+    const real = (await db.query(`SELECT count(*)::int n FROM companies c JOIN accounts a ON a.id=c.account_id WHERE NOT c.is_npc AND a.deleted_at IS NULL AND a.banned_at IS NULL`)).rows[0].n;
+    const npcCash = Number((await db.query(`SELECT COALESCE(SUM(l.debit-l.credit),0) v FROM journal_lines l JOIN companies c ON c.id=l.company_id WHERE c.is_npc AND l.account_code='100'`)).rows[0].v);
+    const all = (await req(Y, 'POST', '/api/admin/gift', { all: true, amount: 1_000_000, note: 'Bayram' })).body;
+    expect(all).toEqual({ count: real, total: 1_000_000 * real });
+    expect(await cash(coU)).toBe(c0 + 6_000_000);
+    expect(Number((await db.query(`SELECT COALESCE(SUM(l.debit-l.credit),0) v FROM journal_lines l JOIN companies c ON c.id=l.company_id WHERE c.is_npc AND l.account_code='100'`)).rows[0].v)).toBe(npcCash);
+    // kesinti: not zorunlu, nakdi aşmaz
+    expect((await req(Y, 'POST', '/api/admin/deduct', { companyId: coU, amount: 2_000_000 })).status).toBe(400);
+    expect((await req(Y, 'POST', '/api/admin/deduct', { companyId: coU, amount: 2_000_000, note: 'Hata düzeltme' })).body.deducted).toBe(2_000_000);
+    const huge = (await req(Y, 'POST', '/api/admin/deduct', { companyId: coU, amount: 9_000_000_000_000, note: 'Tümü' })).body.deducted;
+    expect(huge).toBe(c0 + 4_000_000); expect(await cash(coU)).toBe(0);
+    // şirket alanları
+    expect((await req(Y, 'POST', `/api/admin/companies/${coU}`, { reputation: 88, creditScore: 1500 })).body).toMatchObject({ reputation: 88, credit_score: 1500 });
+    expect((await req(Y, 'POST', `/api/admin/companies/${coU}`, { reputation: 140 })).status).toBe(400);
+    expect((await req(Y, 'POST', `/api/admin/companies/${coU}`, {})).status).toBe(400);
+    // duyuru
+    expect((await req(Y, 'POST', '/api/admin/announce', { all: true, message: 'Bakım 5 dakika sürecek' })).body.count).toBeGreaterThanOrEqual(real);
+    expect((await req(Y, 'POST', '/api/admin/announce', { companyId: coU, message: '' })).status).toBe(400);
+    // kayıt: eklenir, değiştirilemez, silinemez
+    const au = (await req(Y, 'GET', '/api/admin/audit')).body.actions.map((x: any) => x.action);
+    for (const k of ['kilit-acildi', 'kilit-hatali', 'hediye', 'hediye-herkese', 'kesinti', 'sirket-duzenle', 'duyuru-herkese']) expect(au, k).toContain(k);
+    await expect(db.query(`UPDATE admin_actions SET action='x'`)).rejects.toThrow(/yalnız eklenir/);
+    await expect(db.query(`DELETE FROM admin_actions`)).rejects.toThrow(/yalnız eklenir/);
+    expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  });
+
+  it('YNT-03 engelleme oturumu düşürür ve girişi kapatır; parola sıfırlama geçici parola verir; haber yayınlanır ve bitirilir; parsel fiyatı ve hediyesi; kilit kapanınca işlem durur', async () => {
+    // engelle
+    expect((await req(Y, 'POST', `/api/admin/accounts/${accU}/ban`, {})).status).toBe(400); // gerekçe zorunlu
+    expect((await req(Y, 'POST', `/api/admin/accounts/${accU}/ban`, { reason: 'Hile' })).body.banned).toBe(true);
+    expect((await req(U, 'GET', '/api/auth/me')).status).toBe(401);
+    const lg = await req({}, 'POST', '/api/auth/login', { login: 'siradanoyuncu', password: 'parola-905' });
+    expect(lg.status).toBe(403); expect(lg.body.code).toBe('BANNED');
+    const yid = (await db.query(`SELECT id FROM accounts WHERE username='YoneticiHesap'`)).rows[0].id;
+    expect((await req(Y, 'POST', `/api/admin/accounts/${yid}/ban`, { reason: 'x' })).status).toBe(409); // yönetici engellenemez
+    expect((await req(Y, 'POST', `/api/admin/accounts/${accU}/ban`, { on: false })).body.banned).toBe(false);
+    // parola sıfırla: eski parola geçmez, geçici parola geçer; kayıtta parola yok
+    const rp = (await req(Y, 'POST', `/api/admin/accounts/${accU}/reset-password`)).body;
+    expect(rp.tempPassword.length).toBeGreaterThanOrEqual(10);
+    expect((await req({}, 'POST', '/api/auth/login', { login: 'siradanoyuncu', password: 'parola-905' })).status).toBe(401);
+    const U2: Client = {};
+    expect((await req(U2, 'POST', '/api/auth/login', { login: 'siradanoyuncu', password: rp.tempPassword })).status).toBe(200);
+    expect(JSON.stringify((await req(Y, 'GET', '/api/admin/audit')).body)).not.toContain(rp.tempPassword);
+    // haber: yayınla, etkisi gelir, bitir
+    const { fxFor } = await import('../src/newsfx');
+    const d = (await db.query(`SELECT id, city_id FROM districts WHERE city_id='ist' ORDER BY id LIMIT 1`)).rows[0];
+    const nw = await req(Y, 'POST', '/api/admin/news', { defId: 'imar-plani', cityId: 'ist', districtId: d.id, land: 25, minutes: 60 });
+    expect(nw.status).toBe(200);
+    expect(fxFor(d.id, 'ist').land).toBeCloseTo(1.25, 5);
+    expect((await req(Y, 'POST', '/api/admin/news', { defId: 'imar-plani', cityId: 'ist', districtId: d.id })).status).toBe(409);
+    expect((await req(Y, 'POST', '/api/admin/news', { defId: 'uydurma', cityId: 'ist' })).status).toBe(400);
+    expect((await req(Y, 'POST', '/api/admin/news', { defId: 'deprem', cityId: 'ist', land: 500 })).status).toBe(400);
+    const na = (await req(Y, 'GET', '/api/admin/news')).body;
+    expect(na.defs.length).toBe(DOMAIN.NEWS_DEFS.length);
+    expect(na.events.find((e: any) => e.id === nw.body.id)).toMatchObject({ active: true, manual: true, land: 25 });
+    expect((await req(Y, 'POST', `/api/admin/news/${nw.body.id}/end`)).status).toBe(200);
+    expect(fxFor(d.id, 'ist').land).toBe(1);
+    // parsel: fiyat değiştir, sonra hediye et
+    const p = (await db.query(`SELECT id, asking_price FROM parcels WHERE status='listed' AND owner_type='ozel' AND owner_company_id IS NULL AND project_id IS NULL ORDER BY id LIMIT 1`)).rows[0];
+    expect((await req(Y, 'GET', `/api/admin/parcels/${p.id}`)).body.parcel.id).toBe(p.id);
+    expect((await req(Y, 'POST', `/api/admin/parcels/${p.id}`, { price: 77_000_000 })).body.action).toBe('parsel-fiyat');
+    expect(Number((await db.query('SELECT asking_price FROM parcels WHERE id=$1', [p.id])).rows[0].asking_price)).toBe(77_000_000);
+    expect((await req(Y, 'POST', `/api/admin/parcels/${p.id}`, { giveTo: coU })).body.action).toBe('parsel-hediye');
+    expect((await db.query('SELECT owner_company_id, status, acquired_price FROM parcels WHERE id=$1', [p.id])).rows[0]).toMatchObject({ owner_company_id: coU, status: 'owned', acquired_price: 77_000_000 });
+    expect((await req(Y, 'POST', `/api/admin/parcels/${p.id}`, { price: 1_000_000 })).status).toBe(409); // sahipli parsele dokunulmaz
+    // kilidi kapat: değiştiren işlemler yine durur, okuma sürer
+    expect((await req(Y, 'POST', '/api/admin/lock')).status).toBe(200);
+    expect((await req(Y, 'POST', '/api/admin/gift', { companyId: coU, amount: 100 })).body.code).toBe('ADMIN_LOCKED');
+    expect((await req(Y, 'GET', '/api/admin/overview')).status).toBe(200);
+    // yöneticilik listeden çıkınca hemen biter
+    process.env.ADMIN_USERS = 'baskasi';
+    expect((await req(Y, 'GET', '/api/admin/overview')).status).toBe(403);
+    expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  });
+});

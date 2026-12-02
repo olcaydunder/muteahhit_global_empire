@@ -86,3 +86,6 @@ HBR-04,Haber üretimi: başlangıç haberleri; dilim başına en çok bir; tekra
 GRV-01,Dönem pencereleri (gün/hafta/ay/sezon) Türkiye saatine göre; görev listeleri deterministik ve şirkete özel,packages/domain/src/social.ts,GRV-01,geçti
 GRV-02,Dört dönem birlikte; ilerleme defterden; ödül bir kez; tümü bitince sandık,apps/api/src/a7.ts,GRV-02,geçti
 QB-01,Görev defteri 7.344+ görev; kompakt bölüm/arama ucu; eğitim sırası; hepsini al bir kez öder,apps/api/src/quests.ts,QB-01,geçti
+YNT-01,Yönetici olmayan erişemez; etkinleştirme kodu bir kez çalışır; okuma serbest, değiştirme parola kilidi ister,apps/api/src/admin.ts,YNT-01,geçti
+YNT-02,Hediye/kesinti deftere işlenir; herkese hediye yalnız gerçek oyunculara; alan sınırları; işlem kaydı değiştirilemez,apps/api/src/admin.ts,YNT-02,geçti
+YNT-03,Engelleme oturumu düşürür; parola sıfırlama; elle haber; parsel fiyatı/hediyesi; kilit ve yetki kaldırma,apps/api/src/admin.ts,YNT-03,geçti

@@ -393,6 +393,7 @@ function ParcelPanel({ id, me, locked, onChange, openProject }: { id: string; me
           {isBuilt(p) && p.status === 'listed' && <p className="muted small">🏚 Üzerinde eski yapı var (yaklaşık %{Math.round(Number(p.built_pct) * 100)} yapılı). Fiyata tahliye ve yıkım dâhildir; satın alınca boş arsa gibi kullanırsın (kentsel dönüşüm).</p>}
           {p.owner_type === 'hazine' && !p.owner_company_id && p.zoning !== 'tarim' && <p className="muted">{p.zoning === 'mera' ? 'Mera' : p.zoning === 'orman' ? 'Orman' : p.zoning === 'park' ? 'Park' : `Kamu alanı (${p.transit})`} devletindir: satılmaz ve yapılaşmaya kapalıdır, ama işletme hakkı devletten kiralanır.</p>}
 
+          <p className="muted small mono">Parsel kimliği: {p.id}</p>
           {o.kiralama && (
             <div className="landbox">
               <b>{o.kiralama.use ? `${o.kiralama.use.emoji} Devletten kirala: ${o.kiralama.use.name}` : '📜 Hazine arazisini kirala'}</b>

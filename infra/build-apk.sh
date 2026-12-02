@@ -28,32 +28,43 @@ export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK" PATH="$SDK/cmdline-tools/late
 yes | sdkmanager --licenses >/dev/null || true
 sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" >/dev/null
 
-echo "==> Capacitor kabuğu"
-rm -rf "$WORK" && mkdir -p "$WORK" "$OUT"
-cp -r "$APP_DIR/mobile/." "$WORK/"
-cd "$WORK"
-sed -i "s#__GAME_URL__#${GAME_URL}#" capacitor.config.json
-npm install --no-audit --no-fund >/dev/null
-npx cap add android >/dev/null
-npx cap sync android >/dev/null
+# Bir uygulama türünü derler. Kullanım: build_variant <klasör> <uygulama kimliği> <ad> <açılış adresi> <çıktı dosyası> <yön: landscape|free> <simge renk kaydırma>
+build_variant() {
+  local W="$1" APPID="$2" NAME="$3" URL="$4" OUTFILE="$5" ORIENT="$6" HUE="$7"
+  echo "==> Capacitor kabuğu: $NAME"
+  rm -rf "$W" && mkdir -p "$W" "$OUT"
+  cp -r "$APP_DIR/mobile/." "$W/"
+  cd "$W"
+  sed -i "s#__GAME_URL__#${URL}#" capacitor.config.json
+  sed -i "s#\"appId\": \"[^\"]*\"#\"appId\": \"${APPID}\"#; s#\"appName\": \"[^\"]*\"#\"appName\": \"${NAME}\"#" capacitor.config.json
+  npm install --no-audit --no-fund >/dev/null
+  npx cap add android >/dev/null
+  npx cap sync android >/dev/null
 
-echo "==> Yatay ekran, simge, ağ ayarı"
-M=android/app/src/main/AndroidManifest.xml
-sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' $M
-sed -i 's#<application#<application android:usesCleartextTraffic="true"#' $M
-rm -rf android/app/src/main/res/mipmap-anydpi-v26
-for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-  n=${d%%:*}; s=${d##*:}
-  mkdir -p android/app/src/main/res/mipmap-$n
-  convert "$APP_DIR/apps/web/public/icon-512.png" -resize ${s}x${s} android/app/src/main/res/mipmap-$n/ic_launcher.png
-  cp android/app/src/main/res/mipmap-$n/ic_launcher.png android/app/src/main/res/mipmap-$n/ic_launcher_round.png
-  cp android/app/src/main/res/mipmap-$n/ic_launcher.png android/app/src/main/res/mipmap-$n/ic_launcher_foreground.png
-done
+  echo "==> Ekran yönü, simge, ağ ayarı"
+  local M=android/app/src/main/AndroidManifest.xml
+  if [ "$ORIENT" = "landscape" ]; then sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' $M; fi
+  sed -i 's#<application#<application android:usesCleartextTraffic="true"#' $M
+  rm -rf android/app/src/main/res/mipmap-anydpi-v26
+  for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+    n=${d%%:*}; s=${d##*:}
+    mkdir -p android/app/src/main/res/mipmap-$n
+    convert "$APP_DIR/apps/web/public/icon-512.png" -modulate 100,100,"$HUE" -resize ${s}x${s} android/app/src/main/res/mipmap-$n/ic_launcher.png
+    cp android/app/src/main/res/mipmap-$n/ic_launcher.png android/app/src/main/res/mipmap-$n/ic_launcher_round.png
+    cp android/app/src/main/res/mipmap-$n/ic_launcher.png android/app/src/main/res/mipmap-$n/ic_launcher_foreground.png
+  done
 
-echo "==> APK derleniyor (ilk seferde 5-10 dakika sürebilir)"
-cd android
-chmod +x gradlew
-./gradlew assembleDebug --no-daemon -q < /dev/null
-cp app/build/outputs/apk/debug/app-debug.apk "$OUT/Muteahhit.apk"
-chmod 644 "$OUT/Muteahhit.apk"
-echo "APK HAZIR ✓  İndirme: ${GAME_URL%/}/indir/Muteahhit.apk"
+  echo "==> APK derleniyor: $NAME (ilk seferde 5-10 dakika sürebilir)"
+  cd android
+  chmod +x gradlew
+  ./gradlew assembleDebug --no-daemon -q < /dev/null
+  cp app/build/outputs/apk/debug/app-debug.apk "$OUT/$OUTFILE.yeni"
+  chmod 644 "$OUT/$OUTFILE.yeni"
+  mv -f "$OUT/$OUTFILE.yeni" "$OUT/$OUTFILE"
+  echo "APK HAZIR ✓  İndirme: ${GAME_URL%/}/indir/$OUTFILE"
+}
+
+build_variant "$WORK" com.muteahhit.globalempire "Müteahhit" "$GAME_URL" Muteahhit.apk landscape 100
+# Yönetici uygulaması: aynı sunucunun /yonetim adresini açar (dikey/yatay serbest, ayrı simge rengi). Oyun APK'sı hazır olduktan sonra derlenir;
+# hata verirse oyun uygulaması etkilenmez.
+build_variant "$OUT/build-yonetim" com.muteahhit.yonetim "Müteahhit Yönetim" "${GAME_URL%/}/yonetim" MuteahhitYonetim.apk free 35 || echo "Yönetici uygulaması derlenemedi (oyun uygulaması hazır)"

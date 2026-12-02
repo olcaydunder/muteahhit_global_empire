@@ -1,0 +1,4 @@
+{
+  "aciklama": "Yönetici uygulaması aynı kabuktan derlenir (infra/build-apk.sh): kimlik com.muteahhit.yonetim, açılış adresi <sunucu>/yonetim.",
+  "surum": 1
+}
