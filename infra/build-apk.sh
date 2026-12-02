@@ -6,6 +6,16 @@
 set -euo pipefail
 GAME_URL="${1:-${PUBLIC_URL:-}}"
 [ -n "$GAME_URL" ] || { echo "Oyun adresi gerekli: build-apk.sh http://IP:8090"; exit 1; }
+# Derleme uzun sürer; güncelleme servisi bittiğinde systemd, o servisin başlattığı arka plan süreçlerini sonlandırır.
+# Bu yüzden derleme kendi geçici systemd biriminde yeniden başlatılır (güncelleme servisinden bağımsız çalışır).
+if [ -z "${MGE_APK_DETACHED:-}" ] && [ "$(id -u)" = "0" ] && command -v systemd-run >/dev/null 2>&1; then
+  if systemd-run --quiet --collect --unit=muteahhit-apk-derleme --setenv=MGE_APK_DETACHED=1 --setenv=HOME=/root /bin/bash "$(readlink -f "$0")" "$GAME_URL"; then
+    echo "APK derlemesi arka planda başlatıldı (systemd birimi: muteahhit-apk-derleme)"
+  else
+    echo "APK derlemesi başlatılamadı (zaten sürüyor olabilir)"
+  fi
+  exit 0
+fi
 APP_DIR=/opt/muteahhit
 SDK=/opt/android-sdk
 OUT=/opt/muteahhit-apk
