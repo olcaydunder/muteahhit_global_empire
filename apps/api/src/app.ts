@@ -1,7 +1,7 @@
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import fstatic from '@fastify/static';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
 import * as L from './land';
@@ -132,8 +132,11 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.get('/api/app-info', async () => {
     const ok = existsSync(apkPath);
     const adminOk = existsSync(adminApkPath);
+    // derleme günlüğünün son satırları (yalnız derleme çıktısı; sır içermez) — uygulama hazırlanırken durumu görmek için
+    let build: string[] = [];
+    try { const lg = process.env.APK_LOG ?? '/var/log/muteahhit-apk.log'; if (existsSync(lg)) build = readFileSync(lg, 'utf8').split('\n').filter(Boolean).slice(-14).map((l) => l.slice(0, 220)); } catch { /* okunamazsa boş */ }
     return { apk: ok ? { url: '/indir/Muteahhit.apk', size: statSync(apkPath).size, builtAt: statSync(apkPath).mtime.toISOString() } : null,
-      adminApk: adminOk ? { url: '/indir/MuteahhitYonetim.apk', size: statSync(adminApkPath).size, builtAt: statSync(adminApkPath).mtime.toISOString() } : null };
+      adminApk: adminOk ? { url: '/indir/MuteahhitYonetim.apk', size: statSync(adminApkPath).size, builtAt: statSync(adminApkPath).mtime.toISOString() } : null, build };
   });
   app.get('/indir/MuteahhitYonetim.apk', async (_req, reply) => {
     if (!existsSync(adminApkPath)) return reply.status(404).send({ code: 'NOT_FOUND', message: 'Yönetici uygulaması henüz hazırlanmadı' });
