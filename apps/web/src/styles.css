@@ -811,3 +811,17 @@ ol.lb li b { float: right; }
 .newsticker .ttext b { font-size: 13px; }
 .newsticker .fxchips { margin: 3px 0 0; }
 @media (max-height: 520px) { .newslist { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } .newsico { width: 44px; height: 44px; font-size: 22px; } .newscard { grid-template-columns: 44px minmax(0, 1fr); } }
+
+/* ---- dönemsel görevler ---- */
+.missions .ptabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.missions .ptabs button { position: relative; padding: 7px 12px; }
+.missions .ptabs .rdy { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-style: normal; font-weight: 800; display: grid; place-items: center; padding: 0 4px; }
+.chest { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px; border-radius: 12px; border: 1px solid var(--line2); margin-bottom: 6px;
+  background: linear-gradient(150deg, rgba(240, 138, 36, .18), rgba(240, 138, 36, .04)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07); }
+.chest div { display: grid; } .chest small { color: var(--muted); }
+.chest.ready { border-color: var(--acc); animation: mgePulse 1.4s ease-in-out infinite; }
+.chest.claimed { opacity: .6; }
+.chestico { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 26px; background: radial-gradient(circle at 30% 25%, #ffd08a, #f08a24 60%, #a8560d); box-shadow: 0 4px 0 #7a3d08, 0 8px 12px rgba(0, 0, 0, .4), inset 0 2px 2px rgba(255, 255, 255, .5); }
+.mission.ready { background: rgba(60, 207, 142, .07); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+@keyframes mgePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(240, 138, 36, .45); } 50% { box-shadow: 0 0 0 7px rgba(240, 138, 36, 0); } }
+.missions .ptabs button.on { background: linear-gradient(180deg, var(--acc2), var(--acc)); color: #1b1006; border-color: var(--acc); font-weight: 800; }

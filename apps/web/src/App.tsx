@@ -342,7 +342,7 @@ function GorevScreen({ refresh, go }: { refresh: () => void; go: (s: string) => 
   const [tab, setTab] = useState<'defter' | 'gunluk'>('defter');
   return (
     <div className="gorevscreen">
-      <div className="seg">{([['defter', '📚 Görev defteri (1.200+)'], ['gunluk', '🎁 Günlük ödül ve görevler']] as const).map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
+      <div className="seg">{([['defter', '📚 Görev defteri (7.400+)'], ['gunluk', '🎁 Ödüller ve dönemsel görevler']] as const).map(([id, label]) => <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
       <div className="gbody">{tab === 'defter' ? <QuestBookView refresh={refresh} go={go} /> : <RewardsView refresh={refresh} />}</div>
     </div>
   );

@@ -4,7 +4,7 @@
  * Ödüller defterden "Ödül ve görev gelirleri" hesabına yazılır; ilerleme sunucuda sayılır.
  */
 import {
-  ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, ACHIEVEMENTS, DIVISIONS, DomainError, PARTICIPATION_PRIZE, SOCIAL, dailyMissions, divisionFor, loginReward,
+  ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, ACHIEVEMENTS, DIVISIONS, DomainError, PARTICIPATION_PRIZE, SOCIAL, MISSION_PERIODS, missionWindow, missionsFor, type MissionPeriod, divisionFor, loginReward,
   realDayKey, seasonOf, seasonStart, SEASON_MS,
 } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
@@ -203,20 +203,16 @@ export async function rewardsOverview(ctx: Ctx, accountId: string) {
       await notify(c, co.id, 'firsat', `${a.icon} Başarım kazandın: ${a.title}! Ödül ${Math.round(a.reward / 100).toLocaleString('tr-TR')} ₺`, 'rewards', `ach-${a.id}`);
       have.add(a.id); fresh.push(a.id);
     }
-    const missions = dailyMissions(co.id, w.key);
-    const claimed = new Set((await c.query('SELECT mission_id FROM mission_claims WHERE company_id=$1 AND day=$2', [co.id, w.key])).rows.map((r) => r.mission_id));
-    const mlist: any[] = [];
-    for (const ms of missions) {
-      const progress = Number((await c.query('SELECT count(*) n FROM journal_entries WHERE company_id=$1 AND source = ANY($2) AND occurred_at >= $3 AND occurred_at < $4', [co.id, ms.sources, new Date(w.start), new Date(w.end)])).rows[0].n);
-      mlist.push({ ...ms, progress: Math.min(progress, ms.target), done: progress >= ms.target, claimed: claimed.has(ms.id) });
-    }
+    const periods: Awaited<ReturnType<typeof missionState>>[] = [];
+    for (const period of Object.keys(MISSION_PERIODS) as MissionPeriod[]) periods.push(await missionState(c, co.id, period, now));
+    const mlist = periods[0].missions;
     const login = (await c.query('SELECT * FROM daily_logins WHERE company_id=$1 ORDER BY day DESC LIMIT 1', [co.id])).rows[0];
     const yesterday = realDayKey(now - 24 * 3_600_000);
     const nextStreak = login?.day === w.key ? login.streak : login?.day === yesterday ? login.streak + 1 : 1;
     return {
       day: w.key, resetsAt: new Date(w.end).toISOString(),
       login: { claimedToday: login?.day === w.key, streak: login?.day === w.key || login?.day === yesterday ? login.streak : 0, nextStreak, nextReward: loginReward(nextStreak), cycle: [1, 2, 3, 4, 5, 6, 7].map(loginReward) },
-      missions: mlist,
+      missions: mlist, periods,
       achievements: ACHIEVEMENTS.map((a) => ({ ...a, value: m[a.metric] ?? 0, earned: have.has(a.id) })),
       newlyEarned: fresh,
     };
@@ -238,18 +234,40 @@ export async function claimLogin(ctx: Ctx, accountId: string) {
   });
 }
 
-export async function claimMission(ctx: Ctx, accountId: string, missionId: unknown) {
+/** Bir dönemin görevleri ve ilerlemesi: defterdeki kaynak kayıtları pencere içinde sayılır (sunucu sayar). */
+async function missionState(c: Tx, coId: string, period: MissionPeriod, now: number) {
+  const P = MISSION_PERIODS[period], w = missionWindow(period, now);
+  const counts = new Map<string, number>((await c.query('SELECT source, count(*)::int n FROM journal_entries WHERE company_id=$1 AND occurred_at >= $2 AND occurred_at < $3 GROUP BY 1', [coId, new Date(w.start), new Date(w.end)])).rows.map((r) => [r.source as string, r.n as number]));
+  const claimed = new Set((await c.query('SELECT mission_id FROM mission_claims WHERE company_id=$1 AND day=$2', [coId, w.key])).rows.map((r) => r.mission_id as string));
+  const missions = missionsFor(coId, period, w.key).map((ms) => {
+    const progress = ms.sources.reduce((a, s) => a + (counts.get(s) ?? 0), 0);
+    return { ...ms, progress: Math.min(progress, ms.target), done: progress >= ms.target, claimed: claimed.has(ms.id) };
+  });
+  const all = missions.every((m) => m.claimed);
+  return { id: period, name: P.name, icon: P.icon, key: w.key, label: w.label, resetsAt: new Date(w.end).toISOString(), missions, bonus: { reward: P.bonus, ready: all && !claimed.has('bonus'), claimed: claimed.has('bonus'), left: missions.filter((m) => !m.claimed).length } };
+}
+
+export async function claimMission(ctx: Ctx, accountId: string, missionId: unknown, periodIn?: unknown) {
   const now = ctx.now();
-  const w = dayWindow(now);
+  const period = (typeof periodIn === 'string' && periodIn in MISSION_PERIODS ? periodIn : 'gun') as MissionPeriod;
   return withTx(ctx.db, async (c) => {
     const co = await companyOf(c, accountId, true);
-    const ms = dailyMissions(co.id, w.key).find((x) => x.id === missionId);
-    if (!ms) throw new DomainError('NOT_FOUND', 'Bugün böyle bir görevin yok', 404);
-    const progress = Number((await c.query('SELECT count(*) n FROM journal_entries WHERE company_id=$1 AND source = ANY($2) AND occurred_at >= $3 AND occurred_at < $4', [co.id, ms.sources, new Date(w.start), new Date(w.end)])).rows[0].n);
-    if (progress < ms.target) throw new DomainError('NOT_DONE', `Görev henüz tamamlanmadı (${progress}/${ms.target})`, 409);
-    const r = await c.query('INSERT INTO mission_claims(company_id,day,mission_id,reward) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING 1', [co.id, w.key, ms.id, ms.reward]);
+    const st = await missionState(c, co.id, period, now);
+    const name = MISSION_PERIODS[period].name.toLocaleLowerCase('tr');
+    if (missionId === 'bonus') { // dönemin tüm görevleri alındıysa sandık
+      if (st.bonus.claimed) throw new DomainError('ALREADY_CLAIMED', 'Bu sandığı aldın', 409);
+      if (!st.bonus.ready) throw new DomainError('NOT_DONE', `Önce ${name} görevlerin tümünün ödülünü al (${st.bonus.left} görev kaldı)`, 409);
+      const r = await c.query('INSERT INTO mission_claims(company_id,day,mission_id,reward) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING 1', [co.id, st.key, 'bonus', st.bonus.reward]);
+      if (!r.rowCount) throw new DomainError('ALREADY_CLAIMED', 'Bu sandığı aldın', 409);
+      await award(c, co.id, now, 'mission', `${st.key}:bonus`, st.bonus.reward, `${MISSION_PERIODS[period].name} görev sandığı`);
+      return { reward: st.bonus.reward };
+    }
+    const ms = st.missions.find((x) => x.id === missionId);
+    if (!ms) throw new DomainError('NOT_FOUND', 'Bu dönemde böyle bir görevin yok', 404);
+    if (!ms.done) throw new DomainError('NOT_DONE', `Görev henüz tamamlanmadı (${ms.progress}/${ms.target})`, 409);
+    const r = await c.query('INSERT INTO mission_claims(company_id,day,mission_id,reward) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING 1', [co.id, st.key, ms.id, ms.reward]);
     if (!r.rowCount) throw new DomainError('ALREADY_CLAIMED', 'Bu görevin ödülünü aldın', 409);
-    await award(c, co.id, now, 'mission', `${w.key}:${ms.id}`, ms.reward, `Görev: ${ms.title}`);
+    await award(c, co.id, now, 'mission', `${st.key}:${ms.id}`, ms.reward, `Görev: ${ms.title}`);
     return { reward: ms.reward };
   });
 }

@@ -1,31 +1,27 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { get, post } from '../api';
-import { Bar, Empty, tl, useAction, usePoll } from '../ui';
+import { Bar, Empty, tl, useAction } from '../ui';
 
 type Filter = 'hepsi' | 'alinabilir' | 'devam' | 'tamam';
 
 export function QuestBookView({ refresh, go }: { refresh: () => void; go: (screen: string) => void }) {
-  const { data, reload } = usePoll(() => get('/api/quests'), 12000);
+  const [data, setData] = useState<any>(null);
   const [chapter, setChapter] = useState<string>('Eğitim');
   const [filter, setFilter] = useState<Filter>('hepsi');
   const [q, setQ] = useState('');
+  const [term, setTerm] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const { busy, run } = useAction();
-  const chapters = useMemo(() => {
-    const map = new Map<string, { total: number; claimed: number; ready: number }>();
-    for (const x of data?.quests ?? []) {
-      const c = map.get(x.chapter) ?? { total: 0, claimed: 0, ready: 0 };
-      c.total++; if (x.claimed) c.claimed++; if (x.done && !x.claimed && x.unlocked) c.ready++;
-      map.set(x.chapter, c);
-    }
-    return [...map.entries()];
-  }, [data]);
+  // Defter binlerce görev içerir: sunucudan yalnız seçili bölüm ya da arama sonucu istenir (bölüm değişince eski liste ekranda kalır)
+  useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 350); return () => clearTimeout(t); }, [q]);
+  const reload = useCallback(async () => {
+    try { setData(await get(`/api/quests?chapter=${encodeURIComponent(chapter)}${term ? `&q=${encodeURIComponent(term)}` : ''}`)); } catch { /* sonraki turda yeniden denenir */ }
+  }, [chapter, term]);
+  useEffect(() => { reload(); const t = setInterval(() => { if (document.visibilityState !== 'hidden') reload(); }, 12000); return () => clearInterval(t); }, [reload]);
   if (!data) return <div className="panel full">Yükleniyor…</div>;
   const done = () => { reload(); refresh(); };
-  const term = q.trim().toLocaleLowerCase('tr');
-  const list = data.quests.filter((x: any) =>
-    (term ? `${x.title} ${x.chapter} ${x.lesson}`.toLocaleLowerCase('tr').includes(term) : x.chapter === chapter) &&
-    (filter === 'hepsi' || (filter === 'alinabilir' && x.done && !x.claimed && x.unlocked) || (filter === 'devam' && !x.done) || (filter === 'tamam' && x.claimed)));
+  const chapters: [string, { total: number; claimed: number; ready: number }][] = data.chapters.map((c: any) => [c.name, c]);
+  const list = data.quests.filter((x: any) => filter === 'hepsi' || (filter === 'alinabilir' && x.done && !x.claimed && x.unlocked) || (filter === 'devam' && !x.done) || (filter === 'tamam' && x.claimed));
   const t = data.tutorialNext;
   return (
     <div className="questbook">
@@ -48,7 +44,7 @@ export function QuestBookView({ refresh, go }: { refresh: () => void; go: (scree
       <section className="panel qmain">
         {t && (
           <div className="tutor">
-            <div className="tstep">Eğitim · adım {data.quests.filter((x: any) => x.chapter === 'Eğitim' && x.claimed).length + 1}/{data.quests.filter((x: any) => x.chapter === 'Eğitim').length}</div>
+            <div className="tstep">Eğitim · adım {data.tutorial.step}/{data.tutorial.total}</div>
             <h3>🎓 {t.title}</h3>
             <p>{t.lesson}</p>
             <div className="tbar"><Bar value={t.value / t.target} tone={t.done ? 'ok' : 'acc'} /><small>{Math.floor(t.value).toLocaleString('tr-TR')} / {t.target.toLocaleString('tr-TR')} · ödül {tl(t.reward)}</small></div>
@@ -81,7 +77,7 @@ export function QuestBookView({ refresh, go }: { refresh: () => void; go: (scree
             </div>
           ))}
           {!list.length && <Empty title="Bu filtrede görev yok" />}
-          {list.length > 300 && <p className="muted small">İlk 300 görev gösteriliyor; aramayı daralt.</p>}
+          {data.matches > data.quests.length && <p className="muted small">{data.matches.toLocaleString('tr-TR')} görevden ilk {data.quests.length} tanesi gösteriliyor; aramayı daralt.</p>}
         </div>
       </section>
     </div>

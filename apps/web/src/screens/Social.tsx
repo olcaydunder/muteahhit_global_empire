@@ -91,8 +91,11 @@ function Chat({ chat, me, onChange }: { chat: { id: string | null; name: string 
 export function RewardsView({ refresh }: { refresh: () => void }) {
   const { data, reload } = usePoll(() => get('/api/rewards'), 10000);
   const { busy, run } = useAction();
+  const [period, setPeriod] = useState('gun');
   if (!data) return <div className="panel full">Yükleniyor…</div>;
   const done = () => { reload(); refresh(); };
+  const periods = data.periods ?? [];
+  const cur = periods.find((p: any) => p.id === period) ?? periods[0];
   return (
     <div className="rewards">
       <section className="panel">
@@ -106,14 +109,22 @@ export function RewardsView({ refresh }: { refresh: () => void }) {
         })}</div>
         <button className="primary" disabled={!!busy || data.login.claimedToday} onClick={() => run('l', () => post<any>('/api/rewards/login'), (r: any) => `${r.streak}. gün ödülü: ${tl(r.reward)}`).then((r) => r && done())}>{data.login.claimedToday ? 'Bugünkü ödül alındı — yarın tekrar gel' : `Ödülü al · ${tl(data.login.nextReward)}`}</button>
       </section>
-      <section className="panel">
-        <h3>📋 Günlük görevler</h3>
-        <small className="muted">Yenilenme: {new Date(data.resetsAt).toLocaleString('tr-TR')}</small>
-        {data.missions.map((m: any) => (
-          <div key={m.id} className={`mission ${m.claimed ? 'claimed' : ''}`}>
-            <div><b>{m.title}</b><small>{m.progress}/{m.target} · ödül {tl(m.reward, true)}</small></div>
+      <section className="panel missions">
+        <div className="hrow"><h3>📋 Görevler</h3><small className="muted">{cur.label} · yenilenme {new Date(cur.resetsAt).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></div>
+        <div className="seg ptabs">{periods.map((p: any) => {
+          const ready = p.missions.filter((m: any) => m.done && !m.claimed).length + (p.bonus.ready ? 1 : 0);
+          return <button key={p.id} className={period === p.id ? 'on' : ''} onClick={() => setPeriod(p.id)}>{p.icon} {p.name}{ready > 0 && <em className="rdy">{ready}</em>}</button>;
+        })}</div>
+        <div className={`chest ${cur.bonus.claimed ? 'claimed' : cur.bonus.ready ? 'ready' : ''}`}>
+          <span className="chestico">{cur.bonus.claimed ? '📭' : '🎁'}</span>
+          <div><b>{cur.name} sandık: {tl(cur.bonus.reward, true)}</b><small>{cur.bonus.claimed ? 'Alındı' : cur.bonus.ready ? 'Tüm görevler bitti: sandığı aç!' : `Tüm ${cur.name.toLocaleLowerCase('tr')} görevleri bitir ve ödüllerini al (${cur.bonus.left} görev kaldı)`}</small></div>
+          <button className={cur.bonus.ready ? 'primary' : ''} disabled={!!busy || !cur.bonus.ready} onClick={() => run('b', () => post('/api/rewards/missions/bonus', { period: cur.id }), 'Sandık açıldı').then((r) => r && done())}>{cur.bonus.claimed ? 'Alındı' : 'Sandığı aç'}</button>
+        </div>
+        {cur.missions.map((m: any) => (
+          <div key={m.id} className={`mission ${m.claimed ? 'claimed' : m.done ? 'ready' : ''}`}>
+            <div><b>{m.title}</b><small>{m.progress.toLocaleString('tr-TR')}/{m.target.toLocaleString('tr-TR')} · ödül {tl(m.reward, true)}</small></div>
             <div className="bar ok"><i style={{ width: `${(m.progress / m.target) * 100}%` }} /></div>
-            <button className={m.done && !m.claimed ? 'primary' : ''} disabled={!!busy || !m.done || m.claimed} onClick={() => run('m', () => post(`/api/rewards/missions/${m.id}`), 'Görev ödülü alındı').then((r) => r && done())}>{m.claimed ? 'Alındı' : m.done ? 'Ödülü al' : 'Devam ediyor'}</button>
+            <button className={m.done && !m.claimed ? 'primary' : ''} disabled={!!busy || !m.done || m.claimed} onClick={() => run('m', () => post(`/api/rewards/missions/${m.id}`, { period: cur.id }), 'Görev ödülü alındı').then((r) => r && done())}>{m.claimed ? 'Alındı' : m.done ? 'Ödülü al' : 'Devam ediyor'}</button>
           </div>
         ))}
       </section>

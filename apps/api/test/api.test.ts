@@ -750,7 +750,7 @@ describe('A7: sosyal, ödüller, lig', () => {
   });
   it('RWD-02 görevler sunucu kayıtlarından sayılır; tamamlanmadan alınamaz; bir kez alınır', async () => {
     const o = (await req(A, 'GET', '/api/rewards')).body;
-    expect(o.missions.length).toBe(3);
+    expect(o.missions.length).toBe(12);
     const m = o.missions.find((x: any) => !x.done) ?? o.missions[0];
     if (!m.done) expect((await req(A, 'POST', `/api/rewards/missions/${m.id}`)).body.code).toBe('NOT_DONE');
     expect((await req(A, 'POST', '/api/rewards/missions/uydurma')).status).toBe(404);
@@ -873,7 +873,9 @@ describe('A8: sosyal giriş ve KVKK', () => {
 describe('Görev defteri', () => {
   it('QB-01 1.200+ görev; eğitim sırayla açılır; tamamlanmamış alınamaz; hepsini al bir kez öder', async () => {
     const b = (await req(A, 'GET', '/api/quests')).body;
-    expect(b.total).toBeGreaterThanOrEqual(1200);
+    expect(b.total).toBeGreaterThanOrEqual(7344); // 1.836 görevin 4 katı
+    expect(b.quests.every((q: any) => q.chapter === 'Eğitim')).toBe(true); // kompakt: yalnız istenen bölüm gelir
+    expect(b.chapters.reduce((a: number, c: any) => a + c.total, 0)).toBe(b.total);
     expect(b.tutorialNext.id).toBe('t-giris');
     expect((await req(A, 'POST', '/api/quests/t-harita/claim')).body.code).toBe('LOCKED');
     expect((await req(A, 'POST', '/api/quests/k-units-1000/claim')).body.code).toBe('NOT_DONE');
@@ -884,7 +886,8 @@ describe('Görev defteri', () => {
     expect(all.count).toBeGreaterThan(5);
     const again = (await req(A, 'POST', '/api/quests/claim-all')).body;
     expect(again.count).toBe(0);
-    const b2 = (await req(A, 'GET', '/api/quests')).body;
+    const b2 = (await req(A, 'GET', `/api/quests?chapter=${encodeURIComponent(DOMAIN.QUEST['s-bugday-ciftligi-kur'].chapter)}`)).body;
+    expect((await req(A, 'GET', '/api/quests?q=metro')).body.chapter).toBeNull();
     expect(b2.claimed).toBe(all.count + 1);
     expect(b2.quests.find((q: any) => q.id === 's-bugday-ciftligi-kur').claimed).toBe(true);
     const r = await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`);
@@ -2179,6 +2182,80 @@ describe('HABERLER — ülke haberleri, afetler ve piyasa etkisi', () => {
     expect(ov.active[0]).toHaveProperty('tip');
     expect((await req({}, 'GET', '/api/health/jobs')).body.news.created).toBe(newsStats.created);
     expect((await req({}, 'GET', '/api/news')).status).toBe(401);
+    expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  });
+});
+
+describe('DÖNEMSEL GÖREVLER — günlük, haftalık, aylık, sezonluk', () => {
+  const G: Client = {};
+  it('GRV-01 dönem pencereleri Türkiye saatine göre doğru; görev listeleri deterministik ve şirkete özel', () => {
+    const t = Date.UTC(2026, 11, 2, 9, 0, 0); // Çarşamba 2 Aralık 2026, 12:00 TSİ
+    expect(DOMAIN.missionWindow('gun', t)).toMatchObject({ key: '2026-12-02', start: Date.UTC(2026, 11, 1, 21), end: Date.UTC(2026, 11, 2, 21) });
+    const h = DOMAIN.missionWindow('hafta', t);
+    expect(h.key).toBe('hafta:2026-11-30'); expect(h.end - h.start).toBe(7 * 86_400_000); expect(h.start).toBe(Date.UTC(2026, 10, 29, 21));
+    expect(DOMAIN.missionWindow('hafta', Date.UTC(2026, 11, 6, 20, 30)).key).toBe('hafta:2026-11-30'); // pazar 23:30
+    expect(DOMAIN.missionWindow('hafta', Date.UTC(2026, 11, 6, 21, 10)).key).toBe('hafta:2026-12-07'); // pazartesi 00:10
+    expect(DOMAIN.missionWindow('ay', t)).toMatchObject({ key: 'ay:2026-12', start: Date.UTC(2026, 10, 30, 21), end: Date.UTC(2026, 11, 31, 21), label: 'Aralık 2026' });
+    expect(DOMAIN.missionWindow('sezon', t)).toMatchObject({ key: 'sezon:2026-1', start: Date.UTC(2026, 10, 30, 21), end: Date.UTC(2027, 1, 28, 21) });
+    expect(DOMAIN.missionWindow('sezon', Date.UTC(2027, 0, 15)).key).toBe('sezon:2026-1'); // ocak aynı kış sezonu
+    expect(DOMAIN.missionWindow('sezon', Date.UTC(2027, 2, 15)).key).toBe('sezon:2027-2');
+    expect(DOMAIN.missionWindow('sezon', Date.UTC(2026, 10, 15)).key).toBe('sezon:2026-4');
+    expect(DOMAIN.missionWindow('sezon', Date.UTC(2026, 6, 1, 12)).label).toContain('Yaz');
+    for (const [p, n] of [['gun', 12], ['hafta', 8], ['ay', 8], ['sezon', 8]] as const) {
+      const a = DOMAIN.missionsFor('sirket-a', p, 'k1');
+      expect(a.length).toBe(n);
+      expect(new Set(a.map((m) => m.id)).size).toBe(n);
+      expect(a).toEqual(DOMAIN.missionsFor('sirket-a', p, 'k1'));
+      expect(JSON.stringify(a)).not.toBe(JSON.stringify(DOMAIN.missionsFor('sirket-b', p, 'k1')));
+      for (const m of a) { expect(m.target).toBeGreaterThanOrEqual(1); expect(m.reward).toBeGreaterThan(0); expect(m.title).not.toContain('{n}'); expect(m.sources.length).toBeGreaterThan(0); }
+    }
+    expect(DOMAIN.missionsFor('x', 'gun', 'k').some((m) => m.id === 'sube')).toBe(false);
+    const avg = (p: DOMAIN.MissionPeriod) => { const a = DOMAIN.missionsFor('sirket-a', p, 'k1'); return a.reduce((s, m) => s + m.target, 0) / a.length; };
+    expect(avg('hafta')).toBeGreaterThan(avg('gun') * 2); expect(avg('sezon')).toBeGreaterThan(avg('ay'));
+    expect(DOMAIN.MISSION_ACTIONS.length).toBeGreaterThanOrEqual(30);
+  });
+
+  it('GRV-02 dört dönem birlikte gelir; ilerleme defterden sayılır; ödül bir kez alınır; tümü bitince sandık açılır', async () => {
+    const { post } = await import('../src/ledger');
+    const { withTx } = await import('../src/db');
+    const r0 = await app.inject({ method: 'POST', url: '/api/auth/register', remoteAddress: '10.0.0.96', headers: { 'x-requested-with': 'mge', 'content-type': 'application/json' }, payload: JSON.stringify({ email: 'gorev@ornek.test', username: 'gorevavcisi', password: 'parola-904' }) });
+    G.cookie = String(r0.headers['set-cookie']).split(';')[0];
+    expect((await req(G, 'POST', '/api/companies', { name: 'Görev Avcısı Yapı', scenario: 'yatirim' })).status).toBe(200);
+    const co = (await db.query(`SELECT id FROM companies WHERE name='Görev Avcısı Yapı'`)).rows[0].id;
+    const o = (await req(G, 'GET', '/api/rewards')).body;
+    expect(o.periods.map((p: any) => p.id)).toEqual(['gun', 'hafta', 'ay', 'sezon']);
+    expect(o.periods.map((p: any) => p.missions.length)).toEqual([12, 8, 8, 8]);
+    expect(o.missions).toEqual(o.periods[0].missions);
+    const hafta = o.periods[1];
+    expect(new Date(hafta.resetsAt).getTime()).toBeGreaterThan(T);
+    expect(hafta.bonus).toMatchObject({ reward: DOMAIN.MISSION_PERIODS.hafta.bonus, ready: false, claimed: false, left: 8 });
+    const first = hafta.missions[0];
+    expect((await req(G, 'POST', `/api/rewards/missions/${first.id}`, { period: 'hafta' })).body.code).toBe('NOT_DONE');
+    expect((await req(G, 'POST', '/api/rewards/missions/bonus', { period: 'hafta' })).body.code).toBe('NOT_DONE');
+    expect((await req(G, 'POST', '/api/rewards/missions/uydurma', { period: 'hafta' })).status).toBe(404);
+    // defter kayıtlarıyla haftalık görevleri tamamla (sunucu sayar)
+    await withTx(db, async (c) => {
+      await c.query('SELECT id FROM companies WHERE id=$1 FOR UPDATE', [co]);
+      for (const m of hafta.missions) for (let k = 0; k < m.target; k++)
+        await post(c, co, T, { source: m.sources[0], sourceId: `grv-${m.id}-${k}`, description: 'sınama', lines: [{ acct: DOMAIN.ACCOUNTS.CASH, debit: 100 }, { acct: DOMAIN.ACCOUNTS.REWARD, credit: 100 }] });
+    });
+    const o2 = (await req(G, 'GET', '/api/rewards')).body.periods[1];
+    expect(o2.missions.every((m: any) => m.done && m.progress === m.target)).toBe(true);
+    const cash0 = Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0) v FROM journal_lines WHERE company_id=$1 AND account_code='100'`, [co])).rows[0].v);
+    let sum = 0;
+    for (const m of hafta.missions) { const c = await req(G, 'POST', `/api/rewards/missions/${m.id}`, { period: 'hafta' }); expect(c.body.reward).toBe(m.reward); sum += m.reward; }
+    expect((await req(G, 'POST', `/api/rewards/missions/${first.id}`, { period: 'hafta' })).body.code).toBe('ALREADY_CLAIMED');
+    const o3 = (await req(G, 'GET', '/api/rewards')).body.periods[1];
+    expect(o3.bonus).toMatchObject({ ready: true, left: 0 });
+    expect((await req(G, 'POST', '/api/rewards/missions/bonus', { period: 'hafta' })).body.reward).toBe(DOMAIN.MISSION_PERIODS.hafta.bonus);
+    expect((await req(G, 'POST', '/api/rewards/missions/bonus', { period: 'hafta' })).body.code).toBe('ALREADY_CLAIMED');
+    const cash1 = Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0) v FROM journal_lines WHERE company_id=$1 AND account_code='100'`, [co])).rows[0].v);
+    expect(cash1 - cash0).toBe(sum + DOMAIN.MISSION_PERIODS.hafta.bonus);
+    expect((await db.query(`SELECT count(*)::int n FROM mission_claims WHERE company_id=$1 AND day=$2`, [co, hafta.key])).rows[0].n).toBe(9);
+    // aynı kayıtlar aylık ve sezonluk ilerlemeye de sayılır; günlük sandık ayrı
+    const o4 = (await req(G, 'GET', '/api/rewards')).body;
+    expect(o4.periods[2].missions.some((m: any) => m.progress > 0) || o4.periods[3].missions.some((m: any) => m.progress > 0)).toBe(true);
+    expect(o4.periods[0].bonus.claimed).toBe(false);
     expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
   });
 });

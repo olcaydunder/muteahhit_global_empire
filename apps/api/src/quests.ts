@@ -40,7 +40,7 @@ export async function questMetrics(c: Q, co: any, accountId: string): Promise<Re
   m.harvestsBahce = await one(`SELECT count(*) n FROM land_harvests WHERE company_id=$1 AND kind='bahce'`);
   for (const r of await rows(`SELECT sku, sum(qty) n FROM land_harvests WHERE company_id=$1 GROUP BY sku`)) m[`harvest:${r.sku}`] = Number(r.n);
   for (const r of await rows(`SELECT kind, status, count(*)::int n FROM land_applications WHERE company_id=$1 AND status IN ('approved','rejected') GROUP BY 1,2`)) m[`app:${r.kind}-${r.status === 'approved' ? 'ok' : 'rej'}`] = r.n;
-  for (const r of await rows(`SELECT DISTINCT p.city_id FROM parcels p WHERE p.mahalle_id IS NOT NULL AND (p.owner_company_id=$1 OR EXISTS (SELECT 1 FROM land_leases l WHERE l.parcel_id=p.id AND l.company_id=$1))`)) m[`landc:${r.city_id}`] = 1;
+  for (const r of await rows(`SELECT p.city_id, count(*)::int n FROM parcels p WHERE p.mahalle_id IS NOT NULL AND (p.owner_company_id=$1 OR EXISTS (SELECT 1 FROM land_leases l WHERE l.parcel_id=p.id AND l.company_id=$1)) GROUP BY 1`)) { m[`landc:${r.city_id}`] = 1; m[`landn:${r.city_id}`] = r.n; }
   // meslekler ve sokak dostları
   for (const r of await rows('SELECT profession FROM diplomas WHERE company_id=$1')) m[`diploma:${r.profession}`] = 1;
   m.diplomas = await one('SELECT count(*) n FROM diplomas WHERE company_id=$1');
@@ -74,7 +74,7 @@ export async function questMetrics(c: Q, co: any, accountId: string): Promise<Re
   return m;
 }
 
-export async function questBook(ctx: Ctx, accountId: string) {
+async function questBookFull(ctx: Ctx, accountId: string) {
   const co0 = (await ctx.db.query('SELECT id FROM companies WHERE world_id=$1 AND account_id=$2', [WORLD_ID, accountId])).rows[0];
   if (!co0) throw new DomainError('NO_COMPANY', 'Önce şirket kur', 404);
   await settleCompany(ctx, co0.id);
@@ -88,6 +88,25 @@ export async function questBook(ctx: Ctx, accountId: string) {
   });
   const tutorialNext = list.find((q) => q.chapter === 'Eğitim' && !q.claimed) ?? null;
   return { total: list.length, claimed: claimed.size, ready: list.filter((q) => q.done && !q.claimed && q.unlocked).length, tutorialNext, quests: list };
+}
+
+/**
+ * Görev defteri (istemci için kompakt): bölüm özetleri + yalnız istenen bölümün ya da aramanın görevleri.
+ * Defter binlerce görev içerdiği için tamamı her istekte gönderilmez.
+ */
+export async function questBook(ctx: Ctx, accountId: string, o: { chapter?: unknown; q?: unknown } = {}) {
+  const b = await questBookFull(ctx, accountId);
+  const chapters = new Map<string, { name: string; total: number; claimed: number; ready: number }>();
+  for (const x of b.quests) {
+    let c = chapters.get(x.chapter); if (!c) chapters.set(x.chapter, (c = { name: x.chapter, total: 0, claimed: 0, ready: 0 }));
+    c.total++; if (x.claimed) c.claimed++; else if (x.done && x.unlocked) c.ready++;
+  }
+  const term = typeof o.q === 'string' ? o.q.trim().toLocaleLowerCase('tr').slice(0, 60) : '';
+  const chapter = typeof o.chapter === 'string' && chapters.has(o.chapter) ? o.chapter : 'Eğitim';
+  const hit = term ? b.quests.filter((x) => `${x.title} ${x.chapter} ${x.lesson}`.toLocaleLowerCase('tr').includes(term)) : b.quests.filter((x) => x.chapter === chapter);
+  const tut = b.quests.filter((x) => x.chapter === 'Eğitim');
+  return { total: b.total, claimed: b.claimed, ready: b.ready, tutorialNext: b.tutorialNext, tutorial: { step: tut.filter((x) => x.claimed).length + 1, total: tut.length },
+    chapters: [...chapters.values()], chapter: term ? null : chapter, matches: hit.length, quests: hit.slice(0, 400) };
 }
 
 export async function claimQuest(ctx: Ctx, accountId: string, questId: string) {
@@ -111,10 +130,10 @@ export async function claimQuest(ctx: Ctx, accountId: string, questId: string) {
 
 /** Tamamlanan ve alınabilir tüm görevleri tek seferde al (eğitim zinciri sırasıyla). */
 export async function claimAllQuests(ctx: Ctx, accountId: string) {
-  const book = await questBook(ctx, accountId);
+  const book = await questBookFull(ctx, accountId);
   let total = 0, count = 0;
   for (let pass = 0; pass < 50; pass++) {
-    const b = pass === 0 ? book : await questBook(ctx, accountId);
+    const b = pass === 0 ? book : await questBookFull(ctx, accountId);
     const ready = b.quests.filter((q) => q.done && !q.claimed && q.unlocked);
     if (!ready.length) break;
     for (const q of ready) {

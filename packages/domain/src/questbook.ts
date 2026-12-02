@@ -56,7 +56,7 @@ const TUTORIAL: T[] = [
   ['t-ulke-proje', 'Yeni ülkede ilk bina', 'Yeni ülkenin haritasında parsel al ve bina teslim et. O ülkedeki her teslim proje sınırını +1, tesis sınırını +2 artırır. Fiyatlar ve vergiler ülkeye göre değişir.', 'foreignDelivered', 1, 1_500_000, 'harita'],
   ['t-sosyal', 'Arkadaş edin', 'Mesaj ekranından kullanıcı adıyla arkadaş ekle. Arkadaşlarınla özel mesajlaşabilir, dünya sohbetinde herkesle konuşabilirsin. Kişisel bilgilerini paylaşma; uygunsuz mesajı şikâyet et.', 'friends', 1, 150_000, 'sosyal'],
   ['t-sohbet', 'Dünya sohbetine yaz', 'Dünya sohbetinde dakikada en çok 8 mesaj yazabilirsin. 3 farklı şikâyet alan mesaj otomatik gizlenir.', 'messagesSent', 1, 50_000, 'sosyal'],
-  ['t-gorev', 'Günlük görev tamamla', 'Görevler ekranında her gün 3 yeni günlük görev çıkar. Tamamlayınca ödülü al.', 'missionsClaimed', 1, 150_000, 'gorev'],
+  ['t-gorev', 'Günlük görev tamamla', 'Görevler ekranında her gün 12 yeni günlük görev çıkar. Haftalık, aylık ve sezonluk görevler de vardır; bir dönemin tüm görevlerini bitirince sandık açılır. Tamamlayınca ödülü al.', 'missionsClaimed', 1, 150_000, 'gorev'],
   ['t-lig', 'Lige katıl', 'Lig ekranında haftalık sezon sürer. Puan, sezon başından beri net varlığındaki artıştır. Bronz, Gümüş, Altın ve Elmas kademeleri vardır; ilk 3’e büyük ödül, büyüyen herkese katılım ödülü verilir.', 'leagueSeen', 1, 100_000, 'lig'],
   ['t-100mn', '100 milyonluk şirket', 'Net varlığını 100 Mn ₺’ye çıkar. Konut, sanayi ve ihaleyi birlikte yürütmek en hızlı büyüme yoludur.', 'netWorthMn', 100, 2_000_000, 'genel'],
   ['t-uzman', 'Eğitim tamam', 'Tebrikler! Oyunun tüm temel sistemlerini öğrendin. Artık kariyer görevleriyle her sektörde, her ülkede ve her semtte ustalaşabilirsin.', 'delivered', 3, 3_000_000, 'gorev'],
@@ -80,12 +80,22 @@ for (const s of SECTORS) {
   const goal = Math.max(1, Math.round(s.batch * 20 * 100) / 100);
   quests.push({ id: `s-${s.id}-uret`, chapter: `Sektör: ${s.category}`, order: order++, title: `${s.name}: ${goal.toLocaleString('tr-TR')} ${out.unit === 'hizmet' ? 'iş' : out.unit} üret`, lesson: `${s.name} tesislerinde toplam ${goal.toLocaleString('tr-TR')} birim üret. Üretimin sürmesi için girdileri stokta tut veya "otomatik girdi al" seçeneğini aç. Ar-Ge (${s.category}) üretimi hızlandırır.`, metric: `prod:${s.id}`, target: goal, reward: reward(0.06), go: 'sanayi' });
   quests.push({ id: `s-${s.id}-seviye`, chapter: `Sektör: ${s.category}`, order: order++, title: `${s.name}: seviye 3`, lesson: `Bir ${s.facility} tesisini seviye 3’e yükselt. Her seviye kapasiteyi %60 artırır; kârlı tesisi büyütmek iyi bir yatırımdır.`, metric: `lvl:${s.id}`, target: 3, reward: reward(0.08), go: 'sanayi' });
+  // ek kademeler: tesis sayısı, üretim hacmi ve seviye basamakları
+  const ch = `Sektör: ${s.category}`, unit = out.unit === 'hizmet' ? 'iş' : out.unit;
+  for (const n of [2, 3, 5, 8, 10]) quests.push({ id: `s-${s.id}-fac${n}`, chapter: ch, order: order++, title: `${s.name}: ${n} tesis`, lesson: `${s.name} sektöründe toplam ${n} tesis kur (kapatılanlar da sayılır). Aynı sektörde çok tesis, Ar-Ge ve otomasyonla birlikte en iyi kârı verir.`, metric: `fac:${s.id}`, target: n, reward: reward(6 * n), go: 'sanayi' });
+  for (const k of [5, 25, 100, 500, 2000]) { const g = Math.max(1, Math.round(goal * k)); quests.push({ id: `s-${s.id}-uret${k}`, chapter: ch, order: order++, title: `${s.name}: ${g.toLocaleString('tr-TR')} ${unit} üret`, lesson: `${s.name} tesislerinde toplam ${g.toLocaleString('tr-TR')} ${unit} üret. Seviye yükseltmek ve Ar-Ge üretimi hızlandırır; girdiyi otomatik almak üretimin durmasını önler.`, metric: `prod:${s.id}`, target: g, reward: reward(10 + 6 * Math.log10(k) * 5), go: 'sanayi' }); }
+  for (const lv of [2, 4, 5]) quests.push({ id: `s-${s.id}-seviye${lv}`, chapter: ch, order: order++, title: `${s.name}: seviye ${lv}`, lesson: `Bir ${s.facility} tesisini seviye ${lv} düzeyine yükselt. Her seviye kapasiteyi %60, gideri %35 artırır.`, metric: `lvl:${s.id}`, target: lv, reward: reward(12 * lv), go: 'sanayi' });
 }
 
 // ---------------- 3. Ar-Ge ve kategori üretimi ----------------
 for (const cat of SECTOR_CATEGORIES) {
   for (const lv of [1, 3, 5]) quests.push({ id: `r-${cat}-${lv}`, chapter: 'Ar-Ge', order: order++, title: `${cat} Ar-Ge seviye ${lv}`, lesson: `Sanayi → Ar-Ge’de ${cat} araştırmasını ${lv}. seviyeye çıkar. Bu, ${cat.toLowerCase()} kategorisindeki tüm tesislerde üretimi %${lv * 8} artırır, girdiyi %${lv * 3} azaltır.`, metric: `research:${cat}`, target: lv, reward: TL(150_000 * lv), go: 'sanayi' });
   for (const n of [2, 5, 10]) quests.push({ id: `c-${cat}-${n}`, chapter: 'Ar-Ge', order: order++, title: `${cat}: ${n} tesis`, lesson: `${cat} kategorisinde toplam ${n} tesis kur (kapatılanlar da sayılır). Aynı kategoride çeşitlilik zincir kurmanı kolaylaştırır.`, metric: `faccat:${cat}`, target: n, reward: TL(120_000 * n), go: 'sanayi' });
+}
+
+for (const cat of SECTOR_CATEGORIES) {
+  for (const lv of [2, 4]) quests.push({ id: `r-${cat}-${lv}`, chapter: 'Ar-Ge', order: order++, title: `${cat} Ar-Ge seviye ${lv}`, lesson: `Sanayi → Ar-Ge ekranında ${cat} araştırmasını ${lv}. seviyeye çıkar. Her seviye o kategorideki tüm tesislerde üretimi %8 artırır.`, metric: `research:${cat}`, target: lv, reward: TL(300_000 * lv), go: 'sanayi' });
+  for (const n of [3, 15, 20, 30]) quests.push({ id: `c-${cat}-${n}`, chapter: 'Ar-Ge', order: order++, title: `${cat}: ${n} tesis`, lesson: `${cat} kategorisinde toplam ${n} tesis kur (kapatılanlar da sayılır). Kategori Ar-Ge'si hepsine birden yarar.`, metric: `faccat:${cat}`, target: n, reward: TL(250_000 * n), go: 'sanayi' });
 }
 
 // ---------------- 4. Ülkeler ----------------
@@ -99,6 +109,19 @@ for (const k of COUNTRIES) {
   quests.push({ id: `u-${k.code}-ihale3`, chapter: ch, order: order++, title: `${k.name}’da 3 ihale`, lesson: `${k.name}’da 3 ihale kazan. Teklifini yaklaşık maliyetin %85–95’i arasında tutmak hem kazandırır hem zarardan korur.`, metric: `tender:${k.code}`, target: 3, reward: TL(1_500_000 * Math.max(1, k.buildIndex)), go: 'ihale' });
   quests.push({ id: `u-${k.code}-tesis`, chapter: ch, order: order++, title: `${k.name}’da tesis işlet`, lesson: `${k.name} şubene bağlı bir tesis kur (Yeni tesis kur ekranında ülke, kendi sanayi parselinle belirlenir; parselsiz tesisler merkez ülkene kurulur). Kendi ${k.city} sanayi parselini alıp üzerine fabrika kur.`, metric: `facc:${k.code}`, target: 1, reward: TL(300_000 * Math.max(1, k.priceIndex)), go: 'harita' });
   quests.push({ id: `u-${k.code}-itibar`, chapter: ch, order: order++, title: `${k.name}’da itibar 70`, lesson: `${k.name} şubendeki yerel itibarı 70’e çıkar: kaliteli bina teslim et, ihaleleri zamanında bitir.`, metric: `rep:${k.code}`, target: 70, reward: TL(800_000), go: 'ulkeler' });
+}
+
+for (const k of COUNTRIES) {
+  const ch = k.core ? `Ülke: ${k.flag} ${k.name}` : 'Dünya şubeleri';
+  if (!k.core) {
+    quests.push({ id: `u-${k.code}-ilkbina`, chapter: ch, order: order++, title: `${k.name}: ilk bina`, lesson: `${k.name} haritasında bir karaya dokunup parsel al ve bir bina teslim et. Önce o ülkede şube açman gerekir.`, metric: `projc:${k.code}`, target: 1, reward: TL(1_200_000), go: 'harita' });
+    quests.push({ id: `u-${k.code}-ilkihale`, chapter: ch, order: order++, title: `${k.name}: ilk ihale`, lesson: `${k.name} kamu ihalelerinden birini kazan. İhaleye girmek için o ülkede şube gerekir.`, metric: `tender:${k.code}`, target: 1, reward: TL(1_000_000), go: 'ihale' });
+    continue;
+  }
+  for (const n of [5, 10, 20]) quests.push({ id: `u-${k.code}-bina${n}`, chapter: ch, order: order++, title: `${k.city}’de ${n} bina`, lesson: `${k.city}’de toplam ${n} bina teslim et. Her teslim o ülkede aynı anda yürütebileceğin proje ve tesis sayısını artırır.`, metric: `projc:${k.code}`, target: n, reward: TL(900_000 * n), go: 'harita' });
+  for (const n of [5, 10, 20]) quests.push({ id: `u-${k.code}-ihale${n}`, chapter: ch, order: order++, title: `${k.name}: ${n} ihale`, lesson: `${k.name} kamu ihalelerinden toplam ${n} tanesini kazan. Teklifini yaklaşık maliyetin %85–95’i arasında tutmak hem kazandırır hem kâr bırakır.`, metric: `tender:${k.code}`, target: n, reward: TL(800_000 * n), go: 'ihale' });
+  for (const n of [3, 5, 10]) quests.push({ id: `u-${k.code}-tesis${n}`, chapter: ch, order: order++, title: `${k.name}: ${n} tesis`, lesson: `${k.name} şubene bağlı toplam ${n} tesis kur. Ülkedeki her bina teslimi tesis sınırını +2 artırır.`, metric: `facc:${k.code}`, target: n, reward: TL(500_000 * n), go: 'sanayi' });
+  for (const n of [80, 90]) quests.push({ id: `u-${k.code}-itibar${n}`, chapter: ch, order: order++, title: `${k.name}: itibar ${n}`, lesson: `${k.name} şubendeki yerel itibarı ${n} düzeyine çıkar: kaliteli bina teslim et, ihaleleri zamanında bitir.`, metric: `rep:${k.code}`, target: n, reward: TL(150_000 * (n - 50)), go: 'ulkeler' });
 }
 
 // ---------------- 4b. Arazi ve tarım (kendi içinde sırayla açılır) ----------------
@@ -169,6 +192,28 @@ for (const f of FINISHES) quests.push({ id: `tas-f-${f.id}`, chapter: 'Tasarım 
 for (const c of CONTRACTORS) quests.push({ id: `tas-c-${c.id}`, chapter: 'Tasarım ustalığı', order: order++, title: `${c.name} ile çalış`, lesson: `${c.name} ile bir bina teslim et: maliyet ×${c.costMult}, hız ×${c.speed}, kalite ${c.quality}.`, metric: `design:contractor:${c.id}`, target: 1, reward: TL(200_000) });
 for (const c of CONCRETE.filter((x) => x.structural)) quests.push({ id: `tas-b-${c.id}`, chapter: 'Tasarım ustalığı', order: order++, title: `${c.label} betonla bina`, lesson: `${c.label} beton sınıfıyla bir bina teslim et. Yüksek sınıf daha pahalıdır ama kaliteyi artırır.`, metric: `design:concrete:${c.id}`, target: 1, reward: TL(200_000) });
 
+// ---------------- 6b. Ek kademeler: hasat, iller, semtler, tasarım ----------------
+for (const f of FIELD_CROPS) for (const [t, r] of [[200, 3_000_000], [1_000, 10_000_000], [5_000, 30_000_000], [20_000, 80_000_000]] as const)
+  quests.push({ id: `h-${f.id}-${t}`, chapter: 'Hasat ustalığı', order: order++, title: `${f.emoji} ${f.name}: ${t.toLocaleString('tr-TR')} ton hasat`, lesson: `Tarlalarında toplam ${t.toLocaleString('tr-TR')} ton ${f.name.toLowerCase()} hasat et. Sulu tarla ve iyi toprak sınıfı verimi artırır; ziraat mühendisi diploması hasadı %10 yükseltir.`, metric: `harvest:${f.id}`, target: t, reward: TL(r), go: 'arazi' });
+for (const o of ORCHARDS) for (const [t, r] of [[100, 4_000_000], [500, 14_000_000], [2_000, 40_000_000], [10_000, 120_000_000]] as const)
+  quests.push({ id: `h-${o.id}-${t}`, chapter: 'Hasat ustalığı', order: order++, title: `${o.emoji} ${o.name}: ${t.toLocaleString('tr-TR')} ton`, lesson: `${o.name} bahçelerinden toplam ${t.toLocaleString('tr-TR')} ton ürün al. Ağaçlar olgunlaştıkça verim artar; bahçe sayını çoğalt.`, metric: `harvest:${o.sku}`, target: t, reward: TL(r), go: 'arazi' });
+for (const p of [...PROVINCES.map((x) => ({ id: x.cityId, name: x.name })), { id: 'ist', name: 'İstanbul' }].sort((a, b) => a.name.localeCompare(b.name, 'tr')))
+  for (const [n, r] of [[3, 600_000], [10, 2_500_000], [25, 8_000_000]] as const)
+    quests.push({ id: `il-${p.id}-${n}`, chapter: 'Türkiye’nin 81 ilinde toprak', order: order++, title: `${p.name}’de ${n} parsel`, lesson: `${p.name} ilinde mahalle, köy ya da haritaya dokunarak açılan bölgelerden toplam ${n} parsele sahip ol (kiraladıkların da sayılır).`, metric: `landn:${p.id}`, target: n, reward: TL(r), go: 'harita' });
+for (const d of DISTRICTS) {
+  const city = CITIES.find((c) => c.id === d.cityId)!;
+  for (const n of [3, 5, 10, 20, 30]) {
+    if (d.zoning === 'sanayi') quests.push({ id: `d-${d.id}-${n}`, chapter: `Semtler: ${city.name}`, order: order++, title: `${d.name}: ${n} fabrika`, lesson: `${city.name} ${d.name} sanayi semtinde kendi parsellerine toplam ${n} fabrika kur. Kendi parselinde kira olmadığı için gider %30 düşer.`, metric: `facd:${d.id}`, target: n, reward: TL(450_000 * n), go: 'harita' });
+    else quests.push({ id: `d-${d.id}-${n}`, chapter: `Semtler: ${city.name}`, order: order++, title: `${d.name}: ${n} bina`, lesson: `${city.name} ${d.name} semtinde toplam ${n} bina teslim et. Semtin haberlerini izle: imar ve yatırım haberleri fiyatı yükseltir.`, metric: `proj:${d.id}`, target: n, reward: TL(700_000 * n), go: 'harita' });
+  }
+}
+for (const n of [3, 10, 25]) {
+  for (const l of LAYOUTS) quests.push({ id: `tas-l-${l.id}-${n}`, chapter: 'Tasarım ustalığı', order: order++, title: `${l.id} daireli ${n} bina`, lesson: `Daire tipi ${l.id} seçilmiş toplam ${n} bina teslim et. Aynı tipte ustalaşmak maliyet ve satış fiyatını daha iyi tahmin etmeni sağlar.`, metric: `design:layout:${l.id}`, target: n, reward: TL(500_000 * n), go: 'projeler' });
+  for (const f of FINISHES) quests.push({ id: `tas-f-${f.id}-${n}`, chapter: 'Tasarım ustalığı', order: order++, title: `${f.name} bitişli ${n} bina`, lesson: `${f.name} bitiş kalitesiyle toplam ${n} bina teslim et.`.padEnd(40, ' '), metric: `design:finish:${f.id}`, target: n, reward: TL(500_000 * n), go: 'projeler' });
+  for (const c of CONTRACTORS) quests.push({ id: `tas-c-${c.id}-${n}`, chapter: 'Tasarım ustalığı', order: order++, title: `${c.name} ile ${n} bina`, lesson: `${c.name} ile toplam ${n} bina teslim et. Taşeron seçimi maliyeti, süreyi ve kaliteyi belirler.`, metric: `design:contractor:${c.id}`, target: n, reward: TL(500_000 * n), go: 'projeler' });
+  for (const c of CONCRETE.filter((x) => x.structural)) quests.push({ id: `tas-b-${c.id}-${n}`, chapter: 'Tasarım ustalığı', order: order++, title: `${c.label} betonla ${n} bina`, lesson: `${c.label} beton sınıfıyla toplam ${n} bina teslim et. Yüksek beton sınıfı kaliteyi ve deprem dayanımını artırır.`, metric: `design:concrete:${c.id}`, target: n, reward: TL(500_000 * n), go: 'projeler' });
+}
+
 // ---------------- 7. Kademeli kariyer hedefleri ----------------
 type Tier = [string, string, string, number[], (n: number) => number, string, string?];
 const TIERS: Tier[] = [
@@ -188,7 +233,7 @@ const TIERS: Tier[] = [
   ['gbuy', 'Girdi alımı', 'src:goods-buy', [1, 10, 50, 100, 500], (n) => 4_000 * n, 'Pazardan elle yapılan girdi alımları. İthal girdi taban fiyatın %120’sidir.', 'sanayi'],
   ['permit', 'Ruhsat al', 'src:permit', [1, 5, 10, 25, 50, 100], (n) => 50_000 * n, 'Ruhsat başvurusu sayısı. Mimar çalıştırırsan ruhsat daha hızlı ve ucuz çıkar.', 'projeler'],
   ['login', 'Giriş günü', 'loginDays', [1, 3, 7, 14, 30, 60, 100], (n) => 40_000 * n, 'Günlük ödül aldığın gün sayısı. Seri bozulmazsa 7. gün en büyük ödül gelir.', 'gorev'],
-  ['mission', 'Günlük görev', 'missionsClaimed', [1, 5, 10, 25, 50, 100], (n) => 50_000 * n, 'Ödülü alınan günlük görev sayısı. Her gün 3 yeni görev çıkar.', 'gorev'],
+  ['mission', 'Günlük görev', 'missionsClaimed', [1, 5, 10, 25, 50, 100], (n) => 50_000 * n, 'Ödülü alınan günlük görev sayısı. Her gün 12 günlük görev çıkar; haftalık, aylık ve sezonluk görevler de sayılır.', 'gorev'],
   ['research', 'Toplam Ar-Ge seviyesi', 'researchTotal', [1, 5, 10, 25, 50, 100], (n) => 150_000 * n, 'Tüm kategorilerdeki Ar-Ge seviyelerinin toplamı (en çok 100).', 'sanayi'],
   ['msg', 'Mesaj', 'messagesSent', [1, 10, 50, 100, 500], (n) => 5_000 * n, 'Gönderdiğin mesaj sayısı. Arkadaşlarınla iş birliği yap, dünya sohbetinde fırsatları konuş.', 'sosyal'],
   ['upg', 'Tesis yükseltme', 'src:facility-upgrade', [1, 5, 10, 25, 50, 100], (n) => 80_000 * n, 'Yaptığın toplam tesis yükseltmesi. Her seviye kapasiteyi %60 artırır.', 'sanayi'],
@@ -199,6 +244,15 @@ const TIERS: Tier[] = [
 ];
 for (const [key, title, metric, steps, rew, lesson, go] of TIERS) {
   for (const n of steps) quests.push({ id: `k-${key}-${n}`, chapter: `Kariyer: ${title}`, order: order++, title: `${title}: ${n.toLocaleString('tr-TR')}`, lesson, metric, target: n, reward: TL(rew(n)), go });
+}
+
+// kariyer ek basamakları: ardışık hedeflerin ortası ve (sınırı olmayan ölçütlerde) en üst hedefin 2 ve 4 katı
+const CAPPED = new Set(['rep', 'emp', 'research', 'branch', 'loan', 'friend']);
+for (const [key, title, metric, steps, rew, lesson, go] of TIERS) {
+  const extra = new Set<number>();
+  for (let i = 0; i + 1 < steps.length; i++) { const mid = Math.round((steps[i] + steps[i + 1]) / 2); if (mid > steps[i] && mid < steps[i + 1]) extra.add(mid); }
+  if (!CAPPED.has(key)) { extra.add(steps[steps.length - 1] * 2); extra.add(steps[steps.length - 1] * 4); }
+  for (const n of [...extra].sort((a, b) => a - b)) quests.push({ id: `k-${key}-${n}`, chapter: `Kariyer: ${title}`, order: order++, title: `${title}: ${n.toLocaleString('tr-TR')}`, lesson, metric, target: n, reward: TL(rew(n)), go });
 }
 
 export const QUESTS: QuestDef[] = quests;
