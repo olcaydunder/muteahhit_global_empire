@@ -134,7 +134,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
     const adminOk = existsSync(adminApkPath);
     // derleme günlüğünün son satırları (yalnız derleme çıktısı; sır içermez) — uygulama hazırlanırken durumu görmek için
     let build: string[] = [];
-    try { const lg = process.env.APK_LOG ?? '/var/log/muteahhit-apk.log'; if (existsSync(lg)) build = readFileSync(lg, 'utf8').split('\n').filter(Boolean).slice(-14).map((l) => l.slice(0, 220)); } catch { /* okunamazsa boş */ }
+    try { const lg = process.env.APK_LOG ?? '/opt/muteahhit-apk/derleme.log'; if (existsSync(lg)) build = readFileSync(lg, 'utf8').split('\n').filter(Boolean).slice(-14).map((l) => l.slice(0, 220)); } catch { /* okunamazsa boş */ }
     return { apk: ok ? { url: '/indir/Muteahhit.apk', size: statSync(apkPath).size, builtAt: statSync(apkPath).mtime.toISOString() } : null,
       adminApk: adminOk ? { url: '/indir/MuteahhitYonetim.apk', size: statSync(adminApkPath).size, builtAt: statSync(adminApkPath).mtime.toISOString() } : null, build };
   });
