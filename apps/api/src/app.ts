@@ -266,11 +266,11 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.post('/api/messages/:id/report', async (req) => { const a = await auth(req); return A7.reportMessage(ctx, a.id, P(req).id, B(req).reason); });
   app.get('/api/rewards', async (req) => { const a = await auth(req); return A7.rewardsOverview(ctx, a.id); });
   app.post('/api/rewards/login', async (req) => { const a = await auth(req); return A7.claimLogin(ctx, a.id); });
-  app.post('/api/rewards/missions/:id', async (req) => { const a = await auth(req); return A7.claimMission(ctx, a.id, P(req).id); });
+  app.post('/api/rewards/missions/:id', async (req) => { const a = await auth(req); return A7.claimMission(ctx, a.id, P(req).id, B(req)?.period); });
   app.get('/api/league', async (req) => { const a = await auth(req); return A7.leagueOverview(ctx, a.id); });
 
   // ---- Görev defteri ----
-  app.get('/api/quests', async (req) => { const a = await auth(req); return QB.questBook(ctx, a.id); });
+  app.get('/api/quests', async (req) => { const a = await auth(req); return QB.questBook(ctx, a.id, req.query as any); });
   app.post('/api/quests/claim-all', async (req) => { const a = await auth(req); return QB.claimAllQuests(ctx, a.id); });
   app.post('/api/quests/:id/claim', async (req) => { const a = await auth(req); return QB.claimQuest(ctx, a.id, P(req).id); });
 

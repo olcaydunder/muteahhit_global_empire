@@ -175,7 +175,7 @@ describe('A5 sektör kataloğu', () => {
 import { QUESTS } from '../src/questbook';
 describe('Görev defteri içeriği', () => {
   it('kimlikler benzersiz, her görevin dersi ve pozitif ödülü var, eğitim zinciri doğru bağlı', () => {
-    expect(QUESTS.length).toBeGreaterThanOrEqual(1200);
+    expect(QUESTS.length).toBeGreaterThanOrEqual(7344);
     expect(new Set(QUESTS.map((q) => q.id)).size).toBe(QUESTS.length);
     for (const q of QUESTS) { expect(q.lesson.length, q.id).toBeGreaterThan(30); expect(q.reward).toBeGreaterThan(0); expect(q.target).toBeGreaterThan(0); }
     const t = QUESTS.filter((q) => q.chapter === 'Eğitim');

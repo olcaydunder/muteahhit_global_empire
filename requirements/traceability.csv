@@ -83,3 +83,6 @@ HBR-01,Haber kataloğu: 35+ tür; her biri etkili; birleşik etki sınırı; zar
 HBR-02,İmar haberi arsa fiyatını yükseltir: liste/teklif/satın alma; süre dolunca eski fiyat; bildirim ve ekran,apps/api/src/newsfx.ts,HBR-02,geçti
 HBR-03,Afet hasarı onarım gideri (nakdi aşmaz); bildirim; ekonomi haberi kredi faizini değiştirir,apps/api/src/news.ts,HBR-03,geçti
 HBR-04,Haber üretimi: başlangıç haberleri; dilim başına en çok bir; tekrar çalıştırma güvenli; kapalıyken üretmez,apps/api/src/news.ts,HBR-04,geçti
+GRV-01,Dönem pencereleri (gün/hafta/ay/sezon) Türkiye saatine göre; görev listeleri deterministik ve şirkete özel,packages/domain/src/social.ts,GRV-01,geçti
+GRV-02,Dört dönem birlikte; ilerleme defterden; ödül bir kez; tümü bitince sandık,apps/api/src/a7.ts,GRV-02,geçti
+QB-01,Görev defteri 7.344+ görev; kompakt bölüm/arama ucu; eğitim sırası; hepsini al bir kez öder,apps/api/src/quests.ts,QB-01,geçti

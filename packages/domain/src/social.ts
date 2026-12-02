@@ -32,13 +32,82 @@ const POOL: MissionDef[] = [
   { id: 'eleman', title: 'Ekibine eleman al', sources: ['salary'], target: 3, reward: TL(100_000) },
 ];
 export const MISSION_POOL = POOL;
-/** Şirket + gün için 3 farklı görev. */
-export function dailyMissions(companyId: string, day: string): MissionDef[] {
-  const r = rng(`missions:${companyId}:${day}`);
+
+// ---- dönemsel görevler: günlük, haftalık, aylık, sezonluk ----
+export type MissionPeriod = 'gun' | 'hafta' | 'ay' | 'sezon';
+export const MISSION_PERIODS: Record<MissionPeriod, { name: string; icon: string; count: number; /** hedef çarpanı */ scale: number; /** ödül çarpanı (birim başına) */ pay: number; /** hepsini bitirme sandığı */ bonus: number }> = {
+  gun: { name: 'Günlük', icon: '☀️', count: 12, scale: 1, pay: 1, bonus: TL(750_000) },
+  hafta: { name: 'Haftalık', icon: '📅', count: 8, scale: 6, pay: 0.8, bonus: TL(5_000_000) },
+  ay: { name: 'Aylık', icon: '🗓', count: 8, scale: 22, pay: 0.7, bonus: TL(25_000_000) },
+  sezon: { name: 'Sezonluk', icon: '🏆', count: 8, scale: 60, pay: 0.6, bonus: TL(100_000_000) },
+};
+/** [kimlik, başlık kalıbı ({n} = hedef), defter kaynakları, günlük taban hedef, birim ödül TL, yalnız uzun dönem mi] */
+type Act = [string, string, string[], number, number, boolean?];
+const ACTIONS: Act[] = [
+  ['sat-daire', '{n} daire sat', ['sale'], 2, 125_000],
+  ['arsa-al', '{n} arsa satın al', ['parcel-buy', 'market-buy', 'mezat-alis'], 1, 200_000],
+  ['ruhsat', '{n} ruhsat başvurusu yap', ['permit'], 1, 150_000],
+  ['hakedis', '{n} iş kalemi tamamla (hakediş öde)', ['hakedis'], 5, 40_000],
+  ['teslim', '{n} bina teslim et', ['complete'], 1, 600_000],
+  ['urun-sat', 'Dünya pazarında {n} satış yap', ['goods-sale'], 3, 70_000],
+  ['girdi-al', 'Pazardan {n} kez girdi al', ['goods-buy', 'goods-autobuy'], 2, 50_000],
+  ['tesis-kur', '{n} yeni tesis kur', ['facility-build'], 1, 300_000],
+  ['tesis-yukselt', '{n} tesis yükseltmesi yap', ['facility-upgrade'], 1, 250_000],
+  ['arge', '{n} Ar-Ge çalışması yap', ['research'], 1, 300_000],
+  ['ihale-teklif', '{n} kamu ihalesine teklif ver', ['bond'], 1, 200_000],
+  ['ihale-hakedis', 'İhale işlerinden {n} hakediş al', ['contract-revenue'], 2, 150_000],
+  ['kira', '{n} kira tahsilatı yap', ['rent'], 3, 50_000],
+  ['eleman', '{n} maaş günü öde (ekibini çalıştır)', ['salary'], 3, 35_000],
+  ['ekim', '{n} tarla ek', ['land-plant'], 1, 150_000],
+  ['hasat', '{n} hasat yap', ['land-harvest'], 1, 200_000],
+  ['fidan', '{n} bahçe kur (fidan dik)', ['land-fidan'], 1, 200_000],
+  ['basvuru', '{n} arazi başvurusu yap (imar, söküm, kiralama)', ['land-fee'], 1, 150_000],
+  ['devlet-arazisi', 'Devlet arazisinden {n} sezon kira ya da gelir işle', ['land-rent', 'land-use'], 2, 100_000],
+  ['mezat-teklif', 'Mezatta {n} teklif ver', ['mezat-teklif'], 2, 100_000],
+  ['mezat-satis', 'Mezatta {n} satış yap', ['mezat-satis'], 1, 250_000],
+  ['arac-al', '{n} araç satın al', ['vehicle-buy'], 1, 200_000],
+  ['arac-onar', '{n} araç onar', ['vehicle-repair'], 1, 120_000],
+  ['arac-kira', 'Araç kiralamadan {n} gelir al', ['vehicle-rent'], 2, 80_000],
+  ['mama', 'Sokak hayvanlarını {n} kez besle', ['stray-food'], 2, 80_000],
+  ['tedavi', '{n} sokak hayvanı tedavi et', ['stray-treat'], 1, 120_000],
+  ['istasyon', '{n} mama istasyonu kur', ['stray-station'], 1, 200_000],
+  ['altin', '{n} altın işlemi yap (al ya da sat)', ['gold-buy', 'gold-sell'], 1, 100_000],
+  ['kredi', '{n} kredi taksidi ya da ödemesi yap', ['loan-repay', 'loan-installment'], 1, 100_000],
+  ['pazar-sat', 'Arsa pazarında {n} satış yap', ['market-sell'], 1, 250_000],
+  ['defter', 'Görev defterinden {n} ödül al', ['quest'], 3, 60_000],
+  ['sube', '{n} yeni ülkede şube aç', ['branch-open'], 0.05, 20_000_000, true],
+];
+export const MISSION_ACTIONS = ACTIONS.map(([id, title, sources]) => ({ id, title, sources }));
+const pad = (n: number) => String(n).padStart(2, '0');
+const SEASON_NAMES = ['Kış', 'İlkbahar', 'Yaz', 'Sonbahar'];
+/** Dönemin zaman penceresi (Türkiye saati, UTC+3). Hafta pazartesi başlar; sezonlar aralık–şubat, mart–mayıs, haziran–ağustos, eylül–kasım. */
+export function missionWindow(period: MissionPeriod, nowMs: number): { key: string; start: number; end: number; label: string } {
+  const H3 = 3 * 3_600_000, d = new Date(nowMs + H3), y = d.getUTCFullYear(), mo = d.getUTCMonth(), day = d.getUTCDate();
+  const at = (yy: number, mm: number, dd: number) => Date.UTC(yy, mm, dd) - H3;
+  if (period === 'gun') return { key: realDayKey(nowMs), start: at(y, mo, day), end: at(y, mo, day + 1), label: `${pad(day)}.${pad(mo + 1)}.${y}` };
+  if (period === 'hafta') {
+    const back = (d.getUTCDay() + 6) % 7, s = at(y, mo, day - back), sd = new Date(s + H3);
+    return { key: `hafta:${sd.toISOString().slice(0, 10)}`, start: s, end: s + 7 * 86_400_000, label: `${pad(sd.getUTCDate())}.${pad(sd.getUTCMonth() + 1)} haftası` };
+  }
+  if (period === 'ay') return { key: `ay:${y}-${pad(mo + 1)}`, start: at(y, mo, 1), end: at(y, mo + 1, 1), label: `${['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'][mo]} ${y}` };
+  const q = Math.floor(((mo + 1) % 12) / 3), sm = [11, 2, 5, 8][q], sy = q === 0 && mo < 11 ? y - 1 : y;
+  return { key: `sezon:${sy}-${q + 1}`, start: at(sy, sm, 1), end: at(sy, sm + 3, 1), label: `${SEASON_NAMES[q]} sezonu ${q === 0 ? `${sy}–${sy + 1}` : sy}` };
+}
+/** Şirket + dönem için görev listesi (deterministik; her şirkete farklı karışım). */
+export function missionsFor(companyId: string, period: MissionPeriod, key: string): MissionDef[] {
+  const P = MISSION_PERIODS[period], r = rng(`missions:${companyId}:${period}:${key}`);
+  const pool = ACTIONS.filter((a) => !a[5] || period === 'ay' || period === 'sezon');
   const out: MissionDef[] = [];
-  const pool = [...POOL];
-  while (out.length < 3 && pool.length) { const m = pick(r, pool); out.push(m); pool.splice(pool.indexOf(m), 1); }
+  while (out.length < P.count && pool.length) {
+    const a = pick(r, pool); pool.splice(pool.indexOf(a), 1);
+    const target = Math.max(1, Math.round(a[3] * P.scale * (0.8 + r() * 0.6)));
+    out.push({ id: a[0], title: a[1].replace('{n}', target.toLocaleString('tr-TR')), sources: a[2], target, reward: Math.max(TL(50_000), Math.round((a[4] * target * P.pay) / 10_000) * TL(10_000)) });
+  }
   return out;
+}
+/** Günlük görevler (geriye dönük ad): şirket + gün için 12 farklı görev. */
+export function dailyMissions(companyId: string, day: string): MissionDef[] {
+  return missionsFor(companyId, 'gun', day);
 }
 
 /** Başarımlar: tek seferlik rozet + ödül. Koşul sunucudaki sayımlarla değerlendirilir. */
