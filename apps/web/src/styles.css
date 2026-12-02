@@ -825,3 +825,60 @@ ol.lb li b { float: right; }
 .mission.ready { background: rgba(60, 207, 142, .07); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
 @keyframes mgePulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(240, 138, 36, .45); } 50% { box-shadow: 0 0 0 7px rgba(240, 138, 36, 0); } }
 .missions .ptabs button.on { background: linear-gradient(180deg, var(--acc2), var(--acc)); color: #1b1006; border-color: var(--acc); font-weight: 800; }
+
+/* ================= 3B tema: derinlik, ışık, kabartma (tüm ekranlar) ================= */
+body { background: radial-gradient(1200px 600px at 15% -10%, #1b2c44 0%, transparent 60%), radial-gradient(900px 520px at 110% 115%, #1d2636 0%, transparent 55%), var(--bg); background-attachment: fixed; }
+button { background: linear-gradient(180deg, #26394f 0%, #1b2b3f 100%); border-color: #3a5170; box-shadow: 0 3px 0 #0b131e, 0 5px 10px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .13); text-shadow: 0 1px 0 rgba(0, 0, 0, .35); border-radius: 10px; }
+button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #0b131e, 0 2px 4px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .08); }
+button.primary { background: linear-gradient(180deg, #ffcb7a 0%, #f89a30 52%, #e17b12 100%); border-color: #b9600c; box-shadow: 0 3px 0 #8a4706, 0 6px 14px rgba(240, 138, 36, .32), inset 0 1px 0 rgba(255, 255, 255, .6); text-shadow: 0 1px 0 rgba(255, 255, 255, .35); }
+button.primary:active:not(:disabled) { box-shadow: 0 1px 0 #8a4706, 0 2px 5px rgba(240, 138, 36, .3), inset 0 1px 0 rgba(255, 255, 255, .4); }
+button.danger, .danger-btn { background: linear-gradient(180deg, #ff9086 0%, #e2473a 100%); border-color: #a92a20; color: #fff; box-shadow: 0 3px 0 #7d1c15, 0 6px 12px rgba(226, 71, 58, .3), inset 0 1px 0 rgba(255, 255, 255, .4); }
+button.ghost, button.link, .leftnav button, .qtitle, .note, .feeditem button { box-shadow: none; text-shadow: none; }
+button.ghost, button.link, .leftnav button { background: transparent; }
+button:disabled { box-shadow: 0 2px 0 #0b131e, inset 0 1px 0 rgba(255, 255, 255, .05); filter: saturate(.55); }
+button[data-ico]::before { content: attr(data-ico); margin-right: 6px; display: inline-block; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); }
+button.small[data-ico]::before { margin-right: 4px; }
+.panel { background: linear-gradient(168deg, #1b2b40 0%, #152131 55%, #121c2a 100%); border-color: #2b4059; border-radius: 14px; box-shadow: 0 8px 20px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .06); }
+input, select, textarea { box-shadow: inset 0 2px 4px rgba(0, 0, 0, .45); border-radius: 10px; }
+.bar { height: 10px; box-shadow: inset 0 2px 3px rgba(0, 0, 0, .55); }
+.bar i { background: linear-gradient(180deg, #ffcb7a, #f08a24); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); border-radius: 99px; }
+.bar.ok i { background: linear-gradient(180deg, #8af3c6, #2fb97a); } .bar.warn i { background: linear-gradient(180deg, #ffe08a, #e0a51e); } .bar.bad i { background: linear-gradient(180deg, #ff9d94, #e2473a); }
+.seg { box-shadow: 0 3px 0 #0b131e, 0 5px 10px rgba(0, 0, 0, .28); border-radius: 10px; }
+.seg button { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1); border-radius: 0; }
+.seg button:active:not(:disabled) { transform: none; }
+.chips button.on, .seg button.on, .tabs button.on { background: linear-gradient(180deg, #ffcb7a, #f08a24); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); text-shadow: 0 1px 0 rgba(255, 255, 255, .3); }
+.topbar { background: linear-gradient(180deg, #1c2e47, #101a27); box-shadow: 0 4px 12px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .07); position: relative; z-index: 3; }
+.kpis .stat { background: linear-gradient(180deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, .02)); border: 1px solid #2b4059; border-radius: 10px; padding: 2px 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), 0 2px 0 #0b131e; }
+.leftnav { background: linear-gradient(90deg, #0e1722, #131e2c); }
+.leftnav button .navtile { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 19px; background: var(--tone, #3b82c4);
+  background: radial-gradient(circle at 30% 22%, color-mix(in srgb, var(--tone, #3b82c4) 55%, #fff) 0%, var(--tone, #3b82c4) 58%, color-mix(in srgb, var(--tone, #3b82c4) 55%, #000) 100%);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .55), 0 6px 9px rgba(0, 0, 0, .4), inset 0 2px 2px rgba(255, 255, 255, .45), inset 0 -3px 4px rgba(0, 0, 0, .22); transition: transform .14s ease; filter: saturate(1.05); }
+.leftnav button.on { background: linear-gradient(180deg, rgba(240, 138, 36, .2), rgba(240, 138, 36, .04)); border-color: var(--acc); }
+.leftnav button.on .navtile { transform: translateY(-2px) scale(1.07); box-shadow: 0 4px 0 rgba(0, 0, 0, .55), 0 0 0 2px var(--acc), 0 8px 12px rgba(240, 138, 36, .35), inset 0 2px 2px rgba(255, 255, 255, .5); }
+.leftnav button:active .navtile { transform: translateY(1px); }
+.quest, .mission, .feeditem, .achv, .person, .sday { transition: transform .12s ease; }
+.quest.ready, .achv.earned { box-shadow: 0 0 0 1px rgba(60, 207, 142, .5), 0 6px 14px rgba(60, 207, 142, .12); }
+h3 { text-shadow: 0 1px 0 rgba(0, 0, 0, .45); }
+.co i { box-shadow: 0 3px 0 rgba(0, 0, 0, .5), inset 0 2px 2px rgba(255, 255, 255, .4), inset 0 -3px 4px rgba(0, 0, 0, .2); border-radius: 10px; }
+.toast { box-shadow: 0 10px 24px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .08); }
+
+/* ---- 3B şirket şehri ---- */
+.dash-city { grid-column: 1 / -1; padding: 8px; }
+.diorama { position: relative; aspect-ratio: 640 / 118; max-height: 260px; width: 100%; border-radius: 12px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 6px 16px rgba(0, 0, 0, .4); }
+.diorama svg { width: 100%; height: 100%; display: block; }
+.dioramacta { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); white-space: nowrap; }
+.citychips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.citychips span { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, .02)); border: 1px solid #2b4059; box-shadow: 0 2px 0 #0b131e; }
+.isolit { animation: isoTwinkle 6s ease-in-out infinite; }
+.isosmoke { animation: isoSmoke 4s linear infinite; transform-box: fill-box; transform-origin: center; opacity: 0; }
+.isocloud { animation: isoCloud 70s linear infinite; }
+.isocar { animation: isoCar 22s linear infinite; }
+.isohook { animation: isoHook 5s ease-in-out infinite; }
+@keyframes isoTwinkle { 0%, 100% { opacity: 1; } 45% { opacity: 1; } 50% { opacity: .25; } 55% { opacity: 1; } }
+@keyframes isoSmoke { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 15% { opacity: .75; } 100% { transform: translate(14px, -30px) scale(2.4); opacity: 0; } }
+@keyframes isoCloud { from { transform: translateX(-80px); } to { transform: translateX(240px); } }
+@keyframes isoCar { from { transform: translateX(-20px); } to { transform: translateX(660px); } }
+@keyframes isoHook { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+@media (max-height: 520px) { .leftnav button .navtile { width: 28px; height: 28px; font-size: 15px; border-radius: 9px; } }
+@media (max-height: 400px) { .leftnav button .navtile { width: 25px; height: 25px; font-size: 13px; } }
+@media (prefers-reduced-motion: reduce) { .isolit, .isosmoke, .isocloud, .isocar, .isohook, .chest.ready { animation: none; } .isosmoke { opacity: .5; } }

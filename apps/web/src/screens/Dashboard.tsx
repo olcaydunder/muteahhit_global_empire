@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CityDiorama } from '../Iso';
 import { NewsTicker } from './News';
 import { get } from '../api';
 import { Countdown, tl, usePoll } from '../ui';
@@ -13,7 +14,7 @@ export const SRC_TR: Record<string, string> = {
 };
 
 /** Şirket paneli: sıra, net varlık/nakit grafiği, günlük kâr, haftalık gelir-gider dağılımı, varlık sayıları. */
-export function DashboardPanel({ go }: { go: (s: any) => void }) {
+export function DashboardPanel({ go, me }: { go: (s: any) => void; me?: any }) {
   const { data } = usePoll(() => get('/api/dashboard'), 15000);
   const [range, setRange] = useState<24 | 96>(24);
   if (!data) return <section className="panel"><p className="muted">Panel yükleniyor…</p></section>;
@@ -26,6 +27,10 @@ export function DashboardPanel({ go }: { go: (s: any) => void }) {
   const c = data.counts;
   return (
     <>
+      <section className="panel dash-city slidein">
+        <CityDiorama delivered={me?.company?.deliveredProjects ?? 0} projects={c.projects ?? 0} facilities={c.facilities ?? 0} agri={c.agri ?? 0} parcels={c.parcels ?? 0} color={me?.company?.color ?? '#f08a24'} seed={me?.company?.name ?? 'sirket'} onEmpty={() => go('harita')} />
+        <div className="citychips"><span>🏢 {me?.company?.deliveredProjects ?? 0} bina</span><span>🏗 {c.projects ?? 0} şantiye</span><span>🏭 {c.facilities ?? 0} tesis</span><span>🌾 {c.agri ?? 0} tarım arazisi</span><span>🗺 {c.parcels ?? 0} parsel</span></div>
+      </section>
       <section className="panel dash-rank slidein">
         <div className="rankbadge pop"><span>Dünya sırası</span><b>#<AnimatedNumber value={data.rank} /></b><small>{data.totalCompanies} şirket içinde</small></div>
         <div className="rankinfo">

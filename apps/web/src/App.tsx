@@ -23,26 +23,26 @@ export type Me = Awaited<ReturnType<typeof loadMe>>;
 const loadMe = () => get<any>('/api/auth/me?seen=1');
 
 type Screen = 'genel' | 'harita' | 'arazi' | 'mezat' | 'garaj' | 'meslek' | 'sokak' | 'haber' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
-const NAV: { id: Screen; label: string; icon: string }[] = [
-  { id: 'genel', label: 'Genel', icon: '◧' },
-  { id: 'harita', label: 'Harita', icon: '⌖' },
-  { id: 'haber', label: 'Haberler', icon: '📰' },
-  { id: 'arazi', label: 'Arazi', icon: '🌾' },
-  { id: 'projeler', label: 'Projeler', icon: '▥' },
-  { id: 'sanayi', label: 'Sanayi', icon: '⚙' },
-  { id: 'ihale', label: 'İhale', icon: '⚖' },
-  { id: 'ulkeler', label: 'Ülkeler', icon: '◍' },
-  { id: 'ekip', label: 'Ekip', icon: '☺' },
-  { id: 'pazar', label: 'Pazar', icon: '⇄' },
-  { id: 'mezat', label: 'Mezat', icon: '⚒' },
-  { id: 'garaj', label: 'Garaj', icon: '🚗' },
-  { id: 'meslek', label: 'Meslekler', icon: '🎓' },
-  { id: 'sokak', label: 'Sokak dostları', icon: '🐾' },
-  { id: 'finans', label: 'Finans', icon: '₺' },
-  { id: 'gorev', label: 'Görevler', icon: '🎁' },
-  { id: 'lig', label: 'Lig', icon: '🏆' },
-  { id: 'sosyal', label: 'Mesaj', icon: '✉' },
-  { id: 'siralama', label: 'Sıralama', icon: '♛' },
+const NAV: { id: Screen; label: string; icon: string; tone?: string }[] = [
+  { id: 'genel', label: 'Genel', icon: '🏙', tone: '#3b82c4' },
+  { id: 'harita', label: 'Harita', icon: '🗺', tone: '#1f9d6b' },
+  { id: 'haber', label: 'Haberler', icon: '📰', tone: '#d64545' },
+  { id: 'arazi', label: 'Arazi', icon: '🌾', tone: '#8aa83a' },
+  { id: 'projeler', label: 'Projeler', icon: '🏗', tone: '#f08a24' },
+  { id: 'sanayi', label: 'Sanayi', icon: '🏭', tone: '#7b8794' },
+  { id: 'ihale', label: 'İhale', icon: '⚖️', tone: '#8f74d6' },
+  { id: 'ulkeler', label: 'Ülkeler', icon: '🌍', tone: '#2d9cdb' },
+  { id: 'ekip', label: 'Ekip', icon: '👷', tone: '#e0a030' },
+  { id: 'pazar', label: 'Pazar', icon: '🏷', tone: '#d0648a' },
+  { id: 'mezat', label: 'Mezat', icon: '🔨', tone: '#b5651d' },
+  { id: 'garaj', label: 'Garaj', icon: '🚗', tone: '#c0392b' },
+  { id: 'meslek', label: 'Meslekler', icon: '🎓', tone: '#5b6ee1' },
+  { id: 'sokak', label: 'Sokak dostları', icon: '🐾', tone: '#c98a4b' },
+  { id: 'finans', label: 'Finans', icon: '💰', tone: '#2e9e5b' },
+  { id: 'gorev', label: 'Görevler', icon: '🎁', tone: '#e0457b' },
+  { id: 'lig', label: 'Lig', icon: '🏆', tone: '#d4a017' },
+  { id: 'sosyal', label: 'Mesaj', icon: '✉️', tone: '#3aa6a6' },
+  { id: 'siralama', label: 'Sıralama', icon: '👑', tone: '#b8860b' },
 ];
 // Sonraki fazlar: dürüstçe kilitli gösterilir, sahte içerik yok.
 const LOCKED: { label: string; icon: string; phase: string; note: string }[] = [
@@ -224,7 +224,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         <button className="ghost icon" onClick={() => setAcct(!acct)} aria-label="Hesap">👤</button>
       </header>
       <nav className="leftnav" aria-label="Ana menü">
-        {NAV.map((n) => <button key={n.id} className={screen === n.id ? 'on' : ''} onClick={() => setScreen(n.id)}><span>{n.icon}</span>{n.label}{n.id === 'sosyal' && (me.social?.unread || me.social?.friendRequests) ? <em className="navbadge">{(me.social.unread ?? 0) + (me.social.friendRequests ?? 0)}</em> : null}</button>)}
+        {NAV.map((n) => <button key={n.id} className={screen === n.id ? 'on' : ''} onClick={() => setScreen(n.id)}><span className="navtile" style={{ ['--tone' as any]: (n as any).tone }}>{n.icon}</span>{n.label}{n.id === 'sosyal' && (me.social?.unread || me.social?.friendRequests) ? <em className="navbadge">{(me.social.unread ?? 0) + (me.social.friendRequests ?? 0)}</em> : null}</button>)}
         {LOCKED.length > 0 && <hr />}
         {LOCKED.map((n) => <button key={n.label} className="locked" onClick={() => setLockedInfo(`${n.label}: ${n.note}. Bu bölüm ${n.phase} fazında açılacak.`)}><span>{n.icon}</span>{n.label}<i>🔒</i></button>)}
       </nav>
@@ -293,7 +293,7 @@ function Overview({ me, go, openProject }: { me: any; go: (s: Screen) => void; o
           <Stat label="Dönem kârı" value={tl(st.netIncome)} tone={st.netIncome < 0 ? 'bad' : 'ok'} />
         </div>
       </section>
-      <DashboardPanel go={go} />
+      <DashboardPanel go={go} me={me} />
       <section className="panel">
         <h3>Yol haritası</h3>
         <ol className="steps">{steps.map((s, i) => <li key={i} className={s.done ? 'done' : ''}><button className="link" onClick={s.act}>{s.done ? '✓' : i + 1}. {s.text}</button></li>)}</ol>
