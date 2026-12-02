@@ -21,6 +21,7 @@ export const LAND = {
   kiraFee: TL(1_500),
   fidanLabor: TL(40), // fidan başına dikim işçiliği (fidan bedeli dünya pazarından)
   maxParcelsPerMahalle: 200,
+  maxStateOps: 8, // tarım dışı devlet arazisi (mera, orman, park, kamu alanı) işletme kirası üst sınırı
   generatorVersion: 2,
 } as const;
 
@@ -180,7 +181,7 @@ export const APPLICATIONS: Record<ApplicationKind, { name: string; emoji: string
   },
   kiralama: {
     name: 'Hazine arazisi kiralama', emoji: '📜',
-    info: 'Hazine (devlet) tarlasını tarım için kiralarsın; her sezon kira ödenir, ekim ve hasat senindir. Kiralık arazide kalıcı ağaç dikilemez, imar başvurusu yapılamaz. Mera kiralanamaz.',
+    info: 'Hazine (devlet) tarlasını tarım için kiralarsın; her sezon kira ödenir, ekim ve hasat senindir. Kiralık arazide kalıcı ağaç dikilemez, imar başvurusu yapılamaz. Mera, orman, park ve kamu alanları işletme hakkıyla kiralanır: her sezon gelir ya da ürün getirir.',
     stages: [
       { name: 'Başvuru (Milli Emlak Müdürlüğü)', sec: 15, info: 'Kiralama talebi ve faaliyet planı (hangi ürün ekilecek) verilir.' },
       { name: 'Kıymet takdiri ve değerlendirme', sec: 30, check: 'free', info: 'Komisyon arazinin kira bedelini belirler; aynı araziye önce başvuran kazanır.' },
@@ -205,6 +206,23 @@ export function imarRights(target: 'konut' | 'sanayi', d: DistrictDef, mahalleKi
   if (target === 'sanayi') return { zoning: 'sanayi', kaks: 1.0, taks: 0.5, maxFloors: 3 };
   if (mahalleKind === 'k') return { zoning: 'konut', kaks: 0.6, taks: 0.35, maxFloors: 3 };
   return { zoning: d.zoning === 'sanayi' ? 'konut' : d.zoning, kaks: d.kaks, taks: d.taks, maxFloors: d.maxFloors };
+}
+
+// ---------------- devlet arazisi işletme kirası (tarım dışı) ----------------
+/** Mera, orman, park ve kamu alanları satılmaz; devletten işletme hakkıyla kiralanır. Her sezon sonunda gelir (ya da orman için odun) getirir. */
+export const STATE_USE: Record<string, { name: string; emoji: string; margin: number; info: string }> = {
+  mera: { name: 'Otlatma hakkı', emoji: '🐑', margin: 1.22, info: 'Otlatma hakkını besici kooperatifine devredersin; her sezon sonunda otlatma geliri kasana girer.' },
+  orman: { name: 'Odun üretim izni', emoji: '🪵', margin: 0, info: 'Orman işletmesinden seçme kesim izni alırsın; her sezon sonunda yakacak odun depona girer (pazarda satarsın ya da tesiste kullanırsın).' },
+  park: { name: 'Büfe ve kafe işletmesi', emoji: '☕', margin: 1.18, info: 'Parktaki büfe ve kafe işletme hakkını alırsın; her sezon sonunda işletme geliri kasana girer.' },
+  kamu: { name: 'Otopark ve tesis işletmesi', emoji: '🅿️', margin: 1.18, info: 'Alandaki otopark ve yardımcı tesislerin işletme hakkını alırsın; her sezon sonunda işletme geliri kasana girer.' },
+};
+/** Sezonluk kira ve getirisi. landM2: ilçe arsa m² fiyatı (kuruş); k: ülke fiyat katsayısı. */
+export function stateUseTerms(zoning: string, areaM2: number, landM2: number, k = 1) {
+  const u = STATE_USE[zoning];
+  if (!u) return null;
+  const rent = Math.max(TL(250), Math.round(zoning === 'mera' ? areaM2 * TL(1.2) * k : zoning === 'orman' ? areaM2 * TL(0.8) * k : areaM2 * landM2 * 0.0004));
+  const odun = zoning === 'orman' ? Math.round((areaM2 / 1000) * 0.5 * 100) / 100 : 0; // ton / sezon
+  return { ...u, zoning, rent, income: Math.round(rent * u.margin), odun };
 }
 
 // ---------------- geometri: gerçekçi (düzensiz) parselleme ----------------
@@ -395,7 +413,7 @@ export function generateMahalleParcels(m: MahalleInput & { nn?: number }): LandP
       const price = area * d.landM2 * (village ? 0.22 : 1) * vf * (q.corner ? 1.06 : 1) * between(r, 0.9, 1.1) * (slope > 10 ? 0.93 : 1);
       add(q.P, q.ang, {
         zoning: village ? 'konut' : z, kaks: village ? 0.4 : d.kaks, taks: village ? 0.25 : d.taks, maxFloors: village ? 2 : d.maxFloors, groundRisk: d.groundRisk,
-        askingPrice: round100(price), transit: (village ? RURAL_TRANSIT : URBAN_TRANSIT)[Math.floor(r() * 8)], status: r() < 0.72 ? 'listed' : 'restricted', ownerType: 'ozel',
+        askingPrice: round100(price), transit: (village ? RURAL_TRANSIT : URBAN_TRANSIT)[Math.floor(r() * 8)], status: (r(), 'listed'), ownerType: 'ozel',
         orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, valueFactor: vf, slope, corner: q.corner,
       });
       continue;
@@ -417,7 +435,7 @@ export function generateMahalleParcels(m: MahalleInput & { nn?: number }): LandP
       const ageSeasons = o ? Math.floor(between(r, 1, 22)) : 0;
       add(q.P, q.ang, {
         zoning: 'tarim', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(area * perM2 * between(r, 0.9, 1.12)),
-        transit: RURAL_TRANSIT[Math.floor(r() * RURAL_TRANSIT.length)], status: r() < 0.68 ? 'listed' : 'restricted', ownerType: 'ozel',
+        transit: RURAL_TRANSIT[Math.floor(r() * RURAL_TRANSIT.length)], status: (r(), 'listed'), ownerType: 'ozel',
         orchard: o?.id ?? null, treeCount: o ? Math.max(1, Math.round((o.perDa * area) / 1000 * between(r, 0.8, 1.05))) : 0,
         treesPlantedAt: o ? m.now - ageSeasons * LAND.seasonMs : null, soilClass: soil, irrigated, valueFactor: vf, slope,
       });
@@ -543,7 +561,7 @@ export function generateCellParcels(m: CellInput): LandParcel[] {
     const perM2 = o ? orchardValuePerM2(o, soil) * m.priceK + base : Math.max(base, d.landM2 * 0.03);
     const age = o ? Math.floor(between(r, 1, 22)) : 0;
     add(P, {
-      ...none, zoning: 'tarim', askingPrice: round100(area * perM2 * between(r, 0.9, 1.12)), transit: tr, status: r() < 0.7 ? 'listed' : 'restricted', ownerType: 'ozel',
+      ...none, zoning: 'tarim', askingPrice: round100(area * perM2 * between(r, 0.9, 1.12)), transit: tr, status: (r(), 'listed'), ownerType: 'ozel',
       orchard: o?.id ?? null, treeCount: o ? Math.max(1, Math.round((o.perDa * area) / 1000 * between(r, 0.8, 1.05))) : 0, treesPlantedAt: o ? m.now - age * LAND.seasonMs : null,
     });
   };
@@ -552,7 +570,7 @@ export function generateCellParcels(m: CellInput): LandParcel[] {
     const price = area * d.landM2 * (corner ? 1.06 : 1) * between(r, 0.88, 1.15);
     add(P, {
       zoning: village ? 'konut' : d.zoning, kaks: village ? Math.min(0.5, d.kaks) : d.kaks, taks: village ? 0.25 : d.taks, maxFloors: village ? 2 : d.maxFloors, groundRisk: d.groundRisk,
-      askingPrice: round100(price), transit: `${m.placeNote} · ${(village ? RURAL_TRANSIT : URBAN_TRANSIT)[Math.floor(r() * 8)]}`, status: r() < 0.72 ? 'listed' : 'restricted', ownerType: 'ozel',
+      askingPrice: round100(price), transit: `${m.placeNote} · ${(village ? RURAL_TRANSIT : URBAN_TRANSIT)[Math.floor(r() * 8)]}`, status: (r(), 'listed'), ownerType: 'ozel',
       orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, slope, corner,
     });
   };
@@ -702,11 +720,11 @@ export function generateStreetParcels(m: StreetInput, f: StreetFeatures): Street
       const slope = Math.round(between(r, 0, m.village ? 10 : 6));
       const price = area * d.landM2 * (m.village ? m.villageK : 1) * m.vf * (q.corner ? 1.06 : 1) * (road ? 1 : 0.88) * between(r, 0.9, 1.12)
         * (zoning === 'sanayi' ? 0.55 : zoning === 'karma' && d.zoning !== 'karma' ? 1.1 : 1) * (built ? 1 + q.built : 1);
-      const sell = r() < 0.8;
+      r(); // eski "satılık mı" zarı: rastgele akış aynı kalsın
       if (built) stats.built++;
       return add(q, {
         zoning, kaks: m.village && zoning === 'konut' ? Math.min(0.5, d.kaks) : d.kaks, taks: m.village && zoning === 'konut' ? 0.25 : d.taks, maxFloors: m.village && zoning === 'konut' ? 2 : d.maxFloors, groundRisk: d.groundRisk,
-        askingPrice: round100(price), transit: note(built ? `Üzerinde yapı var (%${Math.round(q.built * 100)} yapılı) · ${front}` : front), status: built ? 'restricted' : sell ? 'listed' : 'restricted', ownerType: 'ozel',
+        askingPrice: round100(price), transit: note(built ? `Üzerinde eski yapı var (%${Math.round(q.built * 100)} yapılı); fiyata tahliye ve yıkım dâhil · ${front}` : front), status: 'listed', ownerType: 'ozel',
         orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, slope, corner: q.corner,
       });
     }
@@ -720,7 +738,7 @@ export function generateStreetParcels(m: StreetInput, f: StreetFeatures): Street
     const perM2 = o ? orchardValuePerM2(o, soil) * m.priceK + base : Math.max(base, d.landM2 * m.agriSpec * m.vf);
     const age = o ? Math.floor(between(r, 1, 22)) : 0;
     add(q, {
-      ...none, zoning: 'tarim', askingPrice: round100(area * perM2 * between(r, 0.9, 1.12)), transit: note(front), status: r() < 0.7 ? 'listed' : 'restricted', ownerType: 'ozel',
+      ...none, zoning: 'tarim', askingPrice: round100(area * perM2 * between(r, 0.9, 1.12)), transit: note(front), status: (r(), 'listed'), ownerType: 'ozel',
       orchard: o?.id ?? null, treeCount: o ? Math.max(1, Math.round((o.perDa * area) / 1000 * between(r, 0.8, 1.05))) : 0, treesPlantedAt: o ? m.now - age * LAND.seasonMs : null,
     });
   });

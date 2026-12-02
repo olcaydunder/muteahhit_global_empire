@@ -2,7 +2,7 @@
  * Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler
  * (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
  */
-import { ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, generateStreetParcels, mahalleVf, STREET, type StreetFeatures, type StreetInput, imarChance, type LandParcel, imarRights, isProtectedSoil, scaleArea, toLatLon, type ApplicationKind, srng } from '@mge/domain';
+import { ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, generateStreetParcels, stateUseTerms, mahalleVf, STREET, type StreetFeatures, type StreetInput, imarChance, type LandParcel, imarRights, isProtectedSoil, scaleArea, toLatLon, type ApplicationKind, srng } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { cashOf, post } from './ledger';
 import { addInventory } from './production';
@@ -163,9 +163,20 @@ export async function settleLand(c: Tx, co: any, now: number, tf: number) {
   for (const l of leases) {
     let next = new Date(l.next_rent_at).getTime();
     let paid = l.seasons_paid as number;
-    let ended = false;
+    let ended = false, gained = 0, wood = 0;
+    const lp = (await c.query('SELECT no, zoning, area_m2, district_id FROM parcels WHERE id=$1', [l.parcel_id])).rows[0];
+    const u0 = lp.zoning === 'tarim' ? null : stateUseTerms(lp.zoning, Number(lp.area_m2), 0, 1);
+    const use = u0 ? { ...u0, income: Math.round(Number(l.rent_per_season) * u0.margin) } : null; // gelir, sözleşmedeki kiraya göre
+    const yielded = new Set<number>();
     for (let guard = 0; guard < 48 && next <= now; guard++) {
       const rent = Number(l.rent_per_season);
+      // tarım dışı işletme kirası: biten sezonun getirisi (kira ödenemese de hak edilmiştir)
+      if (use && !yielded.has(paid)) {
+        yielded.add(paid);
+        if (use.odun > 0) await addInventory(c, co.id, 'odun', use.odun, 0);
+        else await post(c, co.id, next, { source: 'land-use', sourceId: `${l.id}:${paid}`, description: `${use.name} geliri (${paid}. sezon): ${lp.no}`, lines: [{ acct: ACCOUNTS.CASH, debit: use.income }, { acct: ACCOUNTS.RENT_REVENUE, credit: use.income }] });
+        gained += use.odun > 0 ? 0 : use.income; wood += use.odun;
+      }
       if ((await cashOf(c, co.id)) < rent) { ended = true; break; }
       paid++;
       await post(c, co.id, next, { source: 'land-rent', sourceId: `${l.id}:${paid}`, description: `Hazine arazisi kirası (${paid}. sezon)`, lines: [{ acct: ACCOUNTS.LAND_RENT, debit: rent }, { acct: ACCOUNTS.CASH, credit: rent }] });
@@ -176,6 +187,7 @@ export async function settleLand(c: Tx, co: any, now: number, tf: number) {
       await abandonPlanting(c, co.id, l.parcel_id, now, 'kira ödenmediği için');
       await notify(c, co.id, 'kritik', 'Hazine kirası ödenemedi: kira sözleşmen feshedildi, arazideki ürün kaybedildi.', `parcel:${l.parcel_id}`, `lease-end-${l.id}`);
     } else await c.query('UPDATE land_leases SET next_rent_at=$2, seasons_paid=$3 WHERE id=$1', [l.id, new Date(next), paid]);
+    if (use && (gained > 0 || wood > 0)) await notify(c, co.id, 'firsat', `${use.emoji} ${use.name}: ${wood > 0 ? `${wood.toLocaleString('tr-TR')} ton odun depona girdi` : `${(gained / 100).toLocaleString('tr-TR')} ₺ gelir kasaya girdi`} (${lp.no})`, `parcel:${l.parcel_id}`, `use-${l.id}-${paid}`);
   }
 
   // 3) yetişen ürünler

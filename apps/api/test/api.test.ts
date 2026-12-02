@@ -1076,7 +1076,7 @@ describe('Arazi: il → ilçe → mahalle, tarım, başvurular', () => {
     expect((await req(C, 'POST', `/api/parcels/${p.id}/harvest`)).body.code).toBe('NOT_READY');
   });
 
-  it('ARZ-06 hazine tarlası satılmaz, kiralanır; kira her sezon tahsil edilir; mera kiralanamaz; kiralıkta fidan dikilemez', async () => {
+  it('ARZ-06 hazine tarlası satılmaz, kiralanır; kira her sezon tahsil edilir; mera otlatma hakkıyla kiralanır ve gelir yazar; kiralıkta fidan dikilemez', async () => {
     const h = await findParcel((x) => x.zoning === 'tarim' && x.owner_type === 'hazine' && !x.lessee_id);
     expect(h.status).toBe('state');
     expect((await req(C, 'POST', `/api/parcels/${h.id}/buy`, {})).status).toBe(409);
@@ -1097,7 +1097,28 @@ describe('Arazi: il → ilçe → mahalle, tarım, başvurular', () => {
     expect((await req(C, 'POST', `/api/parcels/${h.id}/end-lease`)).status).toBe(200);
     expect((await db.query(`SELECT status FROM plantings WHERE parcel_id=$1 ORDER BY planted_at DESC LIMIT 1`, [h.id])).rows[0].status).toBe('abandoned');
     const mera = await findParcel((x) => x.zoning === 'mera').catch(() => null);
-    if (mera) expect((await req(C, 'POST', `/api/parcels/${mera.id}/apply`, { kind: 'kiralama' })).status).toBe(409);
+    if (mera) { // mera satılmaz ama otlatma hakkıyla kiralanır: sezon sonunda gelir yazar, ekim yapılamaz
+      expect((await req(C, 'POST', `/api/parcels/${mera.id}/buy`, {})).status).toBe(409);
+      const d0 = (await req(C, 'GET', `/api/parcels/${mera.id}`)).body;
+      expect(d0.options.kiralama.use).toMatchObject({ name: 'Otlatma hakkı', max: DOMAIN.LAND.maxStateOps });
+      expect((await req(C, 'POST', `/api/parcels/${mera.id}/apply`, { kind: 'kiralama' })).status).toBe(200);
+      await step(16); await step(31); await step(6);
+      const ml = (await db.query(`SELECT * FROM land_leases WHERE parcel_id=$1 AND status='active'`, [mera.id])).rows[0];
+      expect(ml.company_id).toBe(coC);
+      expect(Number(ml.rent_per_season)).toBe(d0.options.kiralama.rent);
+      await step(30 * 60 + 5);
+      const inc = (await db.query(`SELECT COALESCE(SUM(l.credit),0)::bigint v, count(DISTINCT e.id)::int n FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id WHERE e.company_id=$1 AND e.source='land-use' AND l.account_code='601'`, [coC])).rows[0];
+      expect(inc.n).toBe(1);
+      expect(Number(inc.v)).toBe(Math.round(Number(ml.rent_per_season) * 1.22));
+      expect((await req(C, 'GET', `/api/parcels/${mera.id}`)).body.options.ekim).toBeNull();
+      expect((await req(C, 'POST', `/api/parcels/${mera.id}/plant`, { crop: 'bugday' })).status).toBe(409);
+      expect((await req(C, 'POST', `/api/parcels/${mera.id}/end-lease`)).status).toBe(200);
+    }
+    expect(DOMAIN.stateUseTerms('orman', 20_000, 0)!.odun).toBe(10);
+    expect(DOMAIN.stateUseTerms('konut', 1000, 100)).toBeNull();
+    // "sahibi satmıyor" durumu yok: sahipsiz her özel parsel satılık; parklar devletin
+    expect((await db.query(`SELECT count(*)::int n FROM parcels WHERE status='restricted' AND owner_type='ozel' AND owner_company_id IS NULL AND project_id IS NULL`)).rows[0].n).toBe(0);
+    expect((await db.query(`SELECT count(*)::int n FROM parcels WHERE zoning='park' AND owner_type<>'hazine' AND owner_company_id IS NULL`)).rows[0].n).toBe(0);
     const ov = (await req(C, 'GET', '/api/land')).body;
     expect(ov.applications.length).toBeGreaterThan(3);
     expect(ov.parcels.length).toBeGreaterThan(3);
@@ -1929,14 +1950,13 @@ describe('SOKAĞA UYUMLU PARSELLER — gerçek yol, su ve bina verisine oturan p
     for (const p of neu.parcels) expect(inOneBlock(p.geom), `${p.id} sokağı kesiyor`).toBe(true);
     const [[la0, lo0], [la1, lo1]] = neu.cell.bounds;
     for (const p of neu.parcels) for (const [a, b] of p.geom) expect(a >= la0 - 1e-5 && a <= la1 + 1e-5 && b >= lo0 - 1e-5 && b <= lo1 + 1e-5).toBe(true);
-    // 3) binalı parsel: işaretli ve satılık değil; boş arsa satılık
+    // 3) binalı parsel işaretlidir; her özel parsel satılıktır
     const built = neu.parcels.filter((p: any) => Number(p.built_pct) >= DOMAIN.STREET.builtMin && p.id !== mine.id);
     expect(built.length).toBeGreaterThan(0);
-    expect(built.every((p: any) => p.status === 'restricted' && /yapı var/.test(p.transit))).toBe(true);
-    expect((await req(S, 'POST', `/api/parcels/${built[0].id}/buy`, {})).status).toBeGreaterThanOrEqual(400);
+    expect(built.every((p: any) => p.status === 'listed' && /yapı var/.test(p.transit))).toBe(true); // yapılı parsel de satılık (fiyata yıkım dâhil)
     const free = neu.parcels.filter((p: any) => p.status === 'listed' && p.owner_type === 'ozel');
     expect(free.length).toBeGreaterThan(0);
-    expect(free.every((p: any) => Number(p.built_pct) < DOMAIN.STREET.builtMin)).toBe(true);
+    expect(neu.parcels.filter((p: any) => p.owner_type === 'ozel' && !p.owner_company_id).every((p: any) => p.status === 'listed')).toBe(true);
     expect(/Ada \d+ \/ Parsel \d+/.test(free[0].no)).toBe(true);
     const cheap = free.sort((a: any, b: any) => Number(a.asking_price) - Number(b.asking_price))[0];
     expect((await req(S, 'POST', `/api/parcels/${cheap.id}/buy`, {})).status).toBe(200);
