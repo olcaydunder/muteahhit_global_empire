@@ -33,6 +33,7 @@ export function DashboardPanel({ go }: { go: (s: any) => void }) {
           <button onClick={() => go('siralama')}>Sıralamalara git →</button>
         </div>
       </section>
+      <WorldFeed />
       <section className="panel slidein d1">
         <div className="hrow"><h3>📈 Net varlık ve nakit</h3><div className="seg small"><button className={range === 24 ? 'on' : ''} onClick={() => setRange(24)}>24 saat</button><button className={range === 96 ? 'on' : ''} onClick={() => setRange(96)}>4 gün</button></div></div>
         <LineChart series={[{ name: 'Net varlık', color: '#f08a24', values: s.map((x: any) => x.netWorth) }, { name: 'Nakit', color: '#3b82c4', values: s.map((x: any) => x.cash) }]} labels={labels} />
@@ -62,6 +63,39 @@ export function DashboardPanel({ go }: { go: (s: any) => void }) {
   );
 }
 
+const ago = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
+  return m < 1 ? 'şimdi' : m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.floor(m / 60)} sa önce` : `${Math.floor(m / 1440)} gün önce`;
+};
+
+/** Dünya akışı: şirketlerin herkese açık hareketleri. Yapay şirketler her zaman NPC rozetiyle gösterilir. */
+export function WorldFeed() {
+  const { data } = usePoll(() => get('/api/world/feed'), 12000);
+  const [onlyPlayers, setOnlyPlayers] = useState(false);
+  if (!data) return null;
+  const ev = data.events.filter((e: any) => !onlyPlayers || !e.npc);
+  return (
+    <section className="panel worldfeed slidein">
+      <div className="hrow">
+        <h3>🌍 Dünya akışı <span className="livedot" aria-hidden /></h3>
+        <label className="small"><input type="checkbox" checked={onlyPlayers} onChange={(e) => setOnlyPlayers(e.target.checked)} /> Yalnız oyuncular</label>
+      </div>
+      <p className="muted small">Dünyada {data.companies.players} oyuncu şirketi ve {data.companies.npcs} yapay (NPC) şirket var. NPC'ler aynı kurallarla ihaleye girer, mezatta alıp satar; ödül alamaz.</p>
+      {ev.length === 0 ? <p className="muted small">Henüz hareket yok.</p> : (
+        <ul className="feedlist">
+          {ev.slice(0, 14).map((e: any) => (
+            <li key={e.id} className="feeditem">
+              <span className="feedico">{e.icon}</span>
+              <span className="feedtext"><i className="dot" style={{ background: e.color }} /><b>{e.company.replace('[NPC] ', '')}</b>{e.npc && <em className="npcbadge">NPC</em>} {e.text}</span>
+              <small className="muted">{ago(e.at)}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 const UNIT_FMT: Record<string, (v: number) => string> = {
   tl: (v) => tl(v, true), puan: (v) => String(Math.round(v)), adet: (v) => Math.round(v).toLocaleString('tr-TR'),
   ton: (v) => `${(v / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} t`, gram: (v) => `${(v / 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} gr`,
@@ -70,7 +104,8 @@ const CAT_ICON: Record<string, string> = { 'net-varlik': '💰', 'hafta-kar': '�
 
 export function RankingsView({ me }: { me: any }) {
   const [cat, setCat] = useState('net-varlik');
-  const { data } = usePoll(() => get(`/api/rankings?cat=${cat}`), 15000, [cat]);
+  const [npc, setNpc] = useState(false);
+  const { data } = usePoll(() => get(`/api/rankings?cat=${cat}${npc ? '&npc=1' : ''}`), 15000, [cat, npc]);
   const info = data?.categories.find((c: any) => c.id === cat);
   const fmt = UNIT_FMT[info?.unit ?? 'tl'];
   return (
@@ -80,6 +115,7 @@ export function RankingsView({ me }: { me: any }) {
         <div className="rank-grid">
           <div className="panel slidein">
             <div className="hrow"><h3>{CAT_ICON[cat]} {info?.name}</h3>{info?.weekly && <span className="pill construction">Hafta bitimine <Countdown to={data.endsAt} /></span>}</div>
+            {data.npcCount > 0 && <label className="small npc-toggle"><input type="checkbox" checked={npc} onChange={(e) => setNpc(e.target.checked)} /> Yapay (NPC) şirketleri de göster ({data.npcCount}) <span className="muted">· NPC'ler ödül alamaz</span></label>}
             <p className="muted small">{info?.note}{info?.weekly ? ` · Hafta sonunda ilk 3: ${info.prizes.map((p: number) => tl(p, true)).join(' / ')}` : ''}</p>
             {data.rows.length >= 3 && (
               <div className="podium">

@@ -100,6 +100,10 @@ const TABLE_DOC: Record<string, string> = {
   stray_stations: 'Sokak hayvanı mama ve su istasyonları.',
   stray_care: 'Sokak hayvanı iyilikleri: besleme, tedavi, istasyon kurulumu, günlük istasyon dolumu.',
   schema_migrations: 'Uygulanmış migration dosyaları.',
+  account_codes: 'Hesap planı: defter satırları yalnız bu kodlara yazılabilir (domain hesap planıyla açılışta eşitlenir).',
+  rate_limits: 'Paylaşımlı hız sınırı sayaçları (anahtar, sayı, sıfırlanma zamanı).',
+  npc_state: 'NPC şirketlerin durumu: profil, sıradaki hamle zamanı, hamle sayısı, son hamle, sistemden aldığı/verdiği toplam nakit.',
+  world_events: 'Dünya haber akışı: şirketlerin herkese açık hareketleri (7 gün saklanır).',
 };
 
 async function main() {
@@ -287,7 +291,7 @@ async function main() {
     ['TIME', 'Zaman'], ['SALES', 'Satış kuyruğu ve pazarlık'], ['SETBACK', 'Çekme mesafeleri (m)'], ['BLOCK', 'Harita blok yerleşimi'], ['COST_SHARES', 'İnşaat maliyet payları'], ['FIXTURE_PARCEL', 'Örnek parsel'],
     ['effects', 'Ekip becerisinin etkileri (fonksiyonlar)'], ['TENDER', 'Kamu ihaleleri'], ['SOCIAL', 'Sosyal sınırlar'], ['LAND', 'Arazi ve tarım'], ['APPLICATIONS', 'Arazi başvuruları (imar / söküm / kiralama)'],
     ['CREDIT', 'Kredi puanı sınırları'], ['SCORE_RULES', 'Kredi puanı olay etkileri'], ['SCORE_TEXT', 'Kredi puanı olay metinleri'], ['GOLD', 'Altın'], ['GARAGE', 'Garaj'], ['MEZAT', 'Mezat'], ['MEZAT_TYPES', 'Mezat türleri'],
-    ['EXAM', 'Meslek sınavı'], ['PERKS', 'Diploma avantajları (çarpan)'], ['LICENSE_FOR_SECTOR', 'İşletme → gereken diploma'], ['STRAY', 'Sokak dostları'], ['SITE_NAMES', 'Tesis yer türleri'], ['CURRENCY', 'Para birimleri'],
+    ['NPC', 'NPC şirket sınırları'], ['NPC_WEIGHTS', 'NPC profil ağırlıkları'], ['EXAM', 'Meslek sınavı'], ['PERKS', 'Diploma avantajları (çarpan)'], ['LICENSE_FOR_SECTOR', 'İşletme → gereken diploma'], ['STRAY', 'Sokak dostları'], ['SITE_NAMES', 'Tesis yer türleri'], ['CURRENCY', 'Para birimleri'],
   ];
   const scalars: Record<string, unknown> = {};
   for (const k of ['MONEY_LIMIT', 'BALANCE_VERSION', 'CIRCULATION_RATIO', 'FACILITY_BUILD_MS', 'PERMIT_MS', 'OFFICE_FEE_PERMIT_BASE', 'CANDIDATES_PER_ROLE', 'MARKET_FEE', 'MAX_STAFF_PER_ROLE', 'SEVERANCE_DAYS', 'CYCLE_SEC_PER_MIN', 'FACILITY_DEPRECIATION_DAY', 'FACILITY_SALVAGE', 'IMPORT_MARKUP', 'MAX_FACILITY_LEVEL', 'MAX_RESEARCH_LEVEL', 'OWN_PARCEL_OPEX', 'PARTICIPATION_PRIZE', 'SEASON_EPOCH', 'SEASON_MS', 'IMAR_ITIRAZ', 'ZEYTIN_SOKUM_CHANCE', 'STAFF_ROLE_COUNT']) scalars[k] = A[k];
@@ -308,7 +312,7 @@ async function main() {
   w();
   const cats: [string, string, string[]?][] = [
     ['SCENARIOS', 'Başlangıç senaryoları'], ['CONTRACTORS', 'Taşeronlar'], ['CONCRETE', 'Beton sınıfları'], ['FINISHES', 'Bitiş kaliteleri'], ['LAYOUTS', 'Daire tipleri'], ['CUSTOMER_PROFILES', 'Müşteri profilleri'],
-    ['STAFF_ROLES', 'Ekip rolleri'], ['BANKS', '10 kurgusal banka'], ['VEHICLES', '20 kurgusal araç'], ['ORCHARDS', 'Bahçe türleri (14)'], ['FIELD_CROPS', 'Tarla ürünleri (12)'], ['DIVISIONS', 'Lig kümeleri'],
+    ['STAFF_ROLES', 'Ekip rolleri'], ['NPC_COMPANIES', 'NPC şirketler (40)'], ['BANKS', '10 kurgusal banka'], ['VEHICLES', '20 kurgusal araç'], ['ORCHARDS', 'Bahçe türleri (14)'], ['FIELD_CROPS', 'Tarla ürünleri (12)'], ['DIVISIONS', 'Lig kümeleri'],
     ['MISSION_POOL', 'Günlük görev havuzu'], ['ACHIEVEMENTS', 'Başarımlar (20)'], ['COUNTRIES', 'Ülkeler (30)', ['code', 'name', 'flag', 'region', 'currency', 'fx', 'priceIndex', 'buildIndex', 'taxRate', 'loanRateAnnual', 'tier', 'openRequirement', 'city']],
     ['CITIES', 'Şehirler (110)'], ['PROVINCES', 'Türkiye illeri (domain PROVINCES)'], ['SECTORS', 'Sektörler (192)'], ['SKUS', 'Ürünler / hizmetler (206)'], ['DISTRICTS', 'Semtler / ilçe şablonları (332)'],
   ];

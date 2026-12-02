@@ -30,10 +30,10 @@ async function totals(db: Db, since?: Date, until?: Date) {
 export async function takeSnapshots(ctx: Ctx) {
   const now = ctx.now();
   const day = gameDay(now);
-  const missing = Number((await ctx.db.query(`SELECT count(*)::int n FROM companies c WHERE c.world_id=$1 AND NOT EXISTS (SELECT 1 FROM company_snapshots s WHERE s.company_id=c.id AND s.game_day=$2)`, [WORLD_ID, day])).rows[0].n);
+  const missing = Number((await ctx.db.query(`SELECT count(*)::int n FROM companies c WHERE c.world_id=$1 AND NOT c.is_npc AND NOT EXISTS (SELECT 1 FROM company_snapshots s WHERE s.company_id=c.id AND s.game_day=$2)`, [WORLD_ID, day])).rows[0].n);
   if (!missing) return;
   const t = await totals(ctx.db);
-  const cos = (await ctx.db.query('SELECT c.id, c.credit_score FROM companies c JOIN accounts a ON a.id=c.account_id AND a.deleted_at IS NULL WHERE c.world_id=$1', [WORLD_ID])).rows;
+  const cos = (await ctx.db.query('SELECT c.id, c.credit_score FROM companies c JOIN accounts a ON a.id=c.account_id AND a.deleted_at IS NULL WHERE c.world_id=$1 AND NOT c.is_npc', [WORLD_ID])).rows;
   const ranked = cos.map((c: any) => ({ ...c, nw: t.get(c.id)?.netWorth ?? 0 })).sort((a: any, b: any) => b.nw - a.nw);
   for (let i = 0; i < ranked.length; i++) {
     const c = ranked[i], x = t.get(c.id) ?? { netWorth: 0, income: 0, expense: 0, cash: 0 };
@@ -76,18 +76,20 @@ async function categoryValues(db: Db, cat: Cat, from: number, to: number): Promi
   return m;
 }
 
-export async function rankings(ctx: Ctx, accountId: string, catIn: unknown) {
+export async function rankings(ctx: Ctx, accountId: string, catIn: unknown, withNpc = false) {
   const cat = (RANK_CATEGORIES.find((c) => c.id === catIn)?.id ?? 'net-varlik') as Cat;
   const now = ctx.now();
   const season = seasonOf(now);
   const vals = await categoryValues(ctx.db, cat, seasonStart(season), now);
-  const cos = (await ctx.db.query(`SELECT c.id, c.name, c.short_name, c.color, c.reputation, c.account_id, a.username FROM companies c JOIN accounts a ON a.id=c.account_id AND a.deleted_at IS NULL WHERE c.world_id=$1`, [WORLD_ID])).rows;
+  const cos = (await ctx.db.query(`SELECT c.id, c.name, c.short_name, c.color, c.reputation, c.account_id, c.is_npc, a.username FROM companies c JOIN accounts a ON a.id=c.account_id AND a.deleted_at IS NULL WHERE c.world_id=$1`, [WORLD_ID])).rows;
   const me = cos.find((c: any) => c.account_id === accountId);
-  const rows = cos.map((c: any) => ({ id: c.id, name: c.name, shortName: c.short_name, color: c.color, owner: c.username, value: vals.get(c.id)?.value ?? 0, detail: vals.get(c.id)?.detail ?? null, mine: c.account_id === accountId }))
+  const npcCount = cos.filter((c: any) => c.is_npc).length;
+  const rows = cos.filter((c: any) => withNpc || !c.is_npc).map((c: any) => ({ id: c.id, name: c.name, shortName: c.short_name, color: c.color, owner: c.is_npc ? 'yapay şirket' : c.username, npc: c.is_npc, value: vals.get(c.id)?.value ?? 0, detail: vals.get(c.id)?.detail ?? null, mine: c.account_id === accountId }))
     .sort((a: any, b: any) => b.value - a.value).map((r: any, i: number) => ({ rank: i + 1, ...r }));
   const last = (await ctx.db.query(`SELECT r.category, r.rank, r.value, r.prize, c.name, c.color, a.username FROM ranking_awards r JOIN companies c ON c.id=r.company_id JOIN accounts a ON a.id=c.account_id WHERE r.season=$1 ORDER BY r.category, r.rank`, [season - 1])).rows;
   const myAwards = me ? (await ctx.db.query(`SELECT season, category, rank, prize FROM ranking_awards WHERE company_id=$1 ORDER BY season DESC, rank LIMIT 20`, [me.id])).rows : [];
   return {
+    withNpc, npcCount,
     category: cat, categories: RANK_CATEGORIES, season, endsAt: new Date(seasonStart(season) + SEASON_MS).toISOString(),
     rows: rows.slice(0, 100), me: rows.find((r: any) => r.mine) ?? null, total: rows.length, lastWeek: last, myAwards, serverTime: new Date(now).toISOString(),
   };
@@ -102,8 +104,10 @@ export async function closeRankingWeeks(ctx: Ctx) {
   if (done.rowCount) return;
   const from = seasonStart(prev), to = from + SEASON_MS;
   const cats = RANK_CATEGORIES.filter((c) => c.weekly);
+  // NPC şirketler ödül alamaz: sıralama ödülleri yalnız gerçek oyuncular arasında dağıtılır
+  const npcIds = new Set((await ctx.db.query('SELECT id FROM companies WHERE is_npc')).rows.map((r: any) => r.id));
   const results: Record<string, [string, number][]> = {};
-  for (const c of cats) results[c.id] = [...(await categoryValues(ctx.db, c.id as Cat, from, to))].map(([id, v]) => [id, v.value] as [string, number]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  for (const c of cats) results[c.id] = [...(await categoryValues(ctx.db, c.id as Cat, from, to))].map(([id, v]) => [id, v.value] as [string, number]).filter(([id, v]) => v > 0 && !npcIds.has(id)).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const valid = new Set((await ctx.db.query(`SELECT c.id FROM companies c JOIN accounts a ON a.id=c.account_id AND a.deleted_at IS NULL WHERE c.created_at < $1`, [new Date(to)])).rows.map((r: any) => r.id));
   await withTx(ctx.db, async (c) => {
     const ok = await c.query('INSERT INTO ranking_weeks_closed(season) VALUES ($1) ON CONFLICT DO NOTHING RETURNING 1', [prev]);
@@ -131,7 +135,9 @@ export async function dashboard(ctx: Ctx, accountId: string) {
   const snaps = (await ctx.db.query('SELECT game_day, at, cash, net_worth, revenue, expense, rank, credit_score FROM company_snapshots WHERE company_id=$1 ORDER BY game_day DESC LIMIT 96', [co.id])).rows.reverse()
     .map((s: any) => ({ day: s.game_day, at: s.at, cash: Number(s.cash), netWorth: Number(s.net_worth), revenue: Number(s.revenue), expense: Number(s.expense), rank: s.rank, score: s.credit_score }));
   const t = await totals(ctx.db);
-  const all = [...t.entries()].sort((a, b) => b[1].netWorth - a[1].netWorth);
+  // Dünya sırası yalnız gerçek oyuncular arasında hesaplanır (NPC şirketler sıralamayı doldurmasın)
+  const npcSet = new Set((await ctx.db.query('SELECT id FROM companies WHERE is_npc')).rows.map((r: any) => r.id));
+  const all = [...t.entries()].filter(([id]) => !npcSet.has(id)).sort((a, b) => b[1].netWorth - a[1].netWorth);
   const rank = all.findIndex(([id]) => id === co.id) + 1;
   const week = seasonStart(seasonOf(now));
   const bySource = (await ctx.db.query(

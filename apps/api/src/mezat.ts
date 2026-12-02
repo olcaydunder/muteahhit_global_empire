@@ -3,6 +3,7 @@
  * Teklif tutarı emanete (127) alınır; geçilen teklif anında iade edilir. Bitişte devir tek işlemde yapılır.
  * Satıcıdan %3 komisyon. Son 60 sn'de gelen teklif süreyi 60 sn uzatır.
  */
+import { feed } from './worldfeed';
 import {
   ACCOUNTS, COUNTRY, MEZAT, MEZAT_TYPES, SKU, DomainError, gameDay, priceVsMarket, saleQuote, type MezatItem,
 } from '@mge/domain';
@@ -96,6 +97,7 @@ export async function createAuction(ctx: Ctx, accountId: string, b: any) {
     }
     const r = await c.query(`INSERT INTO auctions(seller_company_id,item_type,item_ref,qty,title,detail,book_value,market_price,start_price,buy_now,ends_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
       [co.id, type, ref, qty, title, detail, book, market, start, buyNow, new Date(now + dur * 60_000 * ctx.timeFactor)]);
+    await feed(c, co.id, 'mezat', `mezata koydu: ${title} (açılış ${fmt(start)})`, now);
     return { id: r.rows[0].id, market, vs: priceVsMarket(start, market) };
   });
 }
@@ -206,6 +208,7 @@ async function settle(c: Tx, ctx: Ctx, a: any, now: number): Promise<string | nu
   if (a.item_type === 'vehicle') await c.query(`UPDATE vehicles SET company_id=$2, status='idle', book_value=$3, kasko=false WHERE id::text=$1`, [a.item_ref, buyer, price]);
   await c.query(`UPDATE auctions SET status='sold', final_price=$2, buyer_company_id=$3, closed_at=$4 WHERE id=$1`, [a.id, price, buyer, new Date(now)]);
   await c.query(`UPDATE auction_bids SET status='won' WHERE auction_id=$1 AND status='leading'`, [a.id]);
+  await feed(c, buyer, 'mezat', `mezatta satın aldı: ${a.title} (${fmt(price)})`, now);
   await notify(c, buyer, 'firsat', `⚒ Mezatı kazandın: ${a.title} — ${fmt(price)}`, 'mezat', `won-${a.id}`);
   await notify(c, seller, 'firsat', `⚒ İlanın satıldı: ${a.title} — ${fmt(price)} (komisyon ${fmt(fee)})`, 'mezat', `sold-${a.id}`);
   return null;

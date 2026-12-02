@@ -10,6 +10,7 @@ import { EXAM_BANKS, type QRow } from './examBanks';
 import { cashOf, post } from './ledger';
 import { companyOf, notify, settleCompany, type Ctx } from './game';
 import { addGoodwill, payFood } from './straycore';
+import { feed } from './worldfeed';
 
 const iso = (d: any) => (d ? new Date(d).toISOString() : null);
 async function coIdOf(ctx: Ctx, accountId: string) {
@@ -120,6 +121,7 @@ export async function submitExam(ctx: Ctx, accountId: string, attemptId: string,
     if (passed) {
       await c.query('INSERT INTO diplomas(company_id,profession,score,passed_at) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [co.id, e.id, score, new Date(now)]);
       rep = 2;
+      await feed(c, co.id, 'diploma', `${e.title} diploması aldı (${score}/${qs.length})`, now);
       await c.query('UPDATE companies SET reputation=LEAST(100, reputation+$2) WHERE id=$1', [co.id, rep]);
       await notify(c, co.id, 'firsat', `🎓 Tebrikler! ${e.name} sınavını ${score}/${qs.length} ile geçtin: artık ${e.title} unvanın var. ${e.perk}`, 'meslek', `diploma-${e.id}`);
     }

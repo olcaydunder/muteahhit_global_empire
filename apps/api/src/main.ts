@@ -1,3 +1,4 @@
+import { NPC } from '@mge/domain';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPool, migrate, seed } from './db';
@@ -11,7 +12,7 @@ const db = createPool();
 // TIME_FACTOR <1 yalnız geliştirme/test içindir; üretimde 1 olmalı.
 const timeFactor = Number(process.env.TIME_FACTOR ?? 1);
 if (prod && timeFactor !== 1) throw new Error('Üretimde TIME_FACTOR 1 olmalı');
-const ctx: Ctx = { db, now: () => Date.now(), timeFactor };
+const ctx: Ctx = { db, now: () => Date.now(), timeFactor, npcCount: Number(process.env.NPC_COUNT ?? NPC.defaultCount) };
 
 await migrate(db);
 await seed(db);
