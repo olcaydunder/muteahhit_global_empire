@@ -79,3 +79,7 @@ SOK-03,Dünya hücresi sokaklara oturur; yapılı parsel satılmaz; eski hücre 
 SOK-04,Mahalle kümesi sokaklara oturur; yarıçap ve komşu sınırı; veri yoksa eski üreteç ve sonra yeniden deneme,apps/api/src/landcore.ts,SOK-04,geçti
 SOK-05,Hazır bölge parselleri sokaklara taşınır; alan/fiyat/sahiplik değişmez; iş bir kez yapılır,apps/api/src/streetjobs.ts,SOK-05,geçti
 SOK-06,Önizleme ucu SVG; sağlayıcı yoksa 503; durum sayaçları; önizleme kipinde üretim eski üreteçle sürer,apps/api/src/app.ts,SOK-06,geçti
+HBR-01,Haber kataloğu: 35+ tür; her biri etkili; birleşik etki sınırı; zar aralığı,packages/domain/src/news.ts,HBR-01,geçti
+HBR-02,İmar haberi arsa fiyatını yükseltir: liste/teklif/satın alma; süre dolunca eski fiyat; bildirim ve ekran,apps/api/src/newsfx.ts,HBR-02,geçti
+HBR-03,Afet hasarı onarım gideri (nakdi aşmaz); bildirim; ekonomi haberi kredi faizini değiştirir,apps/api/src/news.ts,HBR-03,geçti
+HBR-04,Haber üretimi: başlangıç haberleri; dilim başına en çok bir; tekrar çalıştırma güvenli; kapalıyken üretmez,apps/api/src/news.ts,HBR-04,geçti

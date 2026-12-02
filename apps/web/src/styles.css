@@ -783,3 +783,31 @@ ol.lb li b { float: right; }
 @media (prefers-reduced-motion: reduce) { .worldchip, .worldchip.busy { animation: none; } }
 .csearch { width: 100%; margin: 6px 0; }
 .countries .clist { max-height: 180px; overflow: auto; }
+
+/* ---- haberler ---- */
+.newsview { display: grid; gap: 12px; align-content: start; }
+.newslist { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.newscard { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); border-left: 4px solid var(--nc, var(--acc));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--nc, #888) 14%, var(--panel2)) 0%, var(--panel) 70%); box-shadow: 0 6px 16px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .06); animation: mgeSlide .35s ease both; }
+.newscard.mine { outline: 2px solid var(--acc); outline-offset: -1px; }
+.newscard.past { opacity: .72; box-shadow: none; }
+.newscard h4 { margin: 2px 0 4px; font-size: 15px; line-height: 1.25; }
+.newscard p { margin: 0 0 6px; }
+.newsico { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; font-size: 28px; background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--nc, #888) 70%, #fff) 0%, var(--nc, #888) 55%, color-mix(in srgb, var(--nc, #888) 60%, #000) 100%);
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--nc, #888) 55%, #000), 0 9px 14px rgba(0, 0, 0, .4), inset 0 2px 2px rgba(255, 255, 255, .45); }
+.newsico span { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
+.newsmeta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11px; color: var(--muted); }
+.newsmeta em { font-style: normal; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.minebadge { background: var(--acc); color: #1b1006; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; font-style: normal; margin-left: 6px; }
+.fxchips { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 6px; }
+.fxchip { font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid transparent; white-space: nowrap; }
+.fxchip.up { background: rgba(60, 207, 142, .16); color: #7ff0bd; border-color: rgba(60, 207, 142, .45); }
+.fxchip.down { background: rgba(255, 107, 94, .15); color: #ffb0a8; border-color: rgba(255, 107, 94, .45); }
+.newscard .tip { color: var(--acc2); }
+.newsticker { cursor: pointer; }
+.newsticker ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.newsticker li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 9px; align-items: start; }
+.newsticker .tico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 18px; box-shadow: 0 3px 0 rgba(0, 0, 0, .35), inset 0 1px 1px rgba(255, 255, 255, .4); }
+.newsticker .ttext b { font-size: 13px; }
+.newsticker .fxchips { margin: 3px 0 0; }
+@media (max-height: 520px) { .newslist { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } .newsico { width: 44px; height: 44px; font-size: 22px; } .newscard { grid-template-columns: 44px minmax(0, 1fr); } }

@@ -12,6 +12,8 @@ import { worldFeed } from './worldfeed';
 import * as WL from './worldland';
 import { npcStats } from './npc';
 import { streetStats } from './streets';
+import * as NW from './news';
+import { touchNews } from './newsfx';
 import { legacyStats } from './streetjobs';
 import { jobStats, tickStats } from './jobs';
 import * as EX from './exams';
@@ -35,6 +37,8 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   const fetchImpl: A8.FetchLike = opts.fetch ?? ((u, i) => fetch(u, i) as any);
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), trustProxy: 'loopback' });
   app.register(cookie);
+  // haber etkileri belleği: ayrı worker süreci kullanılsa da API süreci güncel kalsın
+  app.addHook('onRequest', async () => { if (ctx.newsOn) touchNews(ctx.db, ctx.now()); });
 
   // Hata sözleşmesi: {code,message,fieldErrors,retryable,correlationId}
   app.setErrorHandler((err: any, req, reply) => {
@@ -79,6 +83,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.get('/api/health/jobs', async () => ({
     tick: tickStats,
     npc: await npcStats(ctx),
+    news: NW.newsStats,
     streets: { mode: ctx.streets ? 'on' : ctx.streetsPreview ? 'preview' : 'off', tilesFetched: streetStats.tilesFetched, cacheHits: streetStats.cacheHits, failures: streetStats.failures, lastMs: streetStats.lastMs, lastOkAt: streetStats.lastOkAt, lastFailAt: streetStats.lastFailAt, legacy: legacyStats },
     jobs: Object.fromEntries(Object.entries(jobStats).map(([k, v]) => [k, { runs: v.runs, errors: v.errors, lastMs: v.lastMs, maxMs: v.maxMs, lastOkAt: v.lastOkAt, lastErrorAt: v.lastErrorAt }])),
   }));
@@ -161,6 +166,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
     return reply.header('content-type', 'image/svg+xml; charset=utf-8').header('cache-control', 'no-store').send(out);
   });
   app.get('/api/land/world/cells', async (req) => { await auth(req); return WL.worldCells(ctx, (req.query as any)?.ids); });
+  app.get('/api/news', async (req) => { const a = await auth(req); touchNews(ctx.db, ctx.now()); return NW.newsOverview(ctx, a.id); });
   app.get('/api/world/feed', async (req) => { await auth(req); return worldFeed(ctx.db); });
   app.get('/api/exams', async (req) => { const a = await auth(req); return EX.examsOverview(ctx, a.id); });
   app.post('/api/exams/start', async (req) => { const a = await auth(req); return EX.startExam(ctx, a.id, B(req).profession); });

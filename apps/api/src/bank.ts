@@ -2,6 +2,7 @@
  * Bankalar ve yatırım: kredi puanı ekranı, banka teklifleri, vadeli kredi kullandırımı, krediye özel erken ödeme, altın alım-satımı.
  * Tutar, faiz, vade ve fiyatlar sunucuda hesaplanır; istemci yalnız niyet gönderir.
  */
+import { fxCountry } from './newsfx';
 import {
   ACCOUNTS, BANK, BANKS, CREDIT, DomainError, GOLD, SCORE_RULES, SCORE_TEXT, TIME, bankQuote, gameDay, goldBuy, goldMid, goldSell, loanPlan, scoreBand,
 } from '@mge/domain';
@@ -19,8 +20,11 @@ async function profile(c: Tx | any, co: any) {
   const byBank = new Map<string, number>((await c.query(`SELECT bank_id, COALESCE(SUM(outstanding),0)::bigint v FROM loans WHERE company_id=$1 AND status<>'closed' GROUP BY 1`, [co.id])).rows.map((r: any) => [r.bank_id, Number(r.v)]));
   return { st, hasAgri, hasFacility, tendersWon, byBank };
 }
-const quoteFor = (b: (typeof BANKS)[number], co: any, pf: Awaited<ReturnType<typeof profile>>) =>
-  bankQuote(b, { score: co.credit_score, netWorth: pf.st.netWorth, creditMult: Number(co.credit_mult), hasAgri: pf.hasAgri, hasFacility: pf.hasFacility, tendersWon: pf.tendersWon, delivered: co.delivered_projects, outstandingThisBank: pf.byBank.get(b.id) ?? 0 });
+const quoteFor = (b: (typeof BANKS)[number], co: any, pf: Awaited<ReturnType<typeof profile>>) => {
+  const q = bankQuote(b, { score: co.credit_score, netWorth: pf.st.netWorth, creditMult: Number(co.credit_mult), hasAgri: pf.hasAgri, hasFacility: pf.hasFacility, tendersWon: pf.tendersWon, delivered: co.delivered_projects, outstandingThisBank: pf.byBank.get(b.id) ?? 0 });
+  const dr = fxCountry('TR').rate / 100; // haber etkisi: merkez bankası kararları yeni kredilerin faizini değiştirir
+  return dr ? { ...q, rate: Math.max(0.01, Math.round((q.rate + dr) * 10000) / 10000), newsRate: dr } : q;
+};
 
 export async function financeOverview(ctx: Ctx, accountId: string) {
   const co0 = (await ctx.db.query('SELECT id FROM companies WHERE world_id=$1 AND account_id=$2', [WORLD_ID, accountId])).rows[0];

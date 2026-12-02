@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { NewsTicker } from './News';
 import { get } from '../api';
 import { Countdown, tl, usePoll } from '../ui';
 import { AnimatedNumber, BarChart, LineChart, Money } from '../charts';
@@ -33,6 +34,7 @@ export function DashboardPanel({ go }: { go: (s: any) => void }) {
           <button onClick={() => go('siralama')}>Sıralamalara git →</button>
         </div>
       </section>
+      <NewsTicker open={() => go('haber')} />
       <WorldFeed />
       <section className="panel slidein d1">
         <div className="hrow"><h3>📈 Net varlık ve nakit</h3><div className="seg small"><button className={range === 24 ? 'on' : ''} onClick={() => setRange(24)}>24 saat</button><button className={range === 96 ? 'on' : ''} onClick={() => setRange(96)}>4 gün</button></div></div>

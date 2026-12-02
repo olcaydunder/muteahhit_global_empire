@@ -13,7 +13,7 @@ const db = createPool();
 // TIME_FACTOR <1 yalnız geliştirme/test içindir; üretimde 1 olmalı.
 const timeFactor = Number(process.env.TIME_FACTOR ?? 1);
 if (prod && timeFactor !== 1) throw new Error('Üretimde TIME_FACTOR 1 olmalı');
-const ctx: Ctx = { db, now: () => Date.now(), timeFactor, npcCount: Number(process.env.NPC_COUNT ?? NPC.defaultCount) };
+const ctx: Ctx = { db, now: () => Date.now(), timeFactor, npcCount: Number(process.env.NPC_COUNT ?? NPC.defaultCount), newsOn: process.env.NEWS !== 'off' };
 
 // Gerçek sokak verisi (OpenFreeMap). STREETS=off: kapalı · preview: yalnız önizleme ucu · on: parsel üretimi sokaklara oturur
 const streetMode = process.env.STREETS ?? 'on';

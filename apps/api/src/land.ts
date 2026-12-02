@@ -3,6 +3,7 @@
  * başvuru seçenekleri), başvuru açma, ekim, fidan dikimi, hasat, kira feshi ve "arazilerim" özeti.
  * Para hareketleri defterden; şirket satırı önce kilitlenir. İstemciden gelen tutar/süre/sonuç kabul edilmez.
  */
+import { newsPrice } from './newsfx';
 import { perk } from './diploma';
 import { randomUUID } from 'node:crypto';
 import { ACCOUNTS, APPLICATIONS, FIELD_CROP, FIELD_CROPS, LAND, ORCHARD, ORCHARDS, SKU, DomainError, agriValuePerM2, cropNeedsWater, fieldHarvest, imarChance, imarFees, isProtectedSoil, landLabel, leaseRentPerSeason, stateUseTerms, orchardHarvest, regionOf, between, treeAgeFactor, SOIL, type ApplicationKind, srng, climatePlate, COUNTRY, WORLD_CELL, worldCellFromId } from '@mge/domain';
@@ -71,7 +72,8 @@ export function agriK(p: any): number {
   return m ? Math.max(0.35, COUNTRY[m[1].toUpperCase()]?.priceIndex ?? 1) : 1;
 }
 export function decorate(p: any) {
-  return { ...p, label: landLabel(p), district_name: districtOf(p.district_id).name, mahalle_name: p.mahalle_id ? mahalleOf(p.mahalle_id)?.name ?? null : null, world: typeof p.mahalle_id === 'string' && p.mahalle_id.startsWith('wg-') };
+  const ask = p.asking_price != null && p.city_id ? newsPrice(p.asking_price, p.district_id, p.city_id) : p.asking_price;
+  return { ...p, asking_price: ask != null ? String(ask) : ask, base_price: p.asking_price, label: landLabel(p), district_name: districtOf(p.district_id).name, mahalle_name: p.mahalle_id ? mahalleOf(p.mahalle_id)?.name ?? null : null, world: typeof p.mahalle_id === 'string' && p.mahalle_id.startsWith('wg-') };
 }
 
 // ---------------- parsel ayrıntısı ve seçenekler ----------------

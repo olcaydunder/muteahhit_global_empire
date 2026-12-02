@@ -2053,3 +2053,132 @@ describe('SOKAĞA UYUMLU PARSELLER — gerçek yol, su ve bina verisine oturan p
     expect(cell.parcels.every((p: any) => !/-s\d+$/.test(p.id))).toBe(true);
   });
 });
+
+describe('HABERLER — ülke haberleri, afetler ve piyasa etkisi', () => {
+  const N: Client = {};
+  let coN = '';
+  const expire = async () => { const { refreshNews } = await import('../src/newsfx'); await db.query(`UPDATE news_events SET ends_at = starts_at WHERE ends_at > starts_at`); await refreshNews(db, T); };
+  afterAll(async () => { ctx.newsOn = false; await expire(); });
+
+  it('HBR-01 haber kataloğu: 35+ haber türü, her biri etkili; birleşik etki sınırlanır; zar aralık içinde', () => {
+    expect(DOMAIN.NEWS_DEFS.length).toBeGreaterThanOrEqual(35);
+    expect(new Set(DOMAIN.NEWS_DEFS.map((d) => d.id)).size).toBe(DOMAIN.NEWS_DEFS.length);
+    for (const c of ['imar', 'yatirim', 'afet', 'ekonomi', 'altyapi']) expect(DOMAIN.NEWS_DEFS.filter((d) => d.cat === c).length).toBeGreaterThanOrEqual(5);
+    for (const id of ['imar-plani', 'deprem', 'sel', 'orman-yangini', 'elektrik-kesintisi', 'faiz-artisi', 'bina-cokmesi']) expect(DOMAIN.NEWS_DEF[id]).toBeDefined();
+    for (const d of DOMAIN.NEWS_DEFS) {
+      expect(d.land || d.sale || d.demand || d.build || d.rate || d.damage, d.id).toBeTruthy();
+      expect(d.title).toContain('{yer}');
+      const v = DOMAIN.rollNews(d, rng(`hbr:${d.id}`));
+      expect(v.minutes).toBeGreaterThanOrEqual(d.minutes[0]); expect(v.minutes).toBeLessThanOrEqual(d.minutes[1]);
+      if (d.land) { expect(v.land).toBeGreaterThanOrEqual(d.land[0]); expect(v.land).toBeLessThanOrEqual(d.land[1]); }
+      if (d.scope === 'country') expect(d.damage).toBeUndefined();
+    }
+    const many = Array.from({ length: 6 }, () => ({ land: 30, sale: -18, demand: 0, build: 0, rate: 5 }));
+    expect(DOMAIN.combineFx(many)).toEqual({ land: DOMAIN.NEWS.clampHi, sale: DOMAIN.NEWS.clampLo, demand: 1, build: 1, rate: 8 });
+    expect(DOMAIN.combineFx([{ land: 10, sale: 0, demand: 0, build: 0, rate: 0 }, { land: 10, sale: 0, demand: 0, build: 0, rate: 0 }]).land).toBeCloseTo(1.21, 5);
+  });
+
+  it('HBR-02 imar haberi bölgedeki arsa fiyatını yükseltir: liste, teklif ve satın alma yeni fiyatla; haber bitince eski fiyata döner', async () => {
+    const { createNews } = await import('../src/news');
+    const { refreshNews, fxFor } = await import('../src/newsfx');
+    const { districtOf } = await import('../src/game');
+    const r0 = await app.inject({ method: 'POST', url: '/api/auth/register', remoteAddress: '10.0.0.95', headers: { 'x-requested-with': 'mge', 'content-type': 'application/json' }, payload: JSON.stringify({ email: 'haber@ornek.test', username: 'habertakipcisi', password: 'parola-903' }) });
+    N.cookie = String(r0.headers['set-cookie']).split(';')[0];
+    expect((await req(N, 'POST', '/api/companies', { name: 'Haber Takip Yapı', scenario: 'yatirim' })).status).toBe(200);
+    coN = (await db.query(`SELECT id FROM companies WHERE name='Haber Takip Yapı'`)).rows[0].id;
+    await expire();
+    const ps = (await db.query(`SELECT id, district_id, city_id, asking_price, reserve_price FROM parcels WHERE status='listed' AND owner_type='ozel' AND mahalle_id IS NULL AND city_id='ist' AND zoning='konut' ORDER BY asking_price LIMIT 3`)).rows;
+    const [p, p2] = ps;
+    const base = Number(p.asking_price), sale0 = districtOf(p.district_id).saleM2, build0 = districtOf(p.district_id).buildM2;
+    expect(Number((await req(N, 'GET', `/api/parcels/${p.id}`)).body.parcel.asking_price)).toBe(base);
+    const id = await createNews(ctx, -101, { defId: 'imar-plani', scope_id: p.district_id, city_id: 'ist', country_code: 'TR', place: 'İstanbul · deneme', roll: { land: 20, sale: 5, demand: 4, minutes: 120 } });
+    expect(id).toBeGreaterThan(0);
+    expect(await createNews(ctx, -101, { defId: 'imar-plani', scope_id: p.district_id })).toBeNull(); // aynı dilim bir kez
+    expect(await createNews(ctx, -102, { defId: 'imar-plani', scope_id: p.district_id })).toBeNull(); // aynı yerde aynı haber sürerken tekrar olmaz
+    expect(fxFor(p.district_id, 'ist').land).toBeCloseTo(1.2, 5);
+    expect(fxFor('baska-ilce', 'ist').land).toBe(1);
+    const up = Math.round((base * 1.2) / 10_000) * 10_000;
+    const det = (await req(N, 'GET', `/api/parcels/${p.id}`)).body.parcel;
+    expect(Number(det.asking_price)).toBe(up); expect(Number(det.base_price)).toBe(base);
+    expect(districtOf(p.district_id).saleM2).toBe(Math.round(sale0 * 1.05));
+    expect(districtOf(p.district_id).buildM2).toBe(build0);
+    // eski fiyattan teklif artık kabul edilmez; satın alma yeni fiyattan yazılır
+    const low = await req(N, 'POST', `/api/parcels/${p.id}/offer`, { amount: Math.round((Number(p.reserve_price) * 1.01) / 10_000) * 10_000 });
+    expect(low.body.outcome).not.toBe('accepted');
+    const buy = await req(N, 'POST', `/api/parcels/${p.id}/buy`, {});
+    expect(buy.status).toBe(200); expect(buy.body.price).toBe(up);
+    expect(Number((await db.query('SELECT acquired_price FROM parcels WHERE id=$1', [p.id])).rows[0].acquired_price)).toBe(up);
+    // haberler ekranı: yürürlükte, beni etkiliyor, bildirim geldi (satın almadan sonra üretilen haberde)
+    const id2 = await createNews(ctx, -103, { defId: 'metro', scope_id: p.district_id, city_id: 'ist', country_code: 'TR', place: 'İstanbul · deneme', roll: { land: 10, sale: 8, demand: 6, minutes: 60 } });
+    const ov = (await req(N, 'GET', '/api/news')).body;
+    expect(ov.active.map((n: any) => n.id)).toEqual(expect.arrayContaining([id, id2]));
+    const mine = ov.active.find((n: any) => n.id === id2);
+    expect(mine).toMatchObject({ affectsMe: true, cat: 'yatirim', land: 10, sale: 8 });
+    expect(mine.title).toContain('metro');
+    expect((await db.query(`SELECT 1 FROM notifications WHERE company_id=$1 AND dedupe_key=$2`, [coN, `haber-${id2}`])).rowCount).toBe(1);
+    expect(fxFor(p.district_id, 'ist').land).toBeCloseTo(1.32, 5); // etkiler çarpılır
+    // süre dolunca etki kalkar
+    T += 61 * 60_000; await refreshNews(db, T);
+    expect(fxFor(p.district_id, 'ist').land).toBeCloseTo(1.2, 5);
+    T += 61 * 60_000; await refreshNews(db, T);
+    expect(fxFor(p.district_id, 'ist').land).toBe(1);
+    expect(Number((await req(N, 'GET', `/api/parcels/${p2.id}`)).body.parcel.asking_price)).toBe(Number(p2.asking_price));
+    const past = (await req(N, 'GET', '/api/news')).body;
+    expect(past.active.find((n: any) => n.id === id)).toBeUndefined();
+    expect(past.past.map((n: any) => n.id)).toContain(id);
+  });
+
+  it('HBR-03 afet: bölgedeki tesis ve şantiyelere onarım gideri yazılır (nakdi aşmaz), bildirim gider; ekonomi haberi kredi faizini değiştirir', async () => {
+    const { createNews } = await import('../src/news');
+    const { fxCountry } = await import('../src/newsfx');
+    const target = (await db.query(
+      `SELECT x.city_id, count(*)::int n FROM (SELECT p.city_id FROM facilities f JOIN parcels p ON p.id=f.parcel_id WHERE f.status <> 'closed' AND f.book_value > 0
+        UNION ALL SELECT p.city_id FROM projects pr JOIN parcels p ON p.id=pr.parcel_id WHERE pr.status='construction' AND pr.budget > 0) x GROUP BY 1 ORDER BY 2 DESC LIMIT 1`)).rows[0];
+    const opex0 = Number((await db.query(`SELECT COALESCE(SUM(l.debit),0) v FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id WHERE e.source='disaster'`)).rows[0].v);
+    const id = (await createNews(ctx, -110, { defId: 'deprem', scope_id: target?.city_id ?? 'ist', city_id: target?.city_id ?? 'ist', country_code: 'TR', place: 'Deneme şehri', roll: { damage: 3, minutes: 90, sale: -10, land: -8, demand: -12, build: 5 } }))!;
+    const ev = (await db.query('SELECT * FROM news_events WHERE id=$1', [id])).rows[0];
+    if (target) {
+      expect(ev.damaged_assets).toBe(target.n);
+      const paid = Number((await db.query(`SELECT COALESCE(SUM(l.debit),0) v FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id WHERE e.source='disaster'`)).rows[0].v) - opex0;
+      expect(paid).toBe(Number(ev.damage_total));
+      expect((await db.query(`SELECT count(*)::int n FROM notifications WHERE dedupe_key=$1`, [`haber-hasar-${id}`])).rows[0].n).toBeGreaterThan(0);
+    } else expect(ev.damaged_assets).toBe(0);
+    // hiçbir şirketin nakdi eksiye düşmedi, defter dengede
+    expect((await db.query(`SELECT e.company_id FROM journal_entries e JOIN journal_lines l ON l.entry_id=e.id WHERE l.account_code='100' GROUP BY 1 HAVING SUM(l.debit-l.credit) < 0`)).rowCount).toBe(0);
+    expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+    // faiz artışı: yeni kredi teklifleri pahalanır
+    const q0 = (await req(N, 'GET', '/api/bank')).body.banks.map((b: any) => b.quote.rate);
+    await createNews(ctx, -111, { defId: 'faiz-artisi', scope_id: 'TR', country_code: 'TR', place: 'Türkiye', roll: { rate: 3, demand: -8, sale: -3, minutes: 90 } });
+    expect(fxCountry('TR').rate).toBe(3);
+    const q1 = (await req(N, 'GET', '/api/bank')).body.banks.map((b: any) => b.quote.rate);
+    q1.forEach((r: number, i: number) => expect(r).toBeCloseTo(q0[i] + 0.03, 4));
+    await expire();
+    expect((await req(N, 'GET', '/api/bank')).body.banks.map((b: any) => b.quote.rate)).toEqual(q0);
+  });
+
+  it('HBR-04 haber üretimi: ilk açılışta 5 haber, sonra dilim başına en çok bir; tekrar çalıştırma yeni haber üretmez; kapalıyken üretmez', async () => {
+    const { newsTick, newsStats } = await import('../src/news');
+    await db.query('DELETE FROM news_events');
+    ctx.newsOn = false;
+    await newsTick(ctx);
+    expect((await db.query('SELECT count(*)::int n FROM news_events')).rows[0].n).toBe(0);
+    ctx.newsOn = true;
+    await newsTick(ctx);
+    const n1 = (await db.query('SELECT count(*)::int n FROM news_events')).rows[0].n;
+    expect(n1).toBeGreaterThanOrEqual(3); expect(n1).toBeLessThanOrEqual(DOMAIN.NEWS.startCount + 2);
+    await newsTick(ctx);
+    expect((await db.query('SELECT count(*)::int n FROM news_events')).rows[0].n).toBe(n1);
+    for (let k = 0; k < 12; k++) { T += DOMAIN.NEWS.slotMs; await newsTick(ctx); }
+    const n2 = (await db.query('SELECT count(*)::int n FROM news_events')).rows[0].n;
+    expect(n2).toBeGreaterThan(n1); expect(n2).toBeLessThanOrEqual(n1 + 12);
+    const rows = (await db.query('SELECT * FROM news_events ORDER BY id')).rows;
+    for (const e of rows) { expect(DOMAIN.NEWS_DEF[e.def_id]).toBeDefined(); expect(e.title).not.toContain('{yer}'); expect(new Date(e.ends_at).getTime()).toBeGreaterThan(new Date(e.starts_at).getTime()); }
+    expect(new Set(rows.map((e) => e.slot)).size).toBe(rows.length);
+    const ov = (await req(N, 'GET', '/api/news')).body;
+    expect(ov.active.length).toBeGreaterThan(0); expect(ov.active.length).toBeLessThanOrEqual(DOMAIN.NEWS.maxActive);
+    expect(ov.active[0]).toHaveProperty('tip');
+    expect((await req({}, 'GET', '/api/health/jobs')).body.news.created).toBe(newsStats.created);
+    expect((await req({}, 'GET', '/api/news')).status).toBe(401);
+    expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  });
+});
