@@ -9,6 +9,7 @@ import * as DOMAIN from '@mge/domain';
 import { IMAR_ITIRAZ, SALES, hashString, imarChance, rng, srng } from '@mge/domain';
 import { createPool, migrate, seed, type Db } from '../src/db';
 import { buildApp } from '../src/app';
+import type { StreetProvider } from '../src/streets';
 import { processSales, type Ctx } from '../src/game';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgresql://muteahhit:gelistirme@localhost:5432/muteahhit_test';
@@ -1793,5 +1794,242 @@ describe('DÜNYA PARSELLERİ — haritanın her yerinde, gerçek sınırlara uyu
     const det = (await req(W, 'GET', `/api/parcels/${cheap.id}`)).body;
     expect(det.code).toBeUndefined();
     expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  });
+});
+
+describe('SOKAĞA UYUMLU PARSELLER — gerçek yol, su ve bina verisine oturan parseller', () => {
+  const S: Client = {};
+  const GLAT = 0.0011, GLON = 0.0014; // yapay şehir: ≈122 m aralıklı ızgara sokaklar (mutlak koordinatlarda, sorgudan bağımsız)
+  const M = 111_320;
+  /** Yapay sokak verisi: ızgara yollar; her 4 adadan birinde 3×3 bina; bazı adalar park. */
+  const fake: StreetProvider = async (q) => {
+    const mLon = M * Math.cos((q.lat * Math.PI) / 180), X = (lon: number) => (lon - q.lon) * mLon, Y = (lat: number) => (lat - q.lat) * M;
+    const dLat = (q.halfH + 80) / M, dLon = (q.halfW + 80) / mLon;
+    const f: DOMAIN.StreetFeatures = { roads: [], water: [], buildings: [], zones: [] };
+    const i0 = Math.floor((q.lat - dLat) / GLAT), i1 = Math.ceil((q.lat + dLat) / GLAT), j0 = Math.floor((q.lon - dLon) / GLON), j1 = Math.ceil((q.lon + dLon) / GLON);
+    for (let i = i0; i <= i1; i++) f.roads.push({ pts: [[X(q.lon - dLon), Y(i * GLAT)], [X(q.lon + dLon), Y(i * GLAT)]], width: 8 });
+    for (let j = j0; j <= j1; j++) f.roads.push({ pts: [[X(j * GLON), Y(q.lat - dLat)], [X(j * GLON), Y(q.lat + dLat)]], width: 8 });
+    const box = (cx: number, cy: number, w: number, h: number): DOMAIN.P2[][] => [[[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]]];
+    for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) {
+      const cx = X((j + 0.5) * GLON), cy = Y((i + 0.5) * GLAT), k = (((i * 7 + j * 3) % 4) + 4) % 4;
+      if (k === 0) for (const a of [-32, 0, 32]) for (const b of [-32, 0, 32]) f.buildings.push(box(cx + a, cy + b, 16, 13));
+      if (k === 2 && (((i + j) % 3) + 3) % 3 === 0) f.zones.push({ kind: 'park', rings: box(cx, cy, 100, 100) });
+    }
+    return f;
+  };
+  /** Parsel hiçbir sokağı kesmiyor mu: tüm köşeleri aynı adada (iki ızgara çizgisi arasında) olmalı. */
+  const inOneBlock = (geom: [number, number][]) => new Set(geom.map(([a, b]) => `${Math.floor(a / GLAT)}:${Math.floor(b / GLON)}`)).size === 1;
+  const at = (lat: number, lon: number) => req(S, 'GET', `/api/land/world?lat=${lat}&lon=${lon}`);
+  afterAll(() => { ctx.streets = null; ctx.streetsPreview = null; });
+
+  it('SOK-01 ada üreteci: parseller yol ve suyun üstüne binmez, binalı parsel işaretlenir, sonuç deterministiktir', () => {
+    const f: DOMAIN.StreetFeatures = { roads: [], water: [], buildings: [], zones: [] };
+    for (let k = -3; k <= 3; k++) { f.roads.push({ pts: [[-300, k * 80], [300, k * 80]], width: 8 }); f.roads.push({ pts: [[k * 90, -300], [k * 90, 300]], width: 10 }); }
+    f.water.push([[[-300, 100], [300, 100], [300, 140], [-300, 140]]]); // sokaklar arasında bir kanal
+    f.buildings.push([[[10, 10], [40, 10], [40, 35], [10, 35]]]);
+    f.zones.push({ kind: 'park', rings: [[[-170, -150], [-100, -150], [-100, -90], [-170, -90]]] });
+    const run = () => DOMAIN.blockParcels({ W: 500, H: 500, f, r: DOMAIN.rng('sok-01'), max: 400, avgFor: () => 900 });
+    const ps = run();
+    expect(ps.length).toBeGreaterThan(40);
+    expect(JSON.stringify(run())).toBe(JSON.stringify(ps));
+    for (const p of ps) {
+      const xs = p.P.map((v) => v[0]), ys = p.P.map((v) => v[1]);
+      // hiçbir parsel bir sokak eksenini aşmaz (tüm köşeler aynı ada içinde)
+      expect(new Set(xs.map((x) => Math.floor((x + 45) / 90))).size, 'düşey sokak').toBeLessThanOrEqual(2);
+      for (let k = -3; k <= 3; k++) { expect(Math.min(...xs) < k * 90 - 1 && Math.max(...xs) > k * 90 + 1).toBe(false); expect(Math.min(...ys) < k * 80 - 1 && Math.max(...ys) > k * 80 + 1).toBe(false); }
+      // kanalın içinde parsel yok
+      expect(p.cy > 103 && p.cy < 137).toBe(false);
+      expect(p.area).toBeGreaterThan(150);
+    }
+    const built = ps.filter((p) => p.built >= DOMAIN.STREET.builtMin);
+    expect(built.length).toBeGreaterThanOrEqual(1);
+    expect(built.every((p) => p.cx > -5 && p.cx < 95 && p.cy > -5 && p.cy < 85)).toBe(true);
+    expect(ps.some((p) => p.zone === 'park')).toBe(true);
+    expect(ps.filter((p) => p.roadM > 0).length).toBeGreaterThan(ps.length / 2);
+    // kapsam sınaması ve daire: izin verilmeyen yerde parsel olmaz
+    const half = DOMAIN.blockParcels({ W: 500, H: 500, f, r: DOMAIN.rng('sok-01'), max: 400, avgFor: () => 900, allow: (x) => x < 0, radius: 200 });
+    expect(half.length).toBeGreaterThan(5);
+    expect(half.every((p) => p.cx < 6 && Math.hypot(p.cx, p.cy) < 205)).toBe(true);
+    // sayı sınırı: hedef alanlar büyür, sınır aşılmaz
+    expect(DOMAIN.blockParcels({ W: 500, H: 500, f, r: DOMAIN.rng('sok-01'), max: 30, avgFor: () => 300 }).length).toBeLessThanOrEqual(30);
+  });
+
+  it('SOK-02 karo çözümü: OpenMapTiles şemasındaki yol/bina/su/arazi kullanımı doğru koordinata ve sınıfa çevrilir; hata olursa null ve kısa dinlenme', async () => {
+    const { createStreetProvider, tileOf, streetStats } = await import('../src/streets');
+    const GJ = ((await import('geojson-vt')) as any).default, vtpbf = ((await import('vt-pbf')) as any).default;
+    const geojsonvt = (data: any, opts: any) => (/^class\s/.test(Function.prototype.toString.call(GJ)) ? new GJ(data, opts) : GJ(data, opts));
+    const { gzipSync } = await import('node:zlib');
+    const lat = 40.1425, lon = 29.9793, t = tileOf(lat, lon), mLon = M * Math.cos((lat * Math.PI) / 180);
+    const ll = (x: number, y: number) => [lon + x / mLon, lat + y / M];
+    const line = (props: any, pts: number[][]) => ({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: pts } });
+    const poly = (props: any, x: number, y: number, w: number, h: number) => ({ type: 'Feature', properties: props, geometry: { type: 'Polygon', coordinates: [[ll(x, y), ll(x + w, y), ll(x + w, y + h), ll(x, y + h), ll(x, y)]] } });
+    const layer = (features: any[]) => geojsonvt({ type: 'FeatureCollection', features }, { maxZoom: 14, indexMaxZoom: 14, indexMaxPoints: 0, extent: 4096, buffer: 64, tolerance: 0 }).getTile(14, t.x, t.y);
+    const buf: Uint8Array = vtpbf.fromGeojsonVt({
+      transportation: layer([line({ class: 'minor' }, [ll(-150, 0), ll(150, 0)]), line({ class: 'primary' }, [ll(0, -150), ll(0, 150)]), line({ class: 'minor', brunnel: 'tunnel' }, [ll(-150, 60), ll(150, 60)]), line({ class: 'path', subclass: 'footway' }, [ll(-150, -60), ll(150, -60)]), line({ class: 'path', subclass: 'pedestrian' }, [ll(-150, -90), ll(150, -90)])]),
+      building: layer([poly({}, 20, 20, 15, 10)]),
+      water: layer([poly({ class: 'lake' }, -120, 80, 60, 40)]),
+      waterway: layer([line({ class: 'stream' }, [ll(-150, 120), ll(150, 120)])]),
+      landuse: layer([poly({ class: 'residential' }, -140, -140, 280, 130), poly({ class: 'cemetery' }, 60, 60, 50, 50), poly({ class: 'bilinmeyen' }, 0, 0, 5, 5)]),
+      landcover: layer([poly({ class: 'wood' }, -140, 30, 100, 40), poly({ class: 'grass', subclass: 'park' }, 60, -130, 40, 40), poly({ class: 'grass', subclass: 'meadow' }, 0, 0, 5, 5)]),
+    }, { version: 2 });
+    const calls: string[] = [];
+    let fail = false, zip = false;
+    const provider = (cache: number) => createStreetProvider({ template: 'http://karo.test/{z}/{x}/{y}.pbf', cache, fetch: (async (url: any) => { calls.push(String(url)); return fail ? new Response('yok', { status: 500 }) : new Response((zip ? gzipSync(buf) : buf) as any); }) as any });
+    const p1 = provider(8);
+    const f = (await p1({ lat, lon, halfW: 160, halfH: 160 }))!;
+    expect(calls[0]).toBe(`http://karo.test/14/${t.x}/${t.y}.pbf`);
+    const widths = f.roads.map((r) => r.width).sort((a, b) => a - b);
+    expect(widths).toEqual([3, 6, 8, 18]); // dere, yaya yolu, sokak, ana cadde — tünel ve patika yok
+    const minor = f.roads.find((r) => r.width === 8)!, primary = f.roads.find((r) => r.width === 18)!;
+    expect(minor.pts.every((p) => Math.abs(p[1]) < 2.5)).toBe(true); // doğu–batı sokak y≈0
+    expect(primary.pts.every((p) => Math.abs(p[0]) < 2.5)).toBe(true);
+    expect(Math.max(...minor.pts.map((p) => p[0]))).toBeGreaterThan(140);
+    expect(f.buildings.length).toBe(1);
+    const b = f.buildings[0][0];
+    expect(Math.abs(Math.min(...b.map((p) => p[0])) - 20)).toBeLessThan(2.5); expect(Math.abs(Math.max(...b.map((p) => p[1])) - 30)).toBeLessThan(2.5);
+    expect(f.water.length).toBe(1);
+    expect(f.zones.map((z) => z.kind)).toEqual(['orman', 'konut', 'park', 'mezarlik']); // öncelik sırası; tanınmayan sınıflar atılır
+    // ikinci istek bellekten gelir; gzip'li karo da çözülür
+    const n = calls.length;
+    await p1({ lat, lon, halfW: 100, halfH: 100 });
+    expect(calls.length).toBe(n);
+    zip = true;
+    expect((await provider(8)({ lat, lon, halfW: 160, halfH: 160 }))!.roads.length).toBe(4);
+    // hata: null döner, 30 sn dinlenir (ağa tekrar gitmez)
+    fail = true; zip = false;
+    const p3 = provider(8), before = streetStats.failures;
+    expect(await p3({ lat, lon, halfW: 160, halfH: 160 })).toBeNull();
+    expect(streetStats.failures).toBe(before + 1);
+    const m2 = calls.length;
+    expect(await p3({ lat, lon, halfW: 160, halfH: 160 })).toBeNull();
+    expect(calls.length).toBe(m2);
+    streetStats.pausedUntil = 0;
+  });
+
+  it('SOK-03 dünya hücresi sokaklara oturur: parsel yolu kesmez, binalı parsel satılmaz, boş arsa alınır; eski hücre yenilenirken sahipli parsel korunur', async () => {
+    const r0 = await app.inject({ method: 'POST', url: '/api/auth/register', remoteAddress: '10.0.0.93', headers: { 'x-requested-with': 'mge', 'content-type': 'application/json' }, payload: JSON.stringify({ email: 'sokak@ornek.test', username: 'sokakustasi', password: 'parola-902' }) });
+    S.cookie = String(r0.headers['set-cookie']).split(';')[0];
+    expect((await req(S, 'POST', '/api/companies', { name: 'Sokak Ustası Yapı', scenario: 'yatirim' })).status).toBe(200);
+    const co = (await db.query(`SELECT id FROM companies WHERE name='Sokak Ustası Yapı'`)).rows[0].id;
+    // 1) sokak verisi yokken eski üreteçle açılan hücre ve satın alınan parsel
+    const old = (await at(37.61, 33.41)).body;
+    expect(old.parcels.length).toBeGreaterThan(5);
+    expect(old.parcels.every((p: any) => !/-s\d+$/.test(p.id))).toBe(true);
+    const mine = old.parcels.filter((p: any) => p.status === 'listed' && p.owner_type === 'ozel').sort((a: any, b: any) => Number(a.asking_price) - Number(b.asking_price))[0];
+    expect((await req(S, 'POST', `/api/parcels/${mine.id}/buy`, {})).status).toBe(200);
+    // 2) sokak verisi gelir: aynı hücre yenilenir
+    ctx.streets = fake;
+    const neu = (await at(37.61, 33.41)).body;
+    expect((await db.query('SELECT version FROM generated_mahalle WHERE id=$1', [neu.cell.id])).rows[0].version).toBe(DOMAIN.STREET.version);
+    const kept = neu.parcels.find((p: any) => p.id === mine.id);
+    expect(kept).toMatchObject({ owner_company_id: co, status: 'owned', area_m2: mine.area_m2, asking_price: mine.asking_price });
+    expect(JSON.stringify(kept.geom)).not.toBe(JSON.stringify(mine.geom)); // yalnız haritadaki şekli sokağa uydu
+    expect(neu.parcels.filter((p: any) => p.id !== mine.id).every((p: any) => /-s\d+$/.test(p.id))).toBe(true);
+    expect(neu.parcels.length).toBeGreaterThan(8);
+    for (const p of neu.parcels) expect(inOneBlock(p.geom), `${p.id} sokağı kesiyor`).toBe(true);
+    const [[la0, lo0], [la1, lo1]] = neu.cell.bounds;
+    for (const p of neu.parcels) for (const [a, b] of p.geom) expect(a >= la0 - 1e-5 && a <= la1 + 1e-5 && b >= lo0 - 1e-5 && b <= lo1 + 1e-5).toBe(true);
+    // 3) binalı parsel: işaretli ve satılık değil; boş arsa satılık
+    const built = neu.parcels.filter((p: any) => Number(p.built_pct) >= DOMAIN.STREET.builtMin && p.id !== mine.id);
+    expect(built.length).toBeGreaterThan(0);
+    expect(built.every((p: any) => p.status === 'restricted' && /yapı var/.test(p.transit))).toBe(true);
+    expect((await req(S, 'POST', `/api/parcels/${built[0].id}/buy`, {})).status).toBeGreaterThanOrEqual(400);
+    const free = neu.parcels.filter((p: any) => p.status === 'listed' && p.owner_type === 'ozel');
+    expect(free.length).toBeGreaterThan(0);
+    expect(free.every((p: any) => Number(p.built_pct) < DOMAIN.STREET.builtMin)).toBe(true);
+    expect(/Ada \d+ \/ Parsel \d+/.test(free[0].no)).toBe(true);
+    const cheap = free.sort((a: any, b: any) => Number(a.asking_price) - Number(b.asking_price))[0];
+    expect((await req(S, 'POST', `/api/parcels/${cheap.id}/buy`, {})).status).toBe(200);
+    // 4) tekrar açış hiçbir şeyi değiştirmez
+    const again = (await at(37.61, 33.41)).body;
+    expect(again.parcels.map((p: any) => p.id)).toEqual(neu.parcels.map((p: any) => p.id));
+    expect(again.parcels.find((p: any) => p.id === cheap.id).owner_company_id).toBe(co);
+    // 5) hiç açılmamış hücre doğrudan sokaklara göre üretilir; park kamu parselidir
+    const fresh = (await at(37.64, 33.46)).body;
+    expect(fresh.parcels.length).toBeGreaterThan(8);
+    expect(fresh.parcels.every((p: any) => /-s\d+$/.test(p.id) && inOneBlock(p.geom))).toBe(true);
+    const all = [...neu.parcels, ...fresh.parcels];
+    expect(all.filter((p: any) => p.zoning === 'park').every((p: any) => p.status === 'restricted' && p.owner_type === 'hazine')).toBe(true);
+    expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
+  });
+
+  it('SOK-04 mahalle kümesi sokaklara oturur: yarıçap içinde kalır, komşu mahalleye taşmaz, ikinci açış aynıdır; veri yoksa eski üreteç', async () => {
+    const { ilceler, mahallelerOf, mahalleRadius, nearestMahalle } = await import('../src/trgeo');
+    const gen = new Set((await db.query('SELECT id FROM generated_mahalle')).rows.map((r) => r.id));
+    const cand = ilceler().flatMap((i) => mahallelerOf(i.id)).filter((m) => !gen.has(m.id) && m.nn > 900);
+    const m = cand.find((x) => x.rural)!, m2 = cand.find((x) => !x.rural && x.id !== m.id)!, m3 = cand.find((x) => x.rural && x.id !== m.id)!;
+    for (const x of [m, m2]) {
+      const r = (await req(S, 'GET', `/api/map/mahalle/${x.id}`)).body;
+      expect(r.parcels.length).toBeGreaterThan(5);
+      expect(r.parcels.length).toBeLessThanOrEqual(DOMAIN.STREET.mahalleMax);
+      const R = mahalleRadius(x), mLon = M * Math.cos((x.lat * Math.PI) / 180);
+      for (const p of r.parcels) {
+        expect(/-s\d+$/.test(p.id)).toBe(true);
+        expect(inOneBlock(p.geom), `${p.id} sokağı kesiyor`).toBe(true);
+        for (const [a, b] of p.geom) { expect(Math.hypot((a - x.lat) * M, (b - x.lon) * mLon)).toBeLessThan(R + 6); expect(nearestMahalle(a, b)?.id).toBe(x.id); }
+      }
+      expect((await db.query('SELECT version FROM generated_mahalle WHERE id=$1', [x.id])).rows[0].version).toBe(DOMAIN.STREET.version);
+      const again = (await req(S, 'GET', `/api/map/mahalle/${x.id}`)).body;
+      expect(again.parcels.map((p: any) => p.id)).toEqual(r.parcels.map((p: any) => p.id));
+    }
+    // harita verisi alınamazsa eski üreteç devreye girer ve sürüm düşük kalır (sonra yeniden denenir)
+    ctx.streets = async () => null;
+    const r3 = (await req(S, 'GET', `/api/map/mahalle/${m3.id}`)).body;
+    expect(r3.parcels.length).toBeGreaterThan(5);
+    expect((await db.query('SELECT version FROM generated_mahalle WHERE id=$1', [m3.id])).rows[0].version).toBe(DOMAIN.LAND.generatorVersion);
+    ctx.streets = fake;
+    const r4 = (await req(S, 'GET', `/api/map/mahalle/${m3.id}`)).body;
+    expect(r4.parcels.every((p: any) => /-s\d+$/.test(p.id))).toBe(true);
+  });
+
+  it('SOK-05 hazır gelişim bölgesi parselleri sokaklara taşınır: alan, fiyat ve sahiplik değişmez; iş bir kez yapılır', async () => {
+    const { refitLegacyDistrict, refitLegacyTick, legacyStats, LEGACY_STREET_VERSION } = await import('../src/streetjobs');
+    const d = (await db.query(`SELECT district_id FROM parcels WHERE mahalle_id IS NULL GROUP BY 1 ORDER BY count(owner_company_id) DESC, 1 LIMIT 1`)).rows[0].district_id as string;
+    const snap = async () => (await db.query('SELECT id, area_m2, asking_price, owner_company_id, status, zoning, frontage_m, geom FROM parcels WHERE district_id=$1 AND mahalle_id IS NULL ORDER BY id', [d])).rows;
+    const before = await snap();
+    expect(before.some((p) => !inOneBlock(p.geom))).toBe(true); // eski düzen sokakları kesiyordu
+    expect(await refitLegacyDistrict(ctx, d)).toBe('ok');
+    const after = await snap();
+    expect(after.length).toBe(before.length);
+    const mLonOf = (lat: number) => M * Math.cos((lat * Math.PI) / 180);
+    after.forEach((p, i) => {
+      expect({ ...p, geom: null }).toEqual({ ...before[i], geom: null });
+      expect(inOneBlock(p.geom), `${p.id} sokağı kesiyor`).toBe(true);
+      const { P } = DOMAIN.fromLatLon(p.geom);
+      expect(DOMAIN.polyArea(P)).toBeLessThan(Number(p.area_m2) * 1.08); // çizilen şekil kayıtlı alanı aşmaz
+      expect(DOMAIN.polyArea(P)).toBeGreaterThan(Number(p.area_m2) * 0.55);
+      void mLonOf;
+    });
+    // parseller birbirinin üstüne binmez (her parsel ayrı adaya/parçaya oturur)
+    const cents = after.map((p) => { const g = p.geom as [number, number][]; return [g.reduce((a, v) => a + v[0], 0) / g.length, g.reduce((a, v) => a + v[1], 0) / g.length]; });
+    expect(new Set(cents.map((c) => `${c[0].toFixed(5)}:${c[1].toFixed(5)}`)).size).toBe(after.length);
+    expect((await db.query('SELECT street_version FROM districts WHERE id=$1', [d])).rows[0].street_version).toBe(LEGACY_STREET_VERSION);
+    // arka plan turu sıradaki semti işler; işlenmiş semt bir daha seçilmez
+    const done = legacyStats.done;
+    await refitLegacyTick(ctx);
+    expect(legacyStats.done).toBe(done + 1);
+    expect((await db.query('SELECT count(*)::int n FROM districts WHERE street_version >= $1', [LEGACY_STREET_VERSION])).rows[0].n).toBe(2);
+    await refitLegacyTick(ctx); // hız sınırı: hemen ardından yeni semt işlemez
+    expect(legacyStats.done).toBe(done + 1);
+  });
+
+  it('SOK-06 önizleme ucu SVG döner; sağlayıcı yoksa ya da veri alınamazsa 503; durum ucunda sokak verisi sayaçları var', async () => {
+    ctx.streets = null; ctx.streetsPreview = null;
+    expect((await app.inject({ method: 'GET', url: '/api/land/streets/preview?lat=37.64&lon=33.46' })).statusCode).toBe(503);
+    ctx.streetsPreview = fake;
+    const r = await app.inject({ method: 'GET', url: '/api/land/streets/preview?lat=37.64&lon=33.46&r=300' });
+    expect(r.statusCode).toBe(200);
+    expect(String(r.headers['content-type'])).toContain('image/svg+xml');
+    expect(r.body.startsWith('<svg')).toBe(true);
+    expect(r.body).toContain('parsel');
+    expect((await app.inject({ method: 'GET', url: '/api/land/streets/preview?lat=99&lon=1' })).statusCode).toBe(400);
+    ctx.streetsPreview = async () => null;
+    expect((await app.inject({ method: 'GET', url: '/api/land/streets/preview?lat=37.64&lon=33.46' })).statusCode).toBe(503);
+    const h = (await req({}, 'GET', '/api/health/jobs')).body;
+    expect(h.streets).toMatchObject({ mode: 'preview' });
+    expect(h.jobs.refitLegacy).toBeDefined();
+    // üretim kapalıyken (yalnız önizleme) parsel üretimi eski üreteçle sürer
+    const cell = (await at(37.7, 33.6)).body;
+    expect(cell.parcels.every((p: any) => !/-s\d+$/.test(p.id))).toBe(true);
   });
 });

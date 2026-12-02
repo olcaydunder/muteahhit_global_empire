@@ -876,7 +876,7 @@ Açtığı işletmeler: — · Avantaj: Tarla ve bahçe hasadın %10 artar.
 
 ## 13. Testler
 
-vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (88):
+vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (94):
 
 - AUTH-01 kayıt, tekrar kayıt, hatalı giriş, oturum
 - CSRF başlığı olmadan durum değiştiren istek reddedilir
@@ -966,10 +966,16 @@ vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Enteg
 - DNY-02 deniz ve göl reddedilir; karada hücre açılır; hiçbir parsel ülke sınırı, kıyı ya da hücre dışına taşmaz; tekrar açış aynı sonucu verir
 - DNY-03 Türkiye: ilçe sınırı esas alınır (kıyıda hassas), ilçeye bağlanır, mahalle kümeleriyle çakışmaz
 - DNY-04 dünya parseli olağan parseldir: şubesiz alınamaz, Türkiye\
+- SOK-01 ada üreteci: parseller yol ve suyun üstüne binmez, binalı parsel işaretlenir, sonuç deterministiktir
+- SOK-02 karo çözümü: OpenMapTiles şemasındaki yol/bina/su/arazi kullanımı doğru koordinata ve sınıfa çevrilir; hata olursa null ve kısa dinlenme
+- SOK-03 dünya hücresi sokaklara oturur: parsel yolu kesmez, binalı parsel satılmaz, boş arsa alınır; eski hücre yenilenirken sahipli parsel korunur
+- SOK-04 mahalle kümesi sokaklara oturur: yarıçap içinde kalır, komşu mahalleye taşmaz, ikinci açış aynıdır; veri yoksa eski üreteç
+- SOK-05 hazır gelişim bölgesi parselleri sokaklara taşınır: alan, fiyat ve sahiplik değişmez; iş bir kez yapılır
+- SOK-06 önizleme ucu SVG döner; sağlayıcı yoksa ya da veri alınamazsa 503; durum ucunda sokak verisi sayaçları var
 
 Alan kuralı test dosyaları: domain.test.ts
 
-Son çalıştırma: 2 Aralık 2026, 111/111 test geçti (vitest, PostgreSQL 16). Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
+Son çalıştırma: 117/117 test geçti (vitest, gerçek PostgreSQL 16) — 2026-12-02. Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
 
 ## Ek A. Migration SQL dosyaları (tam metin)
 
@@ -1926,6 +1932,15 @@ CREATE TABLE world_events (
   at timestamptz NOT NULL
 );
 CREATE INDEX world_events_at ON world_events(world_id, id DESC);
+```
+
+### 016_sokaga_uyumlu_parsel.sql
+
+```sql
+-- Sokağa uyumlu parseller: gerçek harita verisine (yol, su, bina) göre üretim. Yalnız ekleme.
+ALTER TABLE parcels ADD COLUMN built_pct numeric NOT NULL DEFAULT 0;       -- parselin bina kaplı oranı (0–1), harita verisinden
+ALTER TABLE districts ADD COLUMN street_version int NOT NULL DEFAULT 0;    -- hazır bölge parselleri hangi sürümle sokağa oturtuldu
+ALTER TABLE districts ADD COLUMN street_tried_at timestamptz;              -- son deneme (harita verisi alınamadıysa sırayı sona atar)
 ```
 
 

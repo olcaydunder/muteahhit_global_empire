@@ -98,6 +98,8 @@ export function ilceAt(lat: number, lon: number): Ilce {
 let mahGrid: Map<string, Mahalle[]> | null = null;
 const GK = 0.05;
 /** Nokta bir mahalle/köy parsel kümesinin içinde mi? (Dünya ızgarası bu alanlara parsel koymaz; çakışma olmasın.) */
+/** Mahalle kümesinin yarıçapı (m): şehir mahallesi ≈350, köy ≈620; komşuya göre küçülür (nn/2). */
+export const mahalleRadius = (m: { nn: number; rural: boolean }) => Math.min(Math.max(120, (m.nn / 2) * 0.94), m.rural ? 620 : 350);
 export function nearMahalle(lat: number, lon: number): boolean {
   if (!mahGrid) {
     mahGrid = new Map();
@@ -111,7 +113,7 @@ export function nearMahalle(lat: number, lon: number): boolean {
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
     for (const m of mahGrid.get(`${Math.floor(lat / GK) + a}:${Math.floor(lon / GK) + b}`) ?? []) {
       // mahalle kümesinin doğal yarıçapı: şehir mahallesi ≈350 m, köy ≈620 m; komşuya göre küçültülmüşse nn/2
-      const R = Math.min(Math.max(120, (m.nn / 2) * 0.94), m.rural ? 620 : 350) + 40;
+      const R = mahalleRadius(m) + 40;
       if (Math.hypot((m.lat - lat) * 111_320, (m.lon - lon) * mLon) < R) return true;
     }
   }

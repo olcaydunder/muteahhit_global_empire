@@ -2,34 +2,90 @@
  * Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler
  * (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
  */
-import { ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, imarChance, type LandParcel, imarRights, isProtectedSoil, scaleArea, toLatLon, type ApplicationKind, srng } from '@mge/domain';
+import { ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, generateStreetParcels, mahalleVf, STREET, type StreetFeatures, type StreetInput, imarChance, type LandParcel, imarRights, isProtectedSoil, scaleArea, toLatLon, type ApplicationKind, srng } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { cashOf, post } from './ledger';
 import { addInventory } from './production';
-import { districtDef, ilceOf, mahalleOf } from './trgeo';
+import { districtDef, ilceOf, mahalleOf, mahalleRadius, nearestMahalle } from './trgeo';
+import type { StreetProvider } from './streets';
 
 const SQL_NOTIFY = 'INSERT INTO notifications(company_id,severity,message,ref,dedupe_key) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (company_id,dedupe_key) DO NOTHING';
 const notify = (c: Tx, coId: string, sev: string, msg: string, ref: string | null, key: string) => c.query(SQL_NOTIFY, [coId, sev, msg, ref, key]);
 
-/** Mahalle/köy parsellerini ilk açılışta üretir (yarış güvenli, deterministik). */
-export async function ensureMahalle(db: Db, mahalleId: string, now: number) {
+/** Parsel "dokunulmuş" mu: sahibi, projesi ya da üzerinde herhangi bir işlem/kayıt var mı. Dokunulmuş parsel silinmez. */
+export const TOUCHED_SQL = `(p.owner_company_id IS NOT NULL OR p.project_id IS NOT NULL
+  OR EXISTS (SELECT 1 FROM parcel_offers o WHERE o.parcel_id=p.id) OR EXISTS (SELECT 1 FROM land_applications a WHERE a.parcel_id=p.id)
+  OR EXISTS (SELECT 1 FROM land_leases l WHERE l.parcel_id=p.id) OR EXISTS (SELECT 1 FROM plantings x WHERE x.parcel_id=p.id)
+  OR EXISTS (SELECT 1 FROM land_harvests h WHERE h.parcel_id=p.id) OR EXISTS (SELECT 1 FROM market_listings ml WHERE ml.parcel_id=p.id)
+  OR EXISTS (SELECT 1 FROM facilities f WHERE f.parcel_id=p.id) OR EXISTS (SELECT 1 FROM projects pr WHERE pr.parcel_id=p.id)
+  OR EXISTS (SELECT 1 FROM auctions au WHERE au.item_type='parcel' AND au.item_ref=p.id))`;
+
+const centerOf = (geom: any, fb: [number, number]): [number, number] => {
+  if (!Array.isArray(geom) || geom.length < 3) return fb;
+  let la = 0, lo = 0;
+  for (const g of geom) { la += Number(g[0]); lo += Number(g[1]); }
+  return [la / geom.length, lo / geom.length];
+};
+
+/**
+ * Bir bölgeyi (mahalle kümesi ya da dünya hücresi) gerçek sokak verisiyle üretir ya da yeniden üretir.
+ * Dokunulmamış eski parseller silinir; dokunulmuş olanlar (sahipli, projeli, işlem görmüş) korunur ve en yakın uygun adaya oturtulur
+ * (alanı, fiyatı, sahibi, cephe/derinliği değişmez; yalnız haritadaki şekli sokaklara uyar). Yarış güvenlidir.
+ */
+export async function streetRegion(db: Db, id: string, districtId: string, center: [number, number], f: StreetFeatures, input: Omit<StreetInput, 'keep' | 'onlyKeep'>, before?: (c: Tx) => Promise<void>) {
+  return withTx(db, async (c) => {
+    const g = (await c.query('SELECT version FROM generated_mahalle WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    if (g && g.version >= STREET.version) return null;
+    if (before) await before(c);
+    if (!g) {
+      const ins = await c.query('INSERT INTO generated_mahalle(id,district_id,parcel_count,version) VALUES ($1,$2,0,$3) ON CONFLICT (id) DO NOTHING RETURNING id', [id, districtId, STREET.version]);
+      if (!ins.rowCount) return null; // başka istek üretti
+    }
+    const old = g ? (await c.query(`SELECT p.id, p.area_m2, p.geom, p.zoning, ${TOUCHED_SQL} AS touched FROM parcels p WHERE p.mahalle_id=$1`, [id])).rows : [];
+    const keep = old.filter((p) => p.touched).map((p) => { const [lat, lon] = centerOf(p.geom, center); return { id: p.id as string, area: Number(p.area_m2), lat, lon, park: p.zoning === 'park' }; });
+    const res = generateStreetParcels({ ...input, keep }, f);
+    const gone = old.filter((p) => !p.touched).map((p) => p.id);
+    if (gone.length) await c.query(`DELETE FROM parcels p WHERE p.id = ANY($1) AND p.owner_company_id IS NULL AND p.project_id IS NULL`, [gone]);
+    const ids = Object.keys(res.refit);
+    if (ids.length) await c.query(`UPDATE parcels p SET geom = v.g::jsonb, built_pct = v.b::numeric FROM unnest($1::text[], $2::text[], $3::text[]) AS v(id, g, b) WHERE p.id = v.id`,
+      [ids, ids.map((k) => JSON.stringify(res.refit[k].geom)), ids.map((k) => String(res.refit[k].built))]);
+    await insertParcels(c, res.parcels);
+    await c.query('UPDATE generated_mahalle SET version=$2, parcel_count=$3, generated_at=now() WHERE id=$1', [id, STREET.version, res.parcels.length + keep.length]);
+    return res;
+  });
+}
+
+type LandCtx = { db: Db; streets?: StreetProvider | null };
+/** Mahalle/köy parsellerini ilk açılışta üretir (yarış güvenli, deterministik). Sokak verisi varsa parseller gerçek sokaklara oturur. */
+export async function ensureMahalle(ctx: LandCtx, mahalleId: string, now: number) {
+  const db = ctx.db;
   const m = mahalleOf(mahalleId);
   if (!m) return null;
   const done = (await db.query('SELECT version FROM generated_mahalle WHERE id=$1', [mahalleId])).rows[0];
-  if (done && done.version >= LAND.generatorVersion) return m;
+  if (done && (done.version >= STREET.version || (!ctx.streets && done.version >= LAND.generatorVersion))) return m;
   const il = ilceOf(m.ilceId)!;
+  const kind = m.rural ? 'k' : 'm';
+  if (ctx.streets) {
+    const R = mahalleRadius(m);
+    const f = await ctx.streets({ lat: m.lat, lon: m.lon, halfW: R, halfH: R });
+    if (f) {
+      const u = kind === 'k' ? (m.pop >= 400 ? 1 : 0) : il.urban >= 0.75 ? 3 : il.urban >= 0.55 ? 2 : 1;
+      await streetRegion(db, m.id, il.id, [m.lat, m.lon], f, {
+        id: m.id, lat: m.lat, lon: m.lon, W: 2 * R, H: 2 * R, radius: R, u, village: kind === 'k', villageK: 0.22, vf: mahalleVf(m.pop, il.urban), agriSpec: kind === 'm' ? 0.2 : 0.035,
+        dist: il.def, cityId: il.cityId, districtId: il.id, plate: il.plate, priceK: 1, placeNote: '', now, max: STREET.mahalleMax,
+        ok: (la, lo) => { const n = nearestMahalle(la, lo); return !n || n.id === m.id; }, // komşu mahallenin alanına taşma
+      });
+      return m;
+    }
+    if (done && done.version >= LAND.generatorVersion) return m; // harita verisi şu an yok: eldeki kalsın, sonra yeniden denenir
+  }
   await withTx(db, async (c) => {
-    const parcels = generateMahalleParcels({ id: m.id, kind: m.rural ? 'k' : 'm', pop: m.pop, lat: m.lat, lon: m.lon, plate: il.plate, cityId: il.cityId, districtId: il.id, dist: il.def, urban: il.urban, now, nn: m.nn });
+    const parcels = generateMahalleParcels({ id: m.id, kind, pop: m.pop, lat: m.lat, lon: m.lon, plate: il.plate, cityId: il.cityId, districtId: il.id, dist: il.def, urban: il.urban, now, nn: m.nn });
     if (done) {
       // eski sürüm: hiç dokunulmamışsa yeniden üret; dokunulmuşsa (alım, kira, başvuru, ekim, teklif) olduğu gibi bırak
       const g = (await c.query('SELECT version FROM generated_mahalle WHERE id=$1 FOR UPDATE', [m.id])).rows[0];
       if (!g || g.version >= LAND.generatorVersion) return;
-      const touched = await c.query(
-        `SELECT 1 FROM parcels p WHERE p.mahalle_id=$1 AND (p.owner_company_id IS NOT NULL OR p.project_id IS NOT NULL
-           OR EXISTS (SELECT 1 FROM parcel_offers o WHERE o.parcel_id=p.id) OR EXISTS (SELECT 1 FROM land_applications a WHERE a.parcel_id=p.id)
-           OR EXISTS (SELECT 1 FROM land_leases l WHERE l.parcel_id=p.id) OR EXISTS (SELECT 1 FROM plantings x WHERE x.parcel_id=p.id)
-           OR EXISTS (SELECT 1 FROM land_harvests h WHERE h.parcel_id=p.id) OR EXISTS (SELECT 1 FROM market_listings ml WHERE ml.parcel_id=p.id)
-           OR EXISTS (SELECT 1 FROM facilities f WHERE f.parcel_id=p.id) OR EXISTS (SELECT 1 FROM projects pr WHERE pr.parcel_id=p.id)) LIMIT 1`, [m.id]);
+      const touched = await c.query(`SELECT 1 FROM parcels p WHERE p.mahalle_id=$1 AND ${TOUCHED_SQL} LIMIT 1`, [m.id]);
       if (touched.rowCount) { await c.query('UPDATE generated_mahalle SET version=$2 WHERE id=$1', [m.id, LAND.generatorVersion]); return; }
       await c.query('DELETE FROM parcels WHERE mahalle_id=$1', [m.id]);
       await c.query('UPDATE generated_mahalle SET version=$2, parcel_count=$3, generated_at=now() WHERE id=$1', [m.id, LAND.generatorVersion, parcels.length]);
@@ -176,15 +232,15 @@ export async function insertParcels(c: Tx, parcels: LandParcel[]) {
     id: p.id, world_id: WORLD_ID, city_id: p.cityId, district_id: p.districtId, mahalle_id: p.mahalleId, no: p.no, area_m2: p.areaM2, frontage_m: p.frontageM, depth_m: p.depthM,
     corner: p.corner, slope: p.slope, view_factor: p.view, zoning: p.zoning, kaks: p.kaks, taks: p.taks, max_floors: p.maxFloors, ground_risk: p.groundRisk,
     asking_price: p.askingPrice, reserve_price: p.reservePrice, transit: p.transit, status: p.status, owner_type: p.ownerType, orchard: p.orchard, tree_count: p.treeCount,
-    trees_planted_at: p.treesPlantedAt ? new Date(p.treesPlantedAt).toISOString() : null, soil_class: p.soilClass, irrigated: p.irrigated, value_factor: p.valueFactor, geom: p.geom,
+    trees_planted_at: p.treesPlantedAt ? new Date(p.treesPlantedAt).toISOString() : null, soil_class: p.soilClass, irrigated: p.irrigated, value_factor: p.valueFactor, geom: p.geom, built_pct: p.builtPct ?? 0,
   }));
   await c.query(
     `INSERT INTO parcels(id,world_id,city_id,district_id,mahalle_id,no,x,y,w,d,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,
-                         asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom)
+                         asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom,built_pct)
      SELECT id,world_id,city_id,district_id,mahalle_id,no,0,0,0,0,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,
-            asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom
+            asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom,built_pct
      FROM jsonb_to_recordset($1::jsonb) AS x(id text, world_id text, city_id text, district_id text, mahalle_id text, no text, area_m2 numeric, frontage_m numeric, depth_m numeric,
           corner boolean, slope int, view_factor numeric, zoning text, kaks numeric, taks numeric, max_floors int, ground_risk int, asking_price bigint, reserve_price bigint, transit text,
-          status text, owner_type text, orchard text, tree_count int, trees_planted_at timestamptz, soil_class int, irrigated boolean, value_factor numeric, geom jsonb)
+          status text, owner_type text, orchard text, tree_count int, trees_planted_at timestamptz, soil_class int, irrigated boolean, value_factor numeric, geom jsonb, built_pct numeric)
      ON CONFLICT (id) DO NOTHING`, [JSON.stringify(rows)]);
 }

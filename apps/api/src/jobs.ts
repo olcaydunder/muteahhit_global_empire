@@ -10,6 +10,7 @@ import { closeRankingWeeks, takeSnapshots } from './stats';
 import { closeAuctions } from './mezat';
 import { installSecretRng } from './secret';
 import { npcTick } from './npc';
+import { refitLegacyTick } from './streetjobs';
 
 /** Sıra önemlidir: satış kuyruğu en düşük gecikmeyle önce çalışır. */
 export const JOBS: [string, (ctx: Ctx) => Promise<unknown>][] = [
@@ -23,6 +24,7 @@ export const JOBS: [string, (ctx: Ctx) => Promise<unknown>][] = [
   ['closeRankingWeeks', closeRankingWeeks],
   ['closeAuctions', closeAuctions],
   ['npcTick', npcTick],
+  ['refitLegacy', refitLegacyTick],
 ];
 
 export interface JobStat { runs: number; errors: number; lastMs: number; maxMs: number; lastOkAt: string | null; lastError: string | null; lastErrorAt: string | null }

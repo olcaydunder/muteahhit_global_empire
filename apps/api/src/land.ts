@@ -14,7 +14,7 @@ import { abandonPlanting, ensureMahalle, mahalleKind, orchardAge, urbanOf, zoned
 import { ilceOf, ilcelerOfCity, mahalleOf, mahallelerOf } from './trgeo';
 
 export const PARCEL_COLS = `p.id,p.city_id,p.district_id,p.mahalle_id,p.no,p.area_m2,p.frontage_m,p.depth_m,p.corner,p.slope,p.view_factor,p.zoning,p.kaks,p.taks,p.max_floors,p.ground_risk,
-  p.asking_price,p.transit,p.status,p.geom,p.owner_type,p.orchard,p.tree_count,p.trees_planted_at,p.last_harvest_at,p.soil_class,p.irrigated,p.value_factor,p.dop_pct,
+  p.asking_price,p.transit,p.status,p.geom,p.owner_type,p.orchard,p.tree_count,p.trees_planted_at,p.last_harvest_at,p.soil_class,p.irrigated,p.value_factor,p.dop_pct,p.built_pct,
   p.owner_company_id, c.name AS owner_name, c.color AS owner_color, c.short_name AS owner_short,
   pr.id AS project_id, pr.status AS project_status, (pr.design->>'floors')::int AS floors, pr.name AS project_name,
   l.company_id AS lessee_id, lc.name AS lessee_name, lc.color AS lessee_color,
@@ -53,7 +53,7 @@ export async function mahalleParcels(ctx: Ctx, mahalleId: string) {
     const rows = (await ctx.db.query(`SELECT ${PARCEL_COLS} ${PARCEL_JOINS} WHERE p.mahalle_id=$1 ORDER BY p.id`, [mahalleId])).rows;
     return { mahalle: { id: mahalleId, name: 'Dünya parselleri', kind: 'k', rural: true, lat: cell.lat0 + WORLD_CELL.size / 2, lon: cell.lon0 + WORLD_CELL.size / 2, ilce: null }, parcels: rows.map(decorate) };
   }
-  const m = await ensureMahalle(ctx.db, mahalleId, ctx.now());
+  const m = await ensureMahalle(ctx, mahalleId, ctx.now());
   if (!m) throw new DomainError('NOT_FOUND', 'Mahalle bulunamadı', 404);
   const rows = (await ctx.db.query(`SELECT ${PARCEL_COLS} ${PARCEL_JOINS} WHERE p.mahalle_id=$1 ORDER BY p.id`, [mahalleId])).rows;
   return { mahalle: { ...m, ilce: ilceOf(m.ilceId)?.name }, parcels: rows.map(decorate) };
