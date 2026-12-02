@@ -40,3 +40,5 @@ Tam koşu: **117/117 geçti** (`npx vitest run`, gerçek PostgreSQL 16). Yeni te
 Dürüst durum:
 - Karo çözümü yapay (geojson-vt + vt-pbf ile üretilmiş) karoyla sınandı. Geliştirme ortamından OpenFreeMap'e erişim yok; **gerçek karolarla sınama canlı sunucudaki önizleme ucuyla yapılır** (`/api/land/streets/preview`).
 - Giriş yapılmış canlı ekran denenmedi (canlıda sınama hesabı yok).
+
+Canlı doğrulama (2026-12-02, önizleme kipi): gerçek OpenFreeMap karolarıyla önizleme ucu denendi — Bilecik merkez (40.1425, 29.9793), İstanbul Ortaköy kıyısı, Konya ovası, İzmir, Paris, New York. Hepsinde 200 döndü (0,3–1,4 sn); parseller sokak adalarına oturdu, denizde parsel oluşmadı, binalı parseller yapılı işaretlendi. Ardından üretim kipi `on` yapıldı.
