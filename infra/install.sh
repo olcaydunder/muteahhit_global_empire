@@ -48,6 +48,8 @@ EOF
   chmod 600 "$ENV_FILE"
   sudo -u postgres psql -v ON_ERROR_STOP=1 -c "DO \$\$BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='muteahhit') THEN CREATE ROLE muteahhit LOGIN PASSWORD '$DBPASS'; ELSE ALTER ROLE muteahhit PASSWORD '$DBPASS'; END IF; END\$\$;"
 fi
+# Oyun sırrı (gizli anahtarlı rastgelelik): yoksa bir kez üretilir, sonra hiç değişmez
+grep -q '^GAME_SECRET=' "$ENV_FILE" || echo "GAME_SECRET=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64)" >> "$ENV_FILE"
 sudo -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='muteahhit'" | grep -q 1 || sudo -u postgres createdb -O muteahhit muteahhit
 sudo -u postgres psql -d muteahhit -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;" >/dev/null
 

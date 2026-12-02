@@ -4,7 +4,9 @@
  * LEAD-01..07, SALE-01, FIN-01 (defter dengesi), defter değiştirilemezliği, iki hesaplı uçtan uca akış.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { IMAR_ITIRAZ, SALES, imarChance, rng } from '@mge/domain';
+import { createHmac } from 'node:crypto';
+import * as DOMAIN from '@mge/domain';
+import { IMAR_ITIRAZ, SALES, hashString, imarChance, rng, srng } from '@mge/domain';
 import { createPool, migrate, seed, type Db } from '../src/db';
 import { buildApp } from '../src/app';
 import { processSales, type Ctx } from '../src/game';
@@ -417,7 +419,7 @@ describe('A5: tesisler, üretim zinciri, dünya pazarı, Ar-Ge', () => {
     coA = (await db.query(`SELECT id FROM companies WHERE name='Kaya Yapı'`)).rows[0].id;
     const { post } = await import('../src/ledger');
     const c = await db.connect();
-    try { await post(c as any, coA, T, { source: 'test-capital', sourceId: 'a5', description: 'Test: ek sermaye', lines: [{ acct: '100', debit: 200_000_000_00 }, { acct: '500', credit: 200_000_000_00 }] }); } finally { c.release(); }
+    try { await c.query('BEGIN'); await post(c as any, coA, T, { source: 'test-capital', sourceId: 'a5', description: 'Test: ek sermaye', lines: [{ acct: '100', debit: 200_000_000_00 }, { acct: '500', credit: 200_000_000_00 }] }); await c.query('COMMIT'); } finally { c.release(); }
   });
   it('IND-01 katalogda 100+ sektör; itibar şartı uygulanır', async () => {
     const cat = (await req(A, 'GET', '/api/sectors')).body;
@@ -754,7 +756,7 @@ describe('A7: sosyal, ödüller, lig', () => {
     const { post: lp } = await import('../src/ledger');
     const c = await db.connect();
     const coA = (await db.query(`SELECT id FROM companies WHERE name='Kaya Yapı'`)).rows[0].id;
-    try { for (let i = 0; i < m.target; i++) await lp(c as any, coA, T, { source: m.sources[0], sourceId: `test-${m.id}-${i}`, description: 'test', lines: [{ acct: '100', debit: 100 }, { acct: '500', credit: 100 }] }); } finally { c.release(); }
+    try { await c.query('BEGIN'); for (let i = 0; i < m.target; i++) await lp(c as any, coA, T, { source: m.sources[0], sourceId: `test-${m.id}-${i}`, description: 'test', lines: [{ acct: '100', debit: 100 }, { acct: '500', credit: 100 }] }); await c.query('COMMIT'); } finally { c.release(); }
     const done = (await req(A, 'GET', '/api/rewards')).body.missions.find((x: any) => x.id === m.id);
     expect(done.done).toBe(true);
     expect((await req(A, 'POST', `/api/rewards/missions/${m.id}`)).body.reward).toBe(m.reward);
@@ -978,7 +980,7 @@ describe('Arazi: il → ilçe → mahalle, tarım, başvurular', () => {
       expect(await acct('639')).toBe(before + ap.body.fee);
       expect((await req(C, 'POST', `/api/parcels/${p.id}/apply`, { kind: 'imar' })).body.code).toBe('DUPLICATE');
       const chance = imarChance({ mahalleKind: kindOf.get(p.mahalle_id) as any, urban: ilceUrban, reputation: 100, orchard: false });
-      const ok = rng(`imar:${ap.body.id}`)() < chance && rng(`itiraz:${ap.body.id}`)() >= IMAR_ITIRAZ;
+      const ok = srng(`imar:${ap.body.id}`)() < chance && srng(`itiraz:${ap.body.id}`)() >= IMAR_ITIRAZ;
       results.push({ p, app: ap.body.id, expect: ok });
     }
     const det = (await req(C, 'GET', `/api/parcels/${results[0].p.id}`)).body;
@@ -1498,5 +1500,88 @@ describe('MESLEK ve SOKAK DOSTLARI', () => {
     expect((await req(N, 'POST', '/api/companies', { name: 'Hayvansever Yapı', scenario: 'yatirim' })).status).toBe(200);
     expect((await req(N, 'POST', '/api/strays/treat', {})).body.code).toBe('LICENSE_REQUIRED');
     await balanced();
+  });
+});
+
+describe('V2 FAZ 1 — P0 güvenlik ve bütünlük', () => {
+  it('SEC-02 istemcinin alabileceği ortak paket (domain) sınav cevaplarını içermez; sunucu bankası tam', async () => {
+    const all = JSON.stringify(Object.fromEntries(Object.entries(DOMAIN).filter(([, v]) => typeof v !== 'function')));
+    for (const s of ['Parvoviridae', 'N-asetilsistein', 'Hidroksiapatit', 'Teobromin', 'Blondel']) expect(all).not.toContain(s);
+    const { EXAM_BANKS } = await import('../src/examBanks');
+    for (const e of DOMAIN.EXAMS) {
+      expect(EXAM_BANKS[e.id].length).toBe(e.bankSize);
+      expect(EXAM_BANKS[e.id].length).toBeGreaterThanOrEqual(30);
+      expect(EXAM_BANKS[e.id].every((r) => r.length === 5 && new Set(r.slice(1)).size === 4)).toBe(true);
+    }
+  });
+  it('SEC-04 gizli sonuçlar herkese açık karma ile hesaplanamaz (müşteri bütçesi, pazarlık zarı, ihale maliyeti)', () => {
+    // Sunucu gizli anahtarlı karmayı kurdu: aynı tohum için srng, herkese açık rng ile aynı değildir
+    const seeds = ['lead:p:1', 'offer:x:0:100', 'tender:TR:5', 'imar:a1'];
+    for (const s of seeds) expect(srng(s)()).not.toBe(rng(s)());
+    expect(srng('lead:p:1')()).toBe(srng('lead:p:1')()); // deterministik (aynı teklif → aynı sonuç)
+    const units = [{ id: 'u1', layout: '2+1' as const, marketValue: 300_000_000, listPrice: 300_000_000 }];
+    const dist = { demand: 1, type: 'yeni' } as any;
+    const server = DOMAIN.makeLead('proje-1', 1, units, dist, 100_000);
+    DOMAIN.setSeedHasher((x) => hashString(x)); // saldırganın elindeki herkese açık karma
+    const attacker = DOMAIN.makeLead('proje-1', 1, units, dist, 100_000);
+    const attackerTender = DOMAIN.makeTender('TR', 7);
+    // gerçek sunucu karmasına geri dön
+    DOMAIN.setSeedHasher((x) => createHmac('sha256', 'gelistirme-ortami-sabit-sir-yalniz-yerel-kullanim').update(x).digest().readUInt32BE(0));
+    expect(attacker.hiddenBudget).not.toBe(server.hiddenBudget);
+    expect(attackerTender.realCost).not.toBe(DOMAIN.makeTender('TR', 7).realCost);
+  });
+  it('SEC-05 altın fiyatı sabitlenme anından sonra herkese açık formülle tahmin edilemez, öncesi değişmez', () => {
+    const epoch = DOMAIN.TIME.worldEpochUtc;
+    const before = DOMAIN.GOLD_SECRET_FROM_MS - 3_600_000, after = DOMAIN.GOLD_SECRET_FROM_MS + 5 * 3_600_000;
+    const b1 = DOMAIN.goldMid(before, epoch), a1 = DOMAIN.goldMid(after, epoch);
+    const keyed = (x: string) => createHmac('sha256', 'gelistirme-ortami-sabit-sir-yalniz-yerel-kullanim').update(x).digest().readUInt32BE(0);
+    DOMAIN.setSeedHasher((x) => hashString(`gizli:${x}`));
+    expect(DOMAIN.goldMid(before, epoch)).toBe(b1);
+    expect(DOMAIN.goldMid(after, epoch)).not.toBe(a1);
+    DOMAIN.setSeedHasher(keyed);
+    // fiyat makul bantta ve sürekli
+    const xs = Array.from({ length: 200 }, (_, i) => DOMAIN.goldMid(DOMAIN.GOLD_SECRET_FROM_MS + i * 900_000, epoch));
+    const base = DOMAIN.GOLD.baseGram;
+    expect(Math.min(...xs)).toBeGreaterThan(base * 0.85);
+    expect(Math.max(...xs.slice(1).map((x, i) => Math.abs(x / xs[i] - 1)))).toBeLessThan(0.02);
+  });
+  it('FIN-04 veritabanı dengesiz fişi, başka şirketin fişine satırı ve tanımsız hesabı reddeder; defter değiştirilemez', async () => {
+    const cos = (await db.query('SELECT id FROM companies ORDER BY created_at LIMIT 2')).rows.map((r: any) => r.id);
+    const tryTx = async (fn: (c: any) => Promise<void>) => {
+      const c = await db.connect();
+      try { await c.query('BEGIN'); await fn(c); await c.query('COMMIT'); return 'ok'; }
+      catch (e: any) { await c.query('ROLLBACK').catch(() => {}); return String(e.message); }
+      finally { c.release(); }
+    };
+    const entry = async (c: any, co: string, src: string) => (await c.query(`INSERT INTO journal_entries(company_id,game_day,source,source_id,description,occurred_at) VALUES ($1,1,'test',$2,'test',now()) RETURNING id`, [co, src])).rows[0].id;
+    expect(await tryTx(async (c) => { const e = await entry(c, cos[0], 'dengesiz'); await c.query(`INSERT INTO journal_lines(entry_id,company_id,account_code,debit) VALUES ($1,$2,'100',500)`, [e, cos[0]]); await c.query(`INSERT INTO journal_lines(entry_id,company_id,account_code,credit) VALUES ($1,$2,'500',400)`, [e, cos[0]]); })).toContain('dengesiz');
+    expect(await tryTx(async (c) => { await entry(c, cos[0], 'bos'); })).toContain('en az iki');
+    expect(await tryTx(async (c) => { const e = await entry(c, cos[0], 'yanlis-sirket'); await c.query(`INSERT INTO journal_lines(entry_id,company_id,account_code,debit) VALUES ($1,$2,'100',5)`, [e, cos[1]]); await c.query(`INSERT INTO journal_lines(entry_id,company_id,account_code,credit) VALUES ($1,$2,'500',5)`, [e, cos[1]]); })).toContain('journal_lines_entry_company_fk');
+    expect(await tryTx(async (c) => { const e = await entry(c, cos[0], 'tanimsiz'); await c.query(`INSERT INTO journal_lines(entry_id,company_id,account_code,debit) VALUES ($1,$2,'999',5)`, [e, cos[0]]); await c.query(`INSERT INTO journal_lines(entry_id,company_id,account_code,credit) VALUES ($1,$2,'500',5)`, [e, cos[0]]); })).toContain('journal_lines_account_fk');
+    expect(await tryTx(async (c) => { const e = await entry(c, cos[0], 'dogru'); await c.query(`INSERT INTO journal_lines(entry_id,company_id,account_code,debit) VALUES ($1,$2,'100',5)`, [e, cos[0]]); await c.query(`INSERT INTO journal_lines(entry_id,company_id,account_code,credit) VALUES ($1,$2,'500',5)`, [e, cos[0]]); })).toBe('ok');
+    expect(await tryTx(async (c) => { await c.query(`UPDATE journal_lines SET debit=debit+1 WHERE company_id=$1`, [cos[0]]); })).toContain('değiştirilemez');
+  });
+  it('SEC-06 hız sınırı paylaşımlı (veritabanı) ve sahte X-Forwarded-For başlığıyla atlatılamaz', async () => {
+    const hit = (xff: string) => app.inject({ method: 'POST', url: '/api/auth/login', remoteAddress: '203.0.113.9', headers: { 'x-requested-with': 'mge', 'content-type': 'application/json', 'x-forwarded-for': xff }, payload: JSON.stringify({ login: `yok${xff}`, password: 'yanlis-parola' }) });
+    const codes: number[] = [];
+    for (let i = 0; i < 22; i++) codes.push((await hit(`10.9.9.${i}`)).statusCode);
+    expect(codes.slice(0, 20).every((c) => c !== 429)).toBe(true);
+    expect(codes.slice(20)).toEqual([429, 429]);
+    expect((await db.query(`SELECT n FROM rate_limits WHERE key='login:203.0.113.9'`)).rows[0].n).toBe(22);
+  });
+  it('JOB-03 bir arka plan işi hata verse de diğer işler aynı turda çalışır; durum ucu hata metni sızdırmaz', async () => {
+    const J = await import('../src/jobs');
+    J.JOBS.unshift(['bozukIs', async () => { throw new Error('gizli iç ayrıntı'); }]);
+    J.jobStats.bozukIs = { runs: 0, errors: 0, lastMs: 0, maxMs: 0, lastOkAt: null, lastError: null, lastErrorAt: null };
+    const before = J.jobStats.processSales.runs;
+    const errSpy = console.error; console.error = () => {};
+    try { await J.runTick(ctx); } finally { console.error = errSpy; J.JOBS.shift(); }
+    expect(J.jobStats.bozukIs.errors).toBe(1);
+    expect(J.jobStats.processSales.runs).toBe(before + 1);
+    expect(J.jobStats.closeAuctions.runs).toBeGreaterThan(0);
+    const h = await req({}, 'GET', '/api/health/jobs');
+    expect(h.status).toBe(200);
+    expect(JSON.stringify(h.body)).not.toContain('gizli iç ayrıntı');
+    delete J.jobStats.bozukIs;
   });
 });

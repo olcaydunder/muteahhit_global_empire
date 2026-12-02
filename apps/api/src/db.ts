@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CITIES, COUNTRIES, BALANCE_VERSION, districtAnchor, generateParcels, legacyDistrictGeoms } from '@mge/domain';
+import { ACCOUNT_NAMES, ASSET_ACCOUNTS, CITIES, COUNTRIES, BALANCE_VERSION, EXPENSE_ACCOUNTS, INCOME_ACCOUNTS, LIABILITY_ACCOUNTS, districtAnchor, generateParcels, legacyDistrictGeoms } from '@mge/domain';
 import { allDistrictDefs } from './trgeo';
 
 // BIGINT'i JS number olarak oku (değerler güvenli tam sayı aralığında tutulur ve doğrulanır)
@@ -16,7 +17,12 @@ pg.types.setTypeParser(1700, (v) => Number(v)); // numeric (alan, oran) — para
 export type Db = pg.Pool;
 export type Tx = pg.PoolClient;
 
-export function createPool(url = process.env.DATABASE_URL ?? 'postgresql://muteahhit:gelistirme@localhost:5432/muteahhit') {
+/** Geliştirme varsayılanı yalnız üretim dışında; üretimde DATABASE_URL yoksa açılış durur. */
+function devDsn() {
+  if (process.env.NODE_ENV === 'production') throw new Error('DATABASE_URL tanımlı değil (üretimde varsayılan bağlantı kullanılmaz)');
+  return 'postgresql://muteahhit:gelistirme@localhost:5432/muteahhit';
+}
+export function createPool(url = process.env.DATABASE_URL ?? devDsn()) {
   return new pg.Pool({ connectionString: url, max: 15 });
 }
 
@@ -40,17 +46,34 @@ export async function withTx<T>(db: Db, fn: (c: Tx) => Promise<T>, retries = 3):
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
+/** Migration'lar tek kilit altında (çoklu açılışta yarış yok); uygulanan dosyanın sağlaması saklanır, değişirse uyarılır. */
+const MIGRATION_LOCK = 72_6115_2026;
 export async function migrate(db: Db) {
-  await db.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
-  const dir = join(here, '..', 'migrations');
-  const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
-  const done = new Set((await db.query('SELECT name FROM schema_migrations')).rows.map((r) => r.name));
-  for (const f of files) {
-    if (done.has(f)) continue;
-    await withTx(db, async (c) => {
-      await c.query(readFileSync(join(dir, f), 'utf8'));
-      await c.query('INSERT INTO schema_migrations(name) VALUES ($1)', [f]);
-    });
+  const lock = await db.connect();
+  try {
+    await lock.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK]);
+    await lock.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
+    await lock.query('ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum text');
+    const dir = join(here, '..', 'migrations');
+    const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+    const done = new Map((await lock.query('SELECT name, checksum FROM schema_migrations')).rows.map((r) => [r.name, r.checksum as string | null]));
+    for (const f of files) {
+      const sql = readFileSync(join(dir, f), 'utf8');
+      const sum = createHash('sha256').update(sql).digest('hex');
+      if (done.has(f)) {
+        const old = done.get(f);
+        if (old == null) await lock.query('UPDATE schema_migrations SET checksum=$2 WHERE name=$1', [f, sum]);
+        else if (old !== sum) console.warn(`UYARI: uygulanmış migration değişmiş: ${f} (uygulanmış dosyalar değiştirilmemeli; yeni numaralı dosya ekleyin)`);
+        continue;
+      }
+      await withTx(db, async (c) => {
+        await c.query(sql);
+        await c.query('INSERT INTO schema_migrations(name, checksum) VALUES ($1,$2)', [f, sum]);
+      });
+    }
+  } finally {
+    await lock.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK]).catch(() => {});
+    lock.release();
   }
 }
 
@@ -60,6 +83,11 @@ export const WORLD_ID = 'ana-dunya';
 export async function seed(db: Db) {
   await withTx(db, async (c) => {
     await c.query(`INSERT INTO worlds(id,name,balance_version) VALUES ($1,'Ana Dünya',$2) ON CONFLICT (id) DO NOTHING`, [WORLD_ID, BALANCE_VERSION]);
+    // Hesap planı: defter satırları yalnız bu kodlara yazılabilir (journal_lines_account_fk)
+    for (const [code, name] of Object.entries(ACCOUNT_NAMES)) {
+      const grp = ASSET_ACCOUNTS.includes(code) ? 'varlik' : LIABILITY_ACCOUNTS.includes(code) ? 'borc' : INCOME_ACCOUNTS.includes(code) ? 'gelir' : EXPENSE_ACCOUNTS.includes(code) ? 'gider' : 'ozkaynak';
+      await c.query('INSERT INTO account_codes(code,name,grp) VALUES ($1,$2,$3) ON CONFLICT (code) DO UPDATE SET name=EXCLUDED.name, grp=EXCLUDED.grp', [code, name, grp]);
+    }
     for (const k of COUNTRIES)
       await c.query(`INSERT INTO countries(code,name,currency,tax_rate,loan_rate_annual) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (code) DO UPDATE SET name=EXCLUDED.name,tax_rate=EXCLUDED.tax_rate,loan_rate_annual=EXCLUDED.loan_rate_annual`, [k.code, k.name, k.currency, k.taxRate, k.loanRateAnnual]);
     for (const ci of CITIES)

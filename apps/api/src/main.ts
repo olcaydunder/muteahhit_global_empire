@@ -2,12 +2,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPool, migrate, seed } from './db';
 import { buildApp } from './app';
-import { processSales, settleAll, type Ctx } from './game';
-import { autoSales } from './a4';
-import { closeTenders, ensureTenders } from './a6';
-import { closeSeasons } from './a7';
-import { closeRankingWeeks, takeSnapshots } from './stats';
-import { closeAuctions } from './mezat';
+import type { Ctx } from './game';
+import { startWorker } from './jobs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const prod = process.env.NODE_ENV === 'production';
@@ -27,12 +23,7 @@ console.log(`Müteahhit API: http://localhost:${port}`);
 
 // Gömülü worker (ayrı süreç için: npm run worker). Tek tick aynı anda bir kez çalışır.
 if (process.env.EMBEDDED_WORKER !== '0') {
-  let busy = false;
-  setInterval(async () => {
-    if (busy) return;
-    busy = true;
-    try { await processSales(ctx); await autoSales(ctx); await closeTenders(ctx); await ensureTenders(ctx); await closeSeasons(ctx); await settleAll(ctx); await takeSnapshots(ctx); await closeRankingWeeks(ctx); await closeAuctions(ctx); } catch (e) { console.error('worker', e); } finally { busy = false; }
-  }, 1000);
+  startWorker(ctx);
 }
 
 const stop = async () => { await app.close(); await db.end(); process.exit(0); };

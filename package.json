@@ -9,7 +9,7 @@
     "db:seed": "npm -w apps/api run migrate",
     "dev:api": "npm -w apps/api run dev",
     "dev:web": "npm -w apps/web run dev",
-    "build": "npm -w apps/web run build",
+    "build": "npm -w apps/web run build && node infra/check-bundle.mjs",
     "test": "vitest run",
     "typecheck": "tsc -p packages/domain && tsc -p apps/api && tsc -p apps/web"
   },

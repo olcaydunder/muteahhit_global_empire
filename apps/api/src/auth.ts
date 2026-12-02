@@ -65,10 +65,16 @@ export async function logoutAll(db: Db, accountId: string) {
   await db.query('DELETE FROM sessions WHERE account_id=$1', [accountId]);
 }
 
-/** Basit IP başına hız sınırı (tek süreç). Çok süreçli üretimde Redis'e taşınmalı. */
-const buckets = new Map<string, { n: number; reset: number }>();
-export function rateLimit(key: string, max: number, windowMs: number, now = Date.now()) {
-  const b = buckets.get(key);
-  if (!b || b.reset < now) { buckets.set(key, { n: 1, reset: now + windowMs }); return; }
-  if (++b.n > max) throw new DomainError('RATE_LIMITED', 'Çok fazla deneme; biraz bekle', 429);
+/**
+ * Paylaşımlı hız sınırı (PostgreSQL): çok süreçte ve yeniden başlatmadan sonra da geçerli.
+ * Anahtar örn. `login:<ip>`; IP, yalnız yerel vekil (Caddy) güvenilir sayılarak alınır (app.ts trustProxy: 'loopback').
+ */
+export async function rateLimit(db: { query: Db['query'] }, key: string, max: number, windowMs: number, now = Date.now()) {
+  const r = await db.query(
+    `INSERT INTO rate_limits(key, n, reset_at) VALUES ($1, 1, $2)
+     ON CONFLICT (key) DO UPDATE SET n = CASE WHEN rate_limits.reset_at <= $3 THEN 1 ELSE rate_limits.n + 1 END,
+                                     reset_at = CASE WHEN rate_limits.reset_at <= $3 THEN $2 ELSE rate_limits.reset_at END
+     RETURNING n`, [key.slice(0, 200), new Date(now + windowMs), new Date(now)]);
+  if (Math.random() < 0.01) await db.query('DELETE FROM rate_limits WHERE reset_at < $1', [new Date(now - 86_400_000)]);
+  if (Number(r.rows[0].n) > max) throw new DomainError('RATE_LIMITED', 'Çok fazla deneme; biraz bekle', 429);
 }

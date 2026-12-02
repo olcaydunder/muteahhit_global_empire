@@ -3,10 +3,11 @@
  * Kaynaklar: canlı şema (information_schema / pg_catalog), migration dosyaları, alan (domain) sabitleri, app.ts rotaları, defter kayıtları.
  * Çalıştırma: DATABASE_URL=... npx tsx infra/docs/gen-db-doc.ts
  */
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
 import * as D from '../../packages/domain/src/index';
+import { EXAM_BANKS } from '../../apps/api/src/examBanks';
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const A: any = D;
@@ -45,7 +46,7 @@ const TABLE_DOC: Record<string, string> = {
   idempotency_keys: 'Aynı isteğin iki kez işlenmesini engelleyen anahtarlar.',
   companies: 'Oyuncunun şirketi: ad, kısa ad, renk, itibar, senaryo, ana ülke, kredi puanı (0–1900), iyilik puanı.',
   countries: '30 ülke (domain COUNTRIES ile eşlenir): para birimi, vergi, faiz, açılma şartı.',
-  cities: '110 şehir (ülkelerin semt haritası olan şehirleri + Türkiye illeri).',
+  cities: 'Şehirler: 30 ülkenin semt haritalı şehirleri ve Türkiye illeri (domain CITIES: 110).',
   districts: 'Semtler / ilçeler: m² satış-arsa-inşaat değerleri, KAKS/TAKS, kat sınırı, zemin riski, talep.',
   generated_mahalle: 'Türkiye mahalle/köylerinin parsel üretim kaydı (tembel üretim, generator sürümü).',
   parcels: 'Parseller: sahip, alan, geometri, imar durumu, toprak sınıfı, sulama, bahçe/ağaç, hazine/mera durumu, fiyat.',
@@ -61,7 +62,7 @@ const TABLE_DOC: Record<string, string> = {
   leads: 'Müşteriler (alıcı profili, bütçe, sabır).',
   lead_offers: 'Müşteriyle pazarlık turları.',
   employees: 'Ekip: satış danışmanı, mimar, şantiye şefi (beceri, maaş).',
-  market_listings: 'Oyuncular arası pazar ilanları (arsa / daire vb.).',
+  market_listings: 'Oyuncular arası arsa pazarı ilanları (yalnız parcel_id; daire/bina ilanı yoktur).',
   payables: 'Ödenmemiş borçlar (nakit yetmeyen hakediş vb.).',
   loans: 'Krediler: banka, tutar, faiz, vade, günlük anapara, gecikme, temerrüt, durum.',
   credit_events: 'Kredi puanı hareketleri (sebep, değişim, sonrası).',
@@ -74,7 +75,7 @@ const TABLE_DOC: Record<string, string> = {
   research: 'Ar-Ge seviyeleri (sektör başına).',
   world_sales: 'Dünya pazarındaki satış/alış hacmi (arz-talep fiyatı için).',
   branches: 'Ülke şubeleri.',
-  tenders: 'Kamu ihaleleri: ülke, şehir, kategori, yaklaşık maliyet, süre, durum, kazanan.',
+  tenders: 'Kamu ihaleleri: ülke, yer adı (metin), tür, kategori, yaklaşık maliyet, gizli gerçek maliyet, süre, durum, kazanan. Ayrı şehir kolonu yoktur.',
   tender_bids: 'İhale teklifleri (kapalı zarf, teminat).',
   friendships: 'Arkadaşlık istekleri ve bağları.',
   blocks: 'Engellenen oyuncular.',
@@ -156,18 +157,18 @@ async function main() {
   w(`- **Oyun zamanı:** 1 gerçek saat = 1 oyun günü (\`TIME.realMsPerGameDay\` = ${A.TIME.realMsPerGameDay} ms). Dünya başlangıcı: ${A.TIME.worldEpochUtc}, oyun takvimi ${A.TIME.gameStartDate} tarihinden başlar. Sunucu saati tek doğrudur; istemci zamanı kabul edilmez.`);
   w('- **Para:** her tutar **kuruş (minor) cinsinden tam sayı** (`bigint`). 1 ₺ = 100. Belgedeki tablolarda para alanlarının yanına ₺ karşılığı yazıldı. Ülke para birimleri `COUNTRIES.fx` ile çevrilir; defter TRY tutar.');
   w(`- **Üst sınır:** MONEY_LIMIT = ${A.MONEY_LIMIT} kuruş.`);
-  w('- **Çift taraflı defter:** her para hareketi `post()` ile fiş olarak yazılır; fişte toplam borç = toplam alacak (testlerde her senaryodan sonra denetlenir). `(company_id, source, source_id)` tekil olduğu için aynı olay ikinci kez yazılamaz (idempotent). Fişler değiştirilmez, silinmez.');
+  w('- **Çift taraflı defter:** her para hareketi `post()` ile fiş olarak yazılır. Denge üç katmanda korunur: (1) `post()` borç = alacak ve güvenli tam sayı denetler; (2) veritabanında COMMIT anında çalışan ertelenmiş tetik (`journal_entry_balanced`) dengesiz ya da iki satırdan az fişi reddeder; (3) bileşik yabancı anahtar satırın şirketini fişin şirketine bağlar, `account_codes` tanımsız hesabı reddeder. `(company_id, source, source_id)` tekil olduğu için aynı olay ikinci kez yazılamaz (idempotent). Fiş ve satırlar tetikle değiştirilemez/silinemez; düzeltme ters kayıtla yapılır.');
   w('- **Kilit sırası:** işlemlerde önce şirket satırı `FOR UPDATE` kilitlenir; iki şirket varsa id sırasıyla kilitlenir (kilitlenme/deadlock önlemi). Arka plan işleri `FOR UPDATE SKIP LOCKED` kullanır; birden çok worker güvenle çalışır.');
   w('- **Güvenmeme ilkesi:** istemciden gelen para, fiyat, kalite, rol, süre, puan kabul edilmez; hepsi sunucuda hesaplanır. Sınav cevap anahtarı istemciye gönderilmez.');
-  w('- **Hesap güvenliği:** argon2id parola; oturum belirteci sha256 özetiyle; çerez HttpOnly + SameSite; her yazma isteğinde `x-requested-with: mge` başlığı (CSRF). Kayıt IP başına saatte 10, giriş 10 dakikada 20, OAuth 10 dakikada 30 deneme.');
-  w('- **Gizlilik:** gerçek kişisel veri yok; KVKK veri dökümü ve anonimleştirerek hesap silme. Gerçek ödeme ve banka bağlantısı yok; bankalar ve araç markaları kurgusal.');
-  w('- **Rastgelelik:** `rng(tohum)` deterministik (FNV tabanlı). Aynı teklif/olay her zaman aynı sonucu verir; sonuç ezberlenemesin diye tohumlar olay kimliğini içerir.');
+  w('- **Hesap güvenliği:** argon2id parola; oturum belirteci sha256 özetiyle; çerez HttpOnly + SameSite; her yazma isteğinde `x-requested-with: mge` başlığı (CSRF). Hız sınırı veritabanında paylaşımlı (`rate_limits`): kayıt IP başına saatte 10, giriş IP başına 10 dakikada 20 ve hesap başına 15, OAuth 10 dakikada 30. IP yalnız yerel vekilden (Caddy) gelen başlığa güvenilerek alınır (`trustProxy: loopback`).');
+  w('- **Gizlilik:** oyun gerçek kimlik, adres, telefon veya ödeme bilgisi istemez; ancak e-posta, kullanıcı adı, oturum ve IP kayıtları kişisel veridir ve işlenir. KVKK veri dökümü ve anonimleştirerek hesap silme vardır (hukuki uygunluk ayrıca değerlendirilmelidir). Gerçek ödeme ve banka bağlantısı yok; bankalar ve araç markaları kurgusal.');
+  w('- **Rastgelelik:** `rng(tohum)` herkese açık deterministik (FNV + mulberry32; harita/parsel üretimi). Gizli sonuçlar (müşteri bütçesi, pazarlık zarı, ihale gerçek maliyeti, imar/söküm/kaza/hasat şansı, altın fiyatı gürültüsü) `srng(tohum)` ile üretilir: tohum sunucu sırrıyla HMAC-SHA256 karılır (`apps/api/src/secret.ts`). Aynı olay yine aynı sonucu verir ama kodu bilen oyuncu sonucu önceden hesaplayamaz.');
   w();
 
   // ------------------------------------------------------------------ 3
   w('## 3. Arka plan işleri ve günlük hesap (accrue)');
   w();
-  w('Her 1 saniyede bir şu sırayla çalışır (`main.ts` / `worker.ts`):');
+  w('Her 1 saniyede bir şu sırayla çalışır (`apps/api/src/jobs.ts`; `main.ts` gömülü, `worker.ts` ayrı süreç). Her iş kendi hata yalıtımıyla çalışır; biri hata verse de diğerleri o turda çalışır. Süre ve hata sayaçları `/api/health/jobs` ucundadır (hata metni dışarı verilmez):');
   w();
   ['`processSales` — satış kuyruklarına müşteri üretir, süresi dolan görüşmeleri kapatır.', '`autoSales` — satış yetkisi verilen danışmanların müşterilerle görüşmesi.', '`closeTenders` — süresi biten ihaleleri açar, kazananı belirler, teminatları iade eder.', '`ensureTenders` — her ülkede açık ihale sayısını hedefe tamamlar (Türkiye 400, diğer ülkeler 60 → toplam 2.140).', '`closeSeasons` — haftalık lig kapanışı ve ödüller.', '`settleAll` — bütün şirketlerin bekleyen zaman işlerini kapatır (aşağıdaki accrue).', '`takeSnapshots` — grafikler için şirket anlık görüntüsü.', '`closeRankingWeeks` — 10 kategorili haftalık sıralama ödülleri.', '`closeAuctions` — süresi biten mezatları sonuçlandırır (emanet → satıcı, komisyon).'].forEach((s) => w(`1. ${s}`));
   w();
@@ -192,12 +193,12 @@ async function main() {
       WHERE a.attrelid=$1::regclass AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum`, [t]);
     const cons = await q(`SELECT conname, contype, pg_get_constraintdef(oid) def FROM pg_constraint WHERE conrelid=$1::regclass ORDER BY contype, conname`, [t]);
     const idx = await q(`SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename=$1 ORDER BY indexname`, [t]);
-    const pk = cons.find((c) => c.contype === 'p')?.def ?? '';
+    const pkCols = new Set(((cons.find((c) => c.contype === 'p')?.def ?? '').match(/\(([^)]*)\)/)?.[1] ?? '').split(',').map((x: string) => x.trim()).filter(Boolean));
     w(`### \`${t}\``);
     w();
     if (TABLE_DOC[t]) w(`${TABLE_DOC[t]}`), w();
     w('| kolon | tür | boş olamaz | varsayılan |'); w('|---|---|---|---|');
-    for (const c of cols) w(`| \`${c.col}\`${pk.includes(c.col) ? ' 🔑' : ''} | ${c.typ} | ${c.nn ? 'evet' : ''} | ${esc(c.def ?? '')} |`);
+    for (const c of cols) w(`| \`${c.col}\`${pkCols.has(c.col) ? ' 🔑' : ''} | ${c.typ} | ${c.nn ? 'evet' : ''} | ${esc(c.def ?? '')} |`);
     w();
     const other = cons.filter((c) => c.contype !== 'n');
     if (other.length) {
@@ -343,12 +344,13 @@ async function main() {
   // ------------------------------------------------------------------ 12
   w('## 12. Meslek sınavı soru bankaları');
   w();
-  w(`Kural: bankadan rastgele ${A.EXAM.questions} soru, şık sırası karışık, geçme ${A.EXAM.pass}/${A.EXAM.questions}, süre ${A.EXAM.minutes} dk, kalınca ${A.EXAM.retryMin} dk bekleme. Aşağıda **doğru cevap ✅ ile** gösterildi (oyunda istemciye gönderilmez).`);
+  w(`Soru bankaları yalnız sunucudadır (\`apps/api/src/examBanks.ts\`); istemci paketine girmediği derlemede denetlenir (\`infra/check-bundle.mjs\`). Kural: bankadan rastgele ${A.EXAM.questions} soru, şık sırası karışık, geçme ${A.EXAM.pass}/${A.EXAM.questions}, süre ${A.EXAM.minutes} dk, kalınca ${A.EXAM.retryMin} dk bekleme. Aşağıda **doğru cevap ✅ ile** gösterildi (oyunda istemciye gönderilmez).`);
   w();
   for (const e of A.EXAMS) {
-    w(`### ${e.emoji} ${e.name} → ${e.title} (${e.bank.length} soru)`); w();
+    const bank = EXAM_BANKS[e.id];
+    w(`### ${e.emoji} ${e.name} → ${e.title} (${bank.length} soru)`); w();
     w(`Açtığı işletmeler: ${e.unlocks.join(', ') || '—'} · Avantaj: ${e.perk}`); w();
-    e.bank.forEach((r: string[], i: number) => w(`${i + 1}. ${r[0]}  \n   ✅ ${r[1]} · ✗ ${r[2]} · ✗ ${r[3]} · ✗ ${r[4]}`));
+    bank.forEach((r: string[], i: number) => w(`${i + 1}. ${r[0]}  \n   ✅ ${r[1]} · ✗ ${r[2]} · ✗ ${r[3]} · ✗ ${r[4]}`));
     w();
   }
 
@@ -363,7 +365,7 @@ async function main() {
   for (const t of tests) w(`- ${esc(t)}`);
   if (dtests.length) w(), w(`Alan kuralı test dosyaları: ${dtests.join(', ')}`);
   w();
-  w('Son çalıştırma (2 Aralık 2026): 96/96 test geçti. Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.');
+  w(`Son çalıştırma: ${process.env.TEST_SUMMARY ?? '(bilgi verilmedi)'}. Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.`);
   w();
 
   // ------------------------------------------------------------------ Ek A
@@ -372,8 +374,17 @@ async function main() {
   for (const f of migFiles) { w(`### ${f}`); w(); w('```sql'); w(readFileSync(join(ROOT, 'apps/api/migrations', f), 'utf8').trimEnd()); w('```'); w(); }
 
   await db.end();
+  mkdirSync(join(ROOT, 'docs/sistem-belgesi'), { recursive: true });
   const file = join(ROOT, 'docs/VERITABANI_VE_SISTEM.md');
-  writeFileSync(file, out.join('\n') + '\n');
+  const text = out.join('\n') + '\n';
+  writeFileSync(file, text);
+  // Büyük belgeyi yapay zekâ araçlarına yüklemek için bölümlere de ayır (bazı araçlar uzun dosyayı keser)
+  const parts = text.split(/\n(?=## (?:\d+\.|Ek A\.))/);
+  const names = ['1-genel-mimari-zaman-guvenlik', '2-veritabani-semasi', '3-muhasebe-api-kurallar', '4-kataloglar', '5-gorevler-sinavlar-testler-sql'];
+  const partOf = (p: string, i: number) => i === 0 || /^## (1|2|3)\./.test(p) ? 0 : /^## (4|5)\./.test(p) ? 1 : /^## (6|7|8|9)\./.test(p) ? 2 : /^## 10\./.test(p) ? 3 : 4;
+  const groups: string[][] = names.map(() => []);
+  parts.forEach((p, i) => groups[partOf(p, i)].push(p));
+  groups.forEach((g, i) => writeFileSync(join(ROOT, `docs/sistem-belgesi/${names[i]}.md`), `# MÜTEAHHİT: GLOBAL EMPIRE — Sistem belgesi, bölüm ${i + 1}/${names.length}\n\n` + g.join('\n') + '\n'));
   console.log(file, out.join('\n').length, 'karakter', sha);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

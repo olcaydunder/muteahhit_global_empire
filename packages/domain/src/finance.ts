@@ -2,7 +2,7 @@
  * Finans: bankalar (kurgusal adlar), kredi puanı (0–1900, 1150 altına kredi yok), vadeli taksitli krediler ve altın.
  * Oyun dengesi içindir; gerçek banka, faiz veya yatırım tavsiyesi değildir. Tutarlar TL minor (kuruş).
  */
-import { clamp, hashString } from './rng';
+import { clamp, hashString, seedHash } from './rng';
 
 const TL = (v: number) => Math.round(v * 100);
 
@@ -75,13 +75,29 @@ export function loanPlan(amount: number, rate: number, termDays: number, feePct:
 
 // ---------------- altın ----------------
 export const GOLD = { baseGram: TL(6_000), spread: 0.012, trendPerDay: 0.00045 } as const;
-const noise = (k: number) => (hashString(`altin:${k}`) / 4294967296) * 2 - 1;
+const legacyNoise = (k: number) => (hashString(`altin:${k}`) / 4294967296) * 2 - 1;
+/**
+ * Gizli anahtarlı, periyodik olmayan değer gürültüsü (ölçek saat cinsinden). Geleceği yalnız sunucu sırrını bilen hesaplayabilir;
+ * geçmiş fiyatları izlemek gelecek hakkında trend dışında bilgi vermez.
+ */
+function valueNoise(tag: string, hours: number, scaleH: number) {
+  const u = hours / scaleH, i = Math.floor(u), f = u - i, s = f * f * (3 - 2 * f);
+  const n = (j: number) => (seedHash(`altin:${tag}:${j}`) / 4294967296) * 2 - 1;
+  return n(i) * (1 - s) + n(i + 1) * s;
+}
+/** Bu andan önceki fiyatlar eski formülle kalır (geçmiş değişmez); sonrası gizli anahtarlı gürültüyle üretilir. */
+export const GOLD_SECRET_FROM_MS = Date.UTC(2026, 11, 3, 0, 0);
 /** Gram altın orta fiyatı (minor): zamanın deterministik fonksiyonu (oyun günü = gerçek saat). */
 export function goldMid(ms: number, epoch: number) {
   const d = (ms - epoch) / 3_600_000;
-  const k = Math.floor(d * 4), f = d * 4 - k; // 15 dakikalık kovalar, aralarında yumuşak geçiş
-  const n = noise(k) * (1 - f) + noise(k + 1) * f;
-  const wave = 0.045 * Math.sin((2 * Math.PI * d) / 23.3) + 0.025 * Math.sin((2 * Math.PI * d) / 7.1 + 1) + 0.012 * Math.sin((2 * Math.PI * d) / 1.9 + 2) + 0.007 * n;
+  let wave: number;
+  if (ms < GOLD_SECRET_FROM_MS) {
+    const k = Math.floor(d * 4), f = d * 4 - k; // 15 dakikalık kovalar, aralarında yumuşak geçiş
+    const n = legacyNoise(k) * (1 - f) + legacyNoise(k + 1) * f;
+    wave = 0.045 * Math.sin((2 * Math.PI * d) / 23.3) + 0.025 * Math.sin((2 * Math.PI * d) / 7.1 + 1) + 0.012 * Math.sin((2 * Math.PI * d) / 1.9 + 2) + 0.007 * n;
+  } else {
+    wave = 0.045 * valueNoise('gun', d, 24) + 0.025 * valueNoise('ogle', d, 6) + 0.012 * valueNoise('saat', d, 1.5) + 0.005 * valueNoise('ceyrek', d, 0.25);
+  }
   return Math.round(GOLD.baseGram * (1 + GOLD.trendPerDay * d) * (1 + wave));
 }
 export const goldBuy = (mid: number) => Math.round(mid * (1 + GOLD.spread / 2));

@@ -5,3 +5,4 @@ dist/
 .DS_Store
 mobile/node_modules/
 mobile/android/
+.game-secret

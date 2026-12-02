@@ -2,10 +2,7 @@
  * Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler
  * (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
  */
-import {
-  ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, imarChance, imarRights,
-  isProtectedSoil, rng, scaleArea, toLatLon, type ApplicationKind,
-} from '@mge/domain';
+import { ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, imarChance, imarRights, isProtectedSoil, scaleArea, toLatLon, type ApplicationKind, srng } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { cashOf, post } from './ledger';
 import { addInventory } from './production';
@@ -93,10 +90,10 @@ export async function settleLand(c: Tx, co: any, now: number, tf: number) {
       if (st.check === 'soil' && isProtectedSoil(p.soil_class)) { ok = false; reason = `Toprak Koruma Kurulu olumsuz görüş verdi: ${p.soil_class}. sınıf mutlak tarım arazisi tarım dışı kullanılamaz.`; }
       if (st.check === 'meclis') {
         const chance = imarChance({ mahalleKind: mahalleKind(p), urban: urbanOf(p), reputation: co.reputation, orchard: !!p.orchard });
-        if (rng(`imar:${a.id}`)() >= chance) { ok = false; reason = `Belediye meclisi plan değişikliğini reddetti (onay şansı %${Math.round(chance * 100)} idi). Kamu yararı ve altyapı yetersiz bulundu.`; }
+        if (srng(`imar:${a.id}`)() >= chance) { ok = false; reason = `Belediye meclisi plan değişikliğini reddetti (onay şansı %${Math.round(chance * 100)} idi). Kamu yararı ve altyapı yetersiz bulundu.`; }
       }
-      if (st.check === 'itiraz' && rng(`itiraz:${a.id}`)() < IMAR_ITIRAZ) { ok = false; reason = 'Askı süresinde yapılan itiraz kabul edildi; plan değişikliği iptal oldu.'; }
-      if (st.check === 'zeytin' && p.orchard === 'zeytin' && rng(`zeytin:${a.id}`)() >= ZEYTIN_SOKUM_CHANCE) { ok = false; reason = 'Zeytinlikler kanunla korunur; il müdürlüğü söküm izni vermedi.'; }
+      if (st.check === 'itiraz' && srng(`itiraz:${a.id}`)() < IMAR_ITIRAZ) { ok = false; reason = 'Askı süresinde yapılan itiraz kabul edildi; plan değişikliği iptal oldu.'; }
+      if (st.check === 'zeytin' && p.orchard === 'zeytin' && srng(`zeytin:${a.id}`)() >= ZEYTIN_SOKUM_CHANCE) { ok = false; reason = 'Zeytinlikler kanunla korunur; il müdürlüğü söküm izni vermedi.'; }
       if (st.check === 'free') {
         const busy = await c.query(`SELECT 1 FROM land_leases WHERE parcel_id=$1 AND status='active'`, [p.id]);
         if (busy.rowCount) { ok = false; reason = 'Arazi başka bir şirkete kiralandı (önce başvuran kazandı).'; }
@@ -154,7 +151,7 @@ export async function abandonPlanting(c: Tx, coId: string, parcelId: string, now
 async function finish(c: Tx, co: any, a: any, p: any, at: number, season: number): Promise<string | null> {
   if (a.kind === 'imar') {
     const target = a.params?.target === 'sanayi' ? 'sanayi' : 'konut';
-    const dop = Math.round(between(rng(`dop:${a.id}`), LAND.dopMin, LAND.dopMax) * 1000) / 1000;
+    const dop = Math.round(between(srng(`dop:${a.id}`), LAND.dopMin, LAND.dopMax) * 1000) / 1000;
     const area = Math.round(Number(p.area_m2) * (1 - dop));
     const rights = imarRights(target, districtDef(p.district_id), mahalleKind(p));
     let geom = p.geom;

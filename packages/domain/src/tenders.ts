@@ -5,7 +5,7 @@
  */
 import { COUNTRY } from './catalog';
 import { PROVINCES } from './provinces';
-import { between, pick, rng } from './rng';
+import { between, pick, rng, srng } from './rng';
 
 export const TENDER = {
   openPerCountry: 60, // her ülkede aynı anda açık ihale sayısı (Türkiye: 81 ile dağılan 400 ihale) — toplam 2.140
@@ -47,7 +47,7 @@ export interface TenderDef {
 /** Ülke + sıra numarasından deterministik ihale. Tutarlar TL (minor). */
 export function makeTender(countryCode: string, seq: number): TenderDef {
   const k = COUNTRY[countryCode];
-  const r = rng(`tender:${countryCode}:${seq}`);
+  const r = srng(`tender:${countryCode}:${seq}`);
   const t = pick(r, TYPES);
   const [typeId, name, category, lo, hi, dur, minRep, minDel] = t;
   // Türkiye'de ihaleler 81 ile dağılır; il büyüklüğü ve fiyat düzeyi tutarı etkiler
