@@ -18,10 +18,15 @@ chown -R muteahhit:muteahhit "$APP_DIR"
 # Oyun sırrı yoksa bir kez üret (sunucu kalıcı dosya yedeğine de sahiptir)
 grep -q '^GAME_SECRET=' /etc/muteahhit.env || echo "GAME_SECRET=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64)" >> /etc/muteahhit.env
 systemctl restart muteahhit
-# Android kabuğu değiştiyse APK'yı yeniden derle
-if git diff --name-only "$LOCAL" "$REMOTE" | grep -qE '^(mobile/|infra/build-apk.sh|apps/web/public/icon-512.png)'; then
-  URL=$(grep '^PUBLIC_URL=' /etc/muteahhit.env | cut -d= -f2-)
-  nohup bash "$APP_DIR/infra/build-apk.sh" "$URL" < /dev/null > /var/log/muteahhit-apk.log 2>&1 &
+# Android kabuğu değiştiyse APK'ları yeniden derle (derleme kendi systemd biriminde sürer; bu betik beklemez).
+# Adres: ortam dosyasındaki PUBLIC_URL, yoksa mobile/oyun-adresi.txt. Bu adım hata verse de güncelleme tamamlanmış sayılır.
+CHANGED=$(git diff --name-only "$LOCAL" "$REMOTE" 2>/dev/null | grep -cE '^(mobile/|infra/build-apk.sh|apps/web/public/icon-512.png)' || true)
+URL=$(grep '^PUBLIC_URL=' /etc/muteahhit.env 2>/dev/null | cut -d= -f2- || true)
+[ -n "$URL" ] || URL=$(head -n1 "$APP_DIR/mobile/oyun-adresi.txt" 2>/dev/null | tr -d '[:space:]' || true)
+mkdir -p /opt/muteahhit-apk
+echo "$(date -Is) apk denetimi: degisen=${CHANGED:-0} adres=${URL:-yok}" >> /opt/muteahhit-apk/tetik.log || true
+if [ "${CHANGED:-0}" != "0" ] && [ -n "$URL" ]; then
+  bash "$APP_DIR/infra/build-apk.sh" "$URL" >> /opt/muteahhit-apk/tetik.log 2>&1 || echo "$(date -Is) apk derlemesi başlatılamadı" >> /opt/muteahhit-apk/tetik.log
 fi
 find /var/backups/muteahhit -name 'guncelleme-*.dump' -mtime +7 -delete
 echo "$(date -Is) güncelleme tamam"
