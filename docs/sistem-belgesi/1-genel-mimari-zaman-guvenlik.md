@@ -40,7 +40,7 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/a6.ts` (195 satır) — A6: 30 ülke, şube açma (ülke bazlı itibar ve başlangıç limitleri) ve kamu ihaleleri.
   - `apps/api/src/a7.ts` (321 satır) — A7: arkadaşlık, mesajlaşma (özel + dünya sohbeti), engelleme ve şikâyet, günlük giriş ödülü, günlük görevler, başarımlar ve haftalık lig sezonları. Ödüller defterden "Ödül ve görev gelirleri" hesabına yazılır; ilerleme s
   - `apps/api/src/a8.ts` (126 satır) — A8: Google / Facebook ile giriş (ortam değişkeniyle açılır), KVKK veri dökümü ve hesap silme. Sağlayıcı anahtarları depoda tutulmaz: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET, PUBLIC_UR
-  - `apps/api/src/app.ts` (298 satır)
+  - `apps/api/src/app.ts` (301 satır)
   - `apps/api/src/auth.ts` (82 satır) — Paylaşımlı hız sınırı (PostgreSQL): çok süreçte ve yeniden başlatmadan sonra da geçerli. Anahtar örn. `login:<ip>`; IP, yalnız yerel vekil (Caddy) güvenilir sayılarak alınır (app.ts trustProxy: 'loopback').
   - `apps/api/src/bank.ts` (147 satır) — Bankalar ve yatırım: kredi puanı ekranı, banka teklifleri, vadeli kredi kullandırımı, krediye özel erken ödeme, altın alım-satımı. Tutar, faiz, vade ve fiyatlar sunucuda hesaplanır; istemci yalnız niyet gönderir.
   - `apps/api/src/bankcore.ts` (85 satır) — Banka çekirdeği: kredi puanı hareketleri ve günlük taksit tahsilatı. game.ts'i içe aktarmaz (döngü yok).
@@ -53,8 +53,8 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/garage.ts` (139 satır) — Garaj: sıfır araç (galeri), hasarlı araç pazarı, onarım, kiraya verme, kasko, galeriye satış.
   - `apps/api/src/garagecore.ts` (48 satır) — Araç çekirdeği: kiradaki araçların günlük kira/bakım/yıpranma/kaza hesabı, kasko, onarım bitişi. game.ts'i içe aktarmaz.
   - `apps/api/src/jobs.ts` (65 satır) — Arka plan işleri. Her iş kendi hata yalıtımıyla çalışır: biri hata verirse diğerleri o turda yine çalışır. İş başına son çalışma süresi, hata sayısı ve son hata tutulur (/api/health/jobs). Aynı anda tek tur çalışır.
-  - `apps/api/src/land.ts` (304 satır) — Arazi ekranı ve işlemleri: il/ilçe/mahalle listeleri, mahalle parselleri, parsel ayrıntısı (nitelik, ağaçlar, başvuru seçenekleri), başvuru açma, ekim, fidan dikimi, hasat, kira feshi ve "arazilerim" özeti. Para hareketl
-  - `apps/api/src/landcore.ts` (185 satır) — Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
+  - `apps/api/src/land.ts` (323 satır) — Arazi ekranı ve işlemleri: il/ilçe/mahalle listeleri, mahalle parselleri, parsel ayrıntısı (nitelik, ağaçlar, başvuru seçenekleri), başvuru açma, ekim, fidan dikimi, hasat, kira feshi ve "arazilerim" özeti. Para hareketl
+  - `apps/api/src/landcore.ts` (191 satır) — Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
   - `apps/api/src/ledger.ts` (57 satır) — Tek doğruluk kaynağı: dengeli yevmiye kaydı yazar. Aynı (şirket, kaynak, kaynakId) ikinci kez yazılmaz. @returns true yeni kayıt yazıldıysa, false daha önce yazılmışsa (idempotent)
   - `apps/api/src/main.ts` (33 satır)
   - `apps/api/src/mezat.ts` (270 satır) — Mezat (açık artırma): oyuncular mal, arsa, yarım kalmış inşaat ve araçlarını satar. Teklif tutarı emanete (127) alınır; geçilen teklif anında iade edilir. Bitişte devir tek işlemde yapılır. Satıcıdan %3 komisyon. Son 60 
@@ -64,30 +64,33 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/secret.ts` (38 satır) — Sunucu sırrı ve gizli anahtarlı rastgelelik. Oyun sonuçları (müşteri bütçesi, pazarlık zarı, ihale gerçek maliyeti, imar/kaza/hasat sonuçları, altın fiyatı gürültüsü) herkese açık kimliklerden türetiliyordu; kodu bilen b
   - `apps/api/src/stats.ts` (200 satır) — Şirket paneli ve sıralamalar: oyun günü başına anlık görüntü (grafikler), "sen yokken" özeti, çok kategorili sıralama (şirket ve kurucu adıyla) ve haftalık kategori ödülleri.
   - `apps/api/src/straycore.ts` (51 satır) — Sokak hayvanı istasyonlarının günlük maması (accrue içinden çağrılır) ve iyilik puanı → itibar.
-  - `apps/api/src/trgeo.ts` (78 satır) — Türkiye il → ilçe → mahalle/köy verisi (apps/api/data/tr-geo.json; üretim betiği infra/data/build-tr-geo.py). Kaynak: turkiye-api (MIT) adları ve nüfusları; ilçe sınırları © OpenStreetMap katkıcıları (ODbL, geoBoundaries
+  - `apps/api/src/trgeo.ts` (149 satır) — Türkiye il → ilçe → mahalle/köy verisi (apps/api/data/tr-geo.json; üretim betiği infra/data/build-tr-geo.py). Kaynak: turkiye-api (MIT) adları ve nüfusları; ilçe sınırları © OpenStreetMap katkıcıları (ODbL, geoBoundaries
   - `apps/api/src/worker.ts` (10 satır)
   - `apps/api/src/worldfeed.ts` (33 satır) — Dünya haber akışı: şirketlerin herkese açık, kayda değer hareketleri (ihale kazanma, teslim, mezat, arsa, diploma). Gerçek ve NPC şirket olayları birlikte ama etiketli gösterilir. Özel finans bilgisi (nakit, borç) yazılm
+  - `apps/api/src/worldgeo.ts` (121 satır) — Dünya coğrafyası: gerçek kara/ülke sınırları, göller ve yerleşimler (Natural Earth 1:10m, kamu malı). Parsel üretiminde "bu nokta hangi ülkenin karasında?" sorusunu yanıtlar. Veri: apps/api/data/world-geo.json (infra/dat
+  - `apps/api/src/worldland.ts` (88 satır) — Dünya parselleri: haritada dokunulan her kara noktası için 0,005° hücrenin parsellerini üretir (ilk açılışta, kalıcı). Parseller gerçek kara/ülke sınırına ve göllere göre süzülür; Türkiye'de ilçeye bağlanır ve mahalle kü
 - **Kaynak dosyalar (kurallar):**
-  - `packages/domain/src/catalog.ts` (218 satır)
+  - `packages/domain/src/catalog.ts` (262 satır)
   - `packages/domain/src/design.ts` (165 satır)
   - `packages/domain/src/finance.ts` (105 satır)
   - `packages/domain/src/garage.ts` (96 satır)
-  - `packages/domain/src/geo.ts` (99 satır)
+  - `packages/domain/src/geo.ts` (102 satır)
   - `packages/domain/src/index.ts` (20 satır)
-  - `packages/domain/src/land.ts` (463 satır)
+  - `packages/domain/src/land.ts` (578 satır)
   - `packages/domain/src/market.ts` (100 satır)
   - `packages/domain/src/money.ts` (47 satır)
   - `packages/domain/src/npc.ts` (56 satır)
   - `packages/domain/src/professions.ts` (54 satır)
   - `packages/domain/src/provinces.ts` (44 satır)
-  - `packages/domain/src/questbook.ts` (207 satır)
+  - `packages/domain/src/questbook.ts` (208 satır)
   - `packages/domain/src/rng.ts` (50 satır)
   - `packages/domain/src/sectors.ts` (429 satır)
   - `packages/domain/src/social.ts` (83 satır)
   - `packages/domain/src/staff.ts` (62 satır)
-  - `packages/domain/src/tenders.ts` (73 satır)
+  - `packages/domain/src/tenders.ts` (74 satır)
   - `packages/domain/src/time.ts` (24 satır)
   - `packages/domain/src/world.ts` (74 satır)
+  - `packages/domain/src/worldcountries.ts` (244 satır)
 
 ## 2. Zaman, para ve güvenlik ilkeleri
 

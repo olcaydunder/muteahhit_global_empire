@@ -10,6 +10,7 @@ import { between, pick, rng, srng } from './rng';
 export const TENDER = {
   openPerCountry: 60, // her ülkede aynı anda açık ihale sayısı (Türkiye: 81 ile dağılan 400 ihale) — toplam 2.140
   openTurkey: 400,
+  openWorld: 4, // çekirdek 30 ülke dışındaki her ülke/bölgede açık ihale sayısı
   biddingMin: 5, // teklif süresi (gerçek dakika × zaman katsayısı)
   lowLimit: 0.75, // aşırı düşük sınırı
   highLimit: 1.1, // yaklaşık maliyet üst sınırı
@@ -69,4 +70,4 @@ export const bondOf = (amount: number) => Math.round((amount * TENDER.bondPct) /
 /** Şantiye şefi gerçek maliyeti düşürür (en çok %10). */
 export const contractCostFactor = (siteSkill: number) => Math.max(0.9, 1 - siteSkill * 0.001);
 
-export const openTendersFor = (countryCode: string) => (countryCode === 'TR' ? TENDER.openTurkey : TENDER.openPerCountry);
+export const openTendersFor = (countryCode: string) => (countryCode === 'TR' ? TENDER.openTurkey : COUNTRY[countryCode]?.core ? TENDER.openPerCountry : TENDER.openWorld);

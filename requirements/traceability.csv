@@ -69,3 +69,7 @@ NPC-02,NPC ihale teklifi geçerli aralıkta; mal alıp mezata koyar; arbitraj yo
 NPC-03,NPC oyuncu ilanına yalnız piyasa altı tavanına kadar teklif verir,apps/api/src/npc.ts,NPC-03,geçti
 NPC-04,npcTick sıralı hamle; kapalıyken işlem yok; sermaye desteği sınırlı ve izlenir,apps/api/src/npc.ts,NPC-04,geçti
 NPC-05,Sıralama/ödül/lig/dünya sırası yalnız gerçek oyuncular; dünya akışı NPC'yi etiketler; özel finans sızmaz,apps/api/src/stats.ts,NPC-05,geçti
+DNY-01,238 ülke/bölge; 30 çekirdek ülke değişmedi; türetilen ülkede şehir ve ihale sayısı,packages/domain/src/catalog.ts,DNY-01,geçti
+DNY-02,Deniz/göl reddi; parseller ülke sınırı ve hücre dışına taşmaz; üretim tekrarlanabilir; şehir pahalı kırsal ucuz,apps/api/src/worldland.ts,DNY-02,geçti
+DNY-03,Türkiye: ilçe sınırı esas; ilçeye bağlanır; mahalle kümeleriyle çakışmaz,apps/api/src/trgeo.ts,DNY-03,geçti
+DNY-04,Dünya parseli olağan parseldir: şube kuralı; satın alma; toplu okuma; odak,apps/api/src/worldland.ts,DNY-04,geçti

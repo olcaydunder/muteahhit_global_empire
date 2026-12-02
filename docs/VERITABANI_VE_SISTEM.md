@@ -38,7 +38,7 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/a6.ts` (195 satır) — A6: 30 ülke, şube açma (ülke bazlı itibar ve başlangıç limitleri) ve kamu ihaleleri.
   - `apps/api/src/a7.ts` (321 satır) — A7: arkadaşlık, mesajlaşma (özel + dünya sohbeti), engelleme ve şikâyet, günlük giriş ödülü, günlük görevler, başarımlar ve haftalık lig sezonları. Ödüller defterden "Ödül ve görev gelirleri" hesabına yazılır; ilerleme s
   - `apps/api/src/a8.ts` (126 satır) — A8: Google / Facebook ile giriş (ortam değişkeniyle açılır), KVKK veri dökümü ve hesap silme. Sağlayıcı anahtarları depoda tutulmaz: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET, PUBLIC_UR
-  - `apps/api/src/app.ts` (298 satır)
+  - `apps/api/src/app.ts` (301 satır)
   - `apps/api/src/auth.ts` (82 satır) — Paylaşımlı hız sınırı (PostgreSQL): çok süreçte ve yeniden başlatmadan sonra da geçerli. Anahtar örn. `login:<ip>`; IP, yalnız yerel vekil (Caddy) güvenilir sayılarak alınır (app.ts trustProxy: 'loopback').
   - `apps/api/src/bank.ts` (147 satır) — Bankalar ve yatırım: kredi puanı ekranı, banka teklifleri, vadeli kredi kullandırımı, krediye özel erken ödeme, altın alım-satımı. Tutar, faiz, vade ve fiyatlar sunucuda hesaplanır; istemci yalnız niyet gönderir.
   - `apps/api/src/bankcore.ts` (85 satır) — Banka çekirdeği: kredi puanı hareketleri ve günlük taksit tahsilatı. game.ts'i içe aktarmaz (döngü yok).
@@ -51,8 +51,8 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/garage.ts` (139 satır) — Garaj: sıfır araç (galeri), hasarlı araç pazarı, onarım, kiraya verme, kasko, galeriye satış.
   - `apps/api/src/garagecore.ts` (48 satır) — Araç çekirdeği: kiradaki araçların günlük kira/bakım/yıpranma/kaza hesabı, kasko, onarım bitişi. game.ts'i içe aktarmaz.
   - `apps/api/src/jobs.ts` (65 satır) — Arka plan işleri. Her iş kendi hata yalıtımıyla çalışır: biri hata verirse diğerleri o turda yine çalışır. İş başına son çalışma süresi, hata sayısı ve son hata tutulur (/api/health/jobs). Aynı anda tek tur çalışır.
-  - `apps/api/src/land.ts` (304 satır) — Arazi ekranı ve işlemleri: il/ilçe/mahalle listeleri, mahalle parselleri, parsel ayrıntısı (nitelik, ağaçlar, başvuru seçenekleri), başvuru açma, ekim, fidan dikimi, hasat, kira feshi ve "arazilerim" özeti. Para hareketl
-  - `apps/api/src/landcore.ts` (185 satır) — Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
+  - `apps/api/src/land.ts` (323 satır) — Arazi ekranı ve işlemleri: il/ilçe/mahalle listeleri, mahalle parselleri, parsel ayrıntısı (nitelik, ağaçlar, başvuru seçenekleri), başvuru açma, ekim, fidan dikimi, hasat, kira feshi ve "arazilerim" özeti. Para hareketl
+  - `apps/api/src/landcore.ts` (191 satır) — Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
   - `apps/api/src/ledger.ts` (57 satır) — Tek doğruluk kaynağı: dengeli yevmiye kaydı yazar. Aynı (şirket, kaynak, kaynakId) ikinci kez yazılmaz. @returns true yeni kayıt yazıldıysa, false daha önce yazılmışsa (idempotent)
   - `apps/api/src/main.ts` (33 satır)
   - `apps/api/src/mezat.ts` (270 satır) — Mezat (açık artırma): oyuncular mal, arsa, yarım kalmış inşaat ve araçlarını satar. Teklif tutarı emanete (127) alınır; geçilen teklif anında iade edilir. Bitişte devir tek işlemde yapılır. Satıcıdan %3 komisyon. Son 60 
@@ -62,30 +62,33 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/secret.ts` (38 satır) — Sunucu sırrı ve gizli anahtarlı rastgelelik. Oyun sonuçları (müşteri bütçesi, pazarlık zarı, ihale gerçek maliyeti, imar/kaza/hasat sonuçları, altın fiyatı gürültüsü) herkese açık kimliklerden türetiliyordu; kodu bilen b
   - `apps/api/src/stats.ts` (200 satır) — Şirket paneli ve sıralamalar: oyun günü başına anlık görüntü (grafikler), "sen yokken" özeti, çok kategorili sıralama (şirket ve kurucu adıyla) ve haftalık kategori ödülleri.
   - `apps/api/src/straycore.ts` (51 satır) — Sokak hayvanı istasyonlarının günlük maması (accrue içinden çağrılır) ve iyilik puanı → itibar.
-  - `apps/api/src/trgeo.ts` (78 satır) — Türkiye il → ilçe → mahalle/köy verisi (apps/api/data/tr-geo.json; üretim betiği infra/data/build-tr-geo.py). Kaynak: turkiye-api (MIT) adları ve nüfusları; ilçe sınırları © OpenStreetMap katkıcıları (ODbL, geoBoundaries
+  - `apps/api/src/trgeo.ts` (149 satır) — Türkiye il → ilçe → mahalle/köy verisi (apps/api/data/tr-geo.json; üretim betiği infra/data/build-tr-geo.py). Kaynak: turkiye-api (MIT) adları ve nüfusları; ilçe sınırları © OpenStreetMap katkıcıları (ODbL, geoBoundaries
   - `apps/api/src/worker.ts` (10 satır)
   - `apps/api/src/worldfeed.ts` (33 satır) — Dünya haber akışı: şirketlerin herkese açık, kayda değer hareketleri (ihale kazanma, teslim, mezat, arsa, diploma). Gerçek ve NPC şirket olayları birlikte ama etiketli gösterilir. Özel finans bilgisi (nakit, borç) yazılm
+  - `apps/api/src/worldgeo.ts` (121 satır) — Dünya coğrafyası: gerçek kara/ülke sınırları, göller ve yerleşimler (Natural Earth 1:10m, kamu malı). Parsel üretiminde "bu nokta hangi ülkenin karasında?" sorusunu yanıtlar. Veri: apps/api/data/world-geo.json (infra/dat
+  - `apps/api/src/worldland.ts` (88 satır) — Dünya parselleri: haritada dokunulan her kara noktası için 0,005° hücrenin parsellerini üretir (ilk açılışta, kalıcı). Parseller gerçek kara/ülke sınırına ve göllere göre süzülür; Türkiye'de ilçeye bağlanır ve mahalle kü
 - **Kaynak dosyalar (kurallar):**
-  - `packages/domain/src/catalog.ts` (218 satır)
+  - `packages/domain/src/catalog.ts` (262 satır)
   - `packages/domain/src/design.ts` (165 satır)
   - `packages/domain/src/finance.ts` (105 satır)
   - `packages/domain/src/garage.ts` (96 satır)
-  - `packages/domain/src/geo.ts` (99 satır)
+  - `packages/domain/src/geo.ts` (102 satır)
   - `packages/domain/src/index.ts` (20 satır)
-  - `packages/domain/src/land.ts` (463 satır)
+  - `packages/domain/src/land.ts` (578 satır)
   - `packages/domain/src/market.ts` (100 satır)
   - `packages/domain/src/money.ts` (47 satır)
   - `packages/domain/src/npc.ts` (56 satır)
   - `packages/domain/src/professions.ts` (54 satır)
   - `packages/domain/src/provinces.ts` (44 satır)
-  - `packages/domain/src/questbook.ts` (207 satır)
+  - `packages/domain/src/questbook.ts` (208 satır)
   - `packages/domain/src/rng.ts` (50 satır)
   - `packages/domain/src/sectors.ts` (429 satır)
   - `packages/domain/src/social.ts` (83 satır)
   - `packages/domain/src/staff.ts` (62 satır)
-  - `packages/domain/src/tenders.ts` (73 satır)
+  - `packages/domain/src/tenders.ts` (74 satır)
   - `packages/domain/src/time.ts` (24 satır)
   - `packages/domain/src/world.ts` (74 satır)
+  - `packages/domain/src/worldcountries.ts` (244 satır)
 
 ## 2. Zaman, para ve güvenlik ilkeleri
 
@@ -2014,12 +2017,12 @@ Kaynak koddan otomatik çıkarıldı: her `source` değeri, yazıldığı dosya 
 | `interest-pay` | game.ts:661 | B 381 Faiz borcu · A 100 Nakit ve banka |
 | `kasko` | garagecore.ts:22 | B 635 İşletme giderleri · A 100 Nakit ve banka |
 | `kasko-muafiyet` | garagecore.ts:36 | B 635 İşletme giderleri · A 100 Nakit ve banka |
-| `land-crop-loss` | landcore.ts:147 | B 635 İşletme giderleri · A 154 Ekili ürün (yetişen tarımsal üretim) |
-| `land-fee` | land.ts:164 | B 639 İmar, izin ve başvuru harçları · A 100 Nakit ve banka |
-| `land-fidan` | land.ts:229 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
-| `land-harvest` | land.ts:249, land.ts:262 | B 153 Hammadde ve mamul stoku · A 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
-| `land-plant` | land.ts:209 | B 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
-| `land-rent` | landcore.ts:129, landcore.ts:179 | B 638 Hazine arazisi kira gideri · A 100 Nakit ve banka |
+| `land-crop-loss` | landcore.ts:133 | B 635 İşletme giderleri · A 154 Ekili ürün (yetişen tarımsal üretim) |
+| `land-fee` | land.ts:183 | B 639 İmar, izin ve başvuru harçları · A 100 Nakit ve banka |
+| `land-fidan` | land.ts:248 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
+| `land-harvest` | land.ts:268, land.ts:281 | B 153 Hammadde ve mamul stoku · A 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
+| `land-plant` | land.ts:228 | B 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
+| `land-rent` | landcore.ts:115, landcore.ts:165 | B 638 Hazine arazisi kira gideri · A 100 Nakit ve banka |
 | `land-to-wip` | game.ts:407 | B 151 Devam eden proje maliyeti · A 150 Arsa varlıkları |
 | `loan-draw` | bank.ts:78, game.ts:643 | B 100 Nakit ve banka · A 300 Banka kredisi |
 | `loan-early-fee` | bank.ts:105, game.ts:669 | B 660 Finansman gideri · A 100 Nakit ve banka |
@@ -2089,6 +2092,8 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | POST | `/api/gold/trade` | gerekli | `BK.goldTrade` |
 | GET | `/api/dashboard` | gerekli | `ST.dashboard` |
 | GET | `/api/rankings` | gerekli | `ST.rankings` |
+| GET | `/api/land/world` | gerekli | `WL.worldAt` |
+| GET | `/api/land/world/cells` | gerekli | `WL.worldCells` |
 | GET | `/api/world/feed` | gerekli | `worldFeed` |
 | GET | `/api/exams` | gerekli | `EX.examsOverview` |
 | POST | `/api/exams/start` | gerekli | `EX.startExam` |
@@ -2181,7 +2186,7 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | GET | `/api/account/export` | gerekli |  |
 | POST | `/api/account/delete` | gerekli |  |
 
-Toplam 119 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=bank.ts, ST=stats.ts, GR=garage.ts, MZ=mezat.ts, EX=exams.ts (app.ts içindeki içe aktarma adlarıdır).
+Toplam 121 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=bank.ts, ST=stats.ts, GR=garage.ts, MZ=mezat.ts, EX=exams.ts (app.ts içindeki içe aktarma adlarıdır).
 
 ## 9. Oyun kuralı sabitleri
 
@@ -2283,6 +2288,7 @@ Toplam 119 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=b
 |---|---|
 | openPerCountry | 60 |
 | openTurkey | 400 |
+| openWorld | 4 |
 | biddingMin | 5 |
 | lowLimit | 0.75 |
 | highLimit | 1.1 |
@@ -2788,6 +2794,214 @@ Toplam 119 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=b
 | JP | Japonya | 🇯🇵 | Asya | JPY | 0.23 | 3.8 | 3 | 0.3 | 0.02 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Tokyo |
 | KR | Güney Kore | 🇰🇷 | Asya | KRW | 0.025 | 3.6 | 2.6 | 0.24 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Seul |
 | AU | Avustralya | 🇦🇺 | Okyanusya | AUD | 23 | 4.4 | 3.4 | 0.3 | 0.06 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Sidney |
+| VI | ABD Virjin Adaları | 🇻🇮 | Amerika | USD | 35 | 3.5 | 2.4 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Christiansted |
+| AF | Afganistan | 🇦🇫 | Asya | USD | 35 | 0.4 | 0.6 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kâbil |
+| AS | Amerikan Samoası | 🇦🇸 | Okyanusya | USD | 35 | 1.4 | 1.2 | 0.25 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Pago Pago |
+| AD | Andorra | 🇦🇩 | Avrupa | USD | 35 | 4 | 2.6 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Andorra la Vella |
+| AO | Angola | 🇦🇴 | Afrika | USD | 35 | 0.6 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Luanda |
+| AI | Anguilla | 🇦🇮 | Amerika | USD | 35 | 1.4 | 1.2 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Anguilla |
+| AG | Antigua ve Barbuda | 🇦🇬 | Amerika | USD | 35 | 1.9 | 1.5 | 0.25 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | St. John's |
+| AR | Arjantin | 🇦🇷 | Amerika | USD | 35 | 1.3 | 1.1 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Buenos Aires |
+| AL | Arnavutluk | 🇦🇱 | Avrupa | USD | 35 | 0.9 | 0.9 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Tiran |
+| AW | Aruba | 🇦🇼 | Amerika | USD | 35 | 2.9 | 2 | 0.25 | 0.08 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Oranjestad |
+| BS | Bahamalar | 🇧🇸 | Amerika | USD | 35 | 3.4 | 2.3 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Nassau |
+| BH | Bahreyn | 🇧🇭 | Asya | USD | 35 | 2.4 | 1.8 | 0.25 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Manama |
+| BD | Bangladeş | 🇧🇩 | Asya | USD | 35 | 0.6 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Dakka |
+| BB | Barbados | 🇧🇧 | Amerika | USD | 35 | 2 | 1.5 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bridgetown |
+| EH | Batı Sahra | 🇪🇭 | Afrika | USD | 35 | 0.5 | 0.7 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bir Lehlu |
+| BZ | Belize | 🇧🇿 | Amerika | USD | 35 | 0.8 | 0.8 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Belmopán |
+| BE | Belçika | 🇧🇪 | Avrupa | USD | 35 | 4.4 | 2.9 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Brüksel |
+| BJ | Benin | 🇧🇯 | Afrika | USD | 35 | 0.5 | 0.7 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Porto-Novo |
+| BM | Bermuda | 🇧🇲 | Amerika | USD | 35 | 6.5 | 4.2 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Hamilton |
+| BY | Beyaz Rusya | 🇧🇾 | Avrupa | USD | 35 | 1 | 0.9 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Minsk |
+| BT | Bhutan | 🇧🇹 | Asya | USD | 35 | 0.7 | 0.8 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Thimphu |
+| BO | Bolivya | 🇧🇴 | Amerika | USD | 35 | 0.7 | 0.8 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Sucre |
+| BA | Bosna-Hersek | 🇧🇦 | Avrupa | USD | 35 | 0.9 | 0.9 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Saraybosna |
+| BW | Botsvana | 🇧🇼 | Afrika | USD | 35 | 1.1 | 1 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Gaborone |
+| IO | Britanya Hint Okyanusu Toprakları | 🇮🇴 | Okyanusya | USD | 35 | 3.9 | 2.6 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Britanya Hint Okyanusu Toprakları |
+| VG | Britanya Virjin Adaları | 🇻🇬 | Amerika | USD | 35 | 1.8 | 1.4 | 0.2 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Britanya Virjin Adaları |
+| BN | Brunei | 🇧🇳 | Asya | USD | 35 | 3.1 | 2.2 | 0.15 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Bandar Seri Begavan |
+| BF | Burkina Faso | 🇧🇫 | Afrika | USD | 35 | 0.5 | 0.6 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Ouagadougou |
+| BI | Burundi | 🇧🇮 | Afrika | USD | 35 | 0.4 | 0.6 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bujumbura |
+| KY | Cayman Adaları | 🇰🇾 | Amerika | USD | 35 | 6.5 | 4.2 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | George Town |
+| GI | Cebelitarık | 🇬🇮 | Avrupa | USD | 35 | 5.7 | 3.6 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Cebelitarık |
+| DZ | Cezayir | 🇩🇿 | Afrika | USD | 35 | 0.7 | 0.8 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Cezayir |
+| DJ | Cibuti | 🇩🇯 | Afrika | USD | 35 | 0.7 | 0.8 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Cibuti |
+| CK | Cook Adaları | 🇨🇰 | Okyanusya | USD | 35 | 1.6 | 1.3 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Avarua |
+| CW | Curaçao | 🇨🇼 | Amerika | USD | 35 | 2.1 | 1.6 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Willemstad |
+| DK | Danimarka | 🇩🇰 | Avrupa | USD | 35 | 5.6 | 3.6 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Kopenhag |
+| CD | Demokratik Kongo Cumhuriyeti | 🇨🇩 | Afrika | USD | 35 | 0.5 | 0.6 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kinşasa |
+| DO | Dominik Cumhuriyeti | 🇩🇴 | Amerika | USD | 35 | 1.1 | 1 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Santo Domingo |
+| DM | Dominika | 🇩🇲 | Amerika | USD | 35 | 1.1 | 1 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Roseau |
+| TL | Doğu Timor | 🇹🇱 | Asya | USD | 35 | 0.5 | 0.7 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Dili |
+| EC | Ekvador | 🇪🇨 | Amerika | USD | 35 | 0.9 | 0.9 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Quito |
+| GQ | Ekvator Ginesi | 🇬🇶 | Afrika | USD | 35 | 1.1 | 1 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Malabo |
+| SV | El Salvador | 🇸🇻 | Amerika | USD | 35 | 0.8 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | San Salvador |
+| ID | Endonezya | 🇮🇩 | Asya | USD | 35 | 0.8 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Cakarta |
+| ER | Eritre | 🇪🇷 | Afrika | USD | 35 | 0.4 | 0.6 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Asmara |
+| AM | Ermenistan | 🇦🇲 | Asya | USD | 35 | 0.8 | 0.8 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Erivan |
+| EE | Estonya | 🇪🇪 | Avrupa | USD | 35 | 2.5 | 1.8 | 0.15 | 0.08 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Tallinn |
+| SZ | Esvatini | 🇸🇿 | Afrika | USD | 35 | 0.7 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Lobamba |
+| ET | Etiyopya | 🇪🇹 | Afrika | USD | 35 | 0.5 | 0.6 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Addis Ababa |
+| FK | Falkland Adaları | 🇫🇰 | Amerika | USD | 35 | 6.5 | 4.2 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Stanley |
+| FO | Faroe Adaları | 🇫🇴 | Avrupa | USD | 35 | 6 | 3.8 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Tórshavn |
+| FJ | Fiji | 🇫🇯 | Okyanusya | USD | 35 | 0.9 | 0.9 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Suva |
+| CI | Fildişi Sahili | 🇨🇮 | Afrika | USD | 35 | 0.6 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Yamoussoukro |
+| PH | Filipinler | 🇵🇭 | Asya | USD | 35 | 0.7 | 0.8 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Baguio |
+| PS | Filistin | 🇵🇸 | Asya | USD | 35 | 0.7 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Gazze |
+| FI | Finlandiya | 🇫🇮 | Avrupa | USD | 35 | 4.6 | 3 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Helsinki |
+| TF | Fransız Güney ve Antarktika Toprakları | 🇹🇫 | Okyanusya | USD | 35 | 6.5 | 4.2 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Fransız Güney ve Antarktika Toprakları |
+| PF | Fransız Polinezyası | 🇵🇫 | Okyanusya | USD | 35 | 2.1 | 1.6 | 0.25 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Papeete |
+| GA | Gabon | 🇬🇦 | Afrika | USD | 35 | 1.1 | 1 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Libreville |
+| GM | Gambiya | 🇬🇲 | Afrika | USD | 35 | 0.5 | 0.6 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Banjul |
+| GH | Gana | 🇬🇭 | Afrika | USD | 35 | 0.6 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Akra |
+| GN | Gine | 🇬🇳 | Afrika | USD | 35 | 0.5 | 0.6 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Konakri |
+| GW | Gine-Bissau | 🇬🇼 | Afrika | USD | 35 | 0.5 | 0.6 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bissau |
+| GD | Grenada | 🇬🇩 | Amerika | USD | 35 | 1.3 | 1.1 | 0.2 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Saint George's |
+| GL | Grönland | 🇬🇱 | Amerika | USD | 35 | 5.1 | 3.3 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Nuuk |
+| GU | Guam | 🇬🇺 | Okyanusya | USD | 35 | 3.5 | 2.4 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Hagåtña |
+| GT | Guatemala | 🇬🇹 | Amerika | USD | 35 | 0.8 | 0.8 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Guatemala |
+| GG | Guernsey | 🇬🇬 | Avrupa | USD | 35 | 5.2 | 3.4 | 0.15 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Guernsey |
+| GY | Guyana | 🇬🇾 | Amerika | USD | 35 | 1 | 0.9 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Georgetown |
+| ZA | Güney Afrika Cumhuriyeti | 🇿🇦 | Afrika | USD | 35 | 0.9 | 0.9 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bloemfontein |
+| GS | Güney Georgia ve Güney Sandwich Adaları | 🇬🇸 | Okyanusya | USD | 35 | 0.4 | 0.6 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Grytviken |
+| SS | Güney Sudan | 🇸🇸 | Afrika | USD | 35 | 0.5 | 0.7 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Cuba |
+| HT | Haiti | 🇭🇹 | Amerika | USD | 35 | 0.5 | 0.7 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Port-au-Prince |
+| HM | Heard Adası ve McDonald Adaları | 🇭🇲 | Okyanusya | USD | 35 | 0.4 | 0.6 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Heard Adası ve McDonald Adaları |
+| IN | Hindistan | 🇮🇳 | Asya | USD | 35 | 0.6 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Yeni Delhi |
+| HN | Honduras | 🇭🇳 | Amerika | USD | 35 | 0.6 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Tegucigalpa |
+| HK | Hong Kong | 🇭🇰 | Asya | USD | 35 | 4.6 | 3 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Hong Kong |
+| HR | Hırvatistan | 🇭🇷 | Avrupa | USD | 35 | 1.7 | 1.3 | 0.25 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Zagreb |
+| IQ | Irak | 🇮🇶 | Asya | USD | 35 | 0.9 | 0.9 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bağdat |
+| JM | Jamaika | 🇯🇲 | Amerika | USD | 35 | 0.9 | 0.9 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kingston |
+| JE | Jersey | 🇯🇪 | Avrupa | USD | 35 | 4.5 | 3 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Jersey |
+| KH | Kamboçya | 🇰🇭 | Asya | USD | 35 | 0.5 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Phnom Penh |
+| CM | Kamerun | 🇨🇲 | Afrika | USD | 35 | 0.5 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Yaoundé |
+| ME | Karadağ | 🇲🇪 | Avrupa | USD | 35 | 1.2 | 1 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Podgorica |
+| KE | Kenya | 🇰🇪 | Afrika | USD | 35 | 0.6 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Nairobi |
+| KI | Kiribati | 🇰🇮 | Okyanusya | USD | 35 | 0.5 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Güney Tarava |
+| CO | Kolombiya | 🇨🇴 | Amerika | USD | 35 | 1 | 0.9 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bogotá |
+| KM | Komorlar | 🇰🇲 | Afrika | USD | 35 | 0.5 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Moroni |
+| CG | Kongo Cumhuriyeti | 🇨🇬 | Afrika | USD | 35 | 0.6 | 0.7 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Brazzaville |
+| XK | Kosova | 🇽🇰 | Avrupa | USD | 35 | 0.8 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kosova |
+| CR | Kosta Rika | 🇨🇷 | Amerika | USD | 35 | 1.5 | 1.2 | 0.30000000000000004 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | San José |
+| KW | Kuveyt | 🇰🇼 | Asya | USD | 35 | 3.2 | 2.2 | 0.15 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Kuveyt |
+| KP | Kuzey Kore | 🇰🇵 | Asya | USD | 35 | 0.5 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Pyongyang |
+| MK | Kuzey Makedonya | 🇲🇰 | Avrupa | USD | 35 | 0.9 | 0.9 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Üsküp |
+| MP | Kuzey Mariana Adaları | 🇲🇵 | Okyanusya | USD | 35 | 2.4 | 1.8 | 0.30000000000000004 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Capitol Hill |
+| CU | Küba | 🇨🇺 | Amerika | USD | 35 | 1.2 | 1 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Havana |
+| CY | Kıbrıs Cumhuriyeti | 🇨🇾 | Asya | USD | 35 | 2.2 | 1.6 | 0.25 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Lefkoşa |
+| KG | Kırgızistan | 🇰🇬 | Asya | USD | 35 | 0.5 | 0.7 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bişkek |
+| LA | Laos | 🇱🇦 | Asya | USD | 35 | 0.6 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Vientiane |
+| LS | Lesotho | 🇱🇸 | Afrika | USD | 35 | 0.5 | 0.7 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Maseru |
+| LV | Letonya | 🇱🇻 | Avrupa | USD | 35 | 2 | 1.5 | 0.25 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Riga |
+| LR | Liberya | 🇱🇷 | Afrika | USD | 35 | 0.5 | 0.6 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Monrovia |
+| LY | Libya | 🇱🇾 | Afrika | USD | 35 | 1.1 | 1 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Trablus |
+| LI | Lihtenştayn | 🇱🇮 | Avrupa | USD | 35 | 6.5 | 4.2 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Vaduz |
+| LT | Litvanya | 🇱🇹 | Avrupa | USD | 35 | 2.1 | 1.6 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Vilnius |
+| LB | Lübnan | 🇱🇧 | Asya | USD | 35 | 1.1 | 1 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Beyrut |
+| LU | Lüksemburg | 🇱🇺 | Avrupa | USD | 35 | 6.5 | 4.2 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Lüksemburg |
+| HU | Macaristan | 🇭🇺 | Avrupa | USD | 35 | 1.9 | 1.4 | 0.2 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Budapeşte |
+| MG | Madagaskar | 🇲🇬 | Afrika | USD | 35 | 0.4 | 0.6 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Antananarivo |
+| MO | Makao | 🇲🇴 | Asya | USD | 35 | 6.5 | 4.2 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Makao |
+| MW | Malavi | 🇲🇼 | Afrika | USD | 35 | 0.4 | 0.6 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Lilongwe |
+| MV | Maldivler | 🇲🇻 | Okyanusya | USD | 35 | 1.3 | 1.1 | 0.2 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Malé |
+| MY | Malezya | 🇲🇾 | Asya | USD | 35 | 1.4 | 1.2 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Putrajaya |
+| ML | Mali | 🇲🇱 | Afrika | USD | 35 | 0.5 | 0.6 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bamako |
+| MT | Malta | 🇲🇹 | Avrupa | USD | 35 | 3 | 2.1 | 0.30000000000000004 | 0.08 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Valletta |
+| IM | Man Adası | 🇮🇲 | Avrupa | USD | 35 | 6.5 | 4.2 | 0.15 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Douglas |
+| MH | Marshall Adaları | 🇲🇭 | Okyanusya | USD | 35 | 0.7 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Majuro |
+| MU | Mauritius | 🇲🇺 | Okyanusya | USD | 35 | 1.4 | 1.2 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Port Louis |
+| FM | Mikronezya | 🇫🇲 | Okyanusya | USD | 35 | 0.7 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Palikir |
+| MD | Moldova | 🇲🇩 | Avrupa | USD | 35 | 0.8 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kişinev |
+| MC | Monako | 🇲🇨 | Avrupa | USD | 35 | 6.5 | 4.2 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Monako |
+| MS | Montserrat | 🇲🇸 | Amerika | USD | 35 | 1.2 | 1.1 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Montserrat |
+| MR | Moritanya | 🇲🇷 | Afrika | USD | 35 | 0.5 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Nuakşot |
+| MZ | Mozambik | 🇲🇿 | Afrika | USD | 35 | 0.4 | 0.6 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Maputo |
+| MN | Moğolistan | 🇲🇳 | Asya | USD | 35 | 0.8 | 0.8 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Ulan Batur |
+| MM | Myanmar | 🇲🇲 | Asya | USD | 35 | 0.5 | 0.7 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Naypyidaw |
+| NA | Namibya | 🇳🇦 | Afrika | USD | 35 | 0.8 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Windhoek |
+| NR | Nauru | 🇳🇷 | Okyanusya | USD | 35 | 1.2 | 1.1 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Nauru |
+| NP | Nepal | 🇳🇵 | Asya | USD | 35 | 0.5 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Katmandu |
+| NE | Nijer | 🇳🇪 | Afrika | USD | 35 | 0.4 | 0.6 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Niamey |
+| NG | Nijerya | 🇳🇬 | Afrika | USD | 35 | 0.6 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Abuja |
+| NI | Nikaragua | 🇳🇮 | Amerika | USD | 35 | 0.6 | 0.7 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Managua |
+| NU | Niue | 🇳🇺 | Okyanusya | USD | 35 | 0.9 | 0.9 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Niue |
+| NF | Norfolk Adası | 🇳🇫 | Okyanusya | USD | 35 | 1.7 | 1.3 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Norfolk Adası |
+| NO | Norveç | 🇳🇴 | Avrupa | USD | 35 | 6.5 | 4.2 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Oslo |
+| CF | Orta Afrika Cumhuriyeti | 🇨🇫 | Afrika | USD | 35 | 0.4 | 0.6 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bangui |
+| PK | Pakistan | 🇵🇰 | Asya | USD | 35 | 0.5 | 0.7 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | İslamabad |
+| PW | Palau | 🇵🇼 | Okyanusya | USD | 35 | 1.7 | 1.3 | 0.30000000000000004 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Melekeok |
+| PA | Panama | 🇵🇦 | Amerika | USD | 35 | 1.8 | 1.4 | 0.2 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Panama |
+| PG | Papua Yeni Gine | 🇵🇬 | Okyanusya | USD | 35 | 0.6 | 0.7 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Port Moresby |
+| PY | Paraguay | 🇵🇾 | Amerika | USD | 35 | 0.9 | 0.9 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Asunción |
+| PE | Peru | 🇵🇪 | Amerika | USD | 35 | 1 | 0.9 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Lima |
+| PN | Pitcairn Adaları | 🇵🇳 | Okyanusya | USD | 35 | 0.4 | 0.6 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Pitcairn Adaları |
+| PT | Portekiz | 🇵🇹 | Avrupa | USD | 35 | 2.4 | 1.8 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Lizbon |
+| PR | Porto Riko | 🇵🇷 | Amerika | USD | 35 | 3.3 | 2.2 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | San Juan |
+| RW | Ruanda | 🇷🇼 | Afrika | USD | 35 | 0.5 | 0.6 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kigali |
+| RU | Rusya | 🇷🇺 | Avrupa | USD | 35 | 1.4 | 1.2 | 0.30000000000000004 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Moskova |
+| BL | Saint Barthélemy | 🇧🇱 | Amerika | USD | 35 | 2.6 | 1.9 | 0.25 | 0.08 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Saint Barthélemy |
+| SH | Saint Helena | 🇸🇭 | Okyanusya | USD | 35 | 1 | 0.9 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Saint Helena |
+| KN | Saint Kitts ve Nevis | 🇰🇳 | Amerika | USD | 35 | 2.1 | 1.6 | 0.30000000000000004 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Basseterre |
+| LC | Saint Lucia | 🇱🇨 | Amerika | USD | 35 | 1.4 | 1.2 | 0.30000000000000004 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Castries |
+| MF | Saint Martin | 🇲🇫 | Amerika | USD | 35 | 1.7 | 1.3 | 0.2 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Saint Martin |
+| PM | Saint Pierre ve Miquelon | 🇵🇲 | Amerika | USD | 35 | 3.5 | 2.4 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Saint Pierre ve Miquelon |
+| VC | Saint Vincent ve Grenadinler | 🇻🇨 | Amerika | USD | 35 | 1 | 1 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kingstown |
+| WS | Samoa | 🇼🇸 | Okyanusya | USD | 35 | 0.8 | 0.8 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Apia |
+| SM | San Marino | 🇸🇲 | Avrupa | USD | 35 | 4.7 | 3 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | San Marino |
+| SN | Senegal | 🇸🇳 | Afrika | USD | 35 | 0.5 | 0.7 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Dakar |
+| SC | Seyşeller | 🇸🇨 | Okyanusya | USD | 35 | 1.9 | 1.5 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Victoria |
+| SL | Sierra Leone | 🇸🇱 | Afrika | USD | 35 | 0.4 | 0.6 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Freetown |
+| SG | Singapur | 🇸🇬 | Asya | USD | 35 | 6.1 | 3.9 | 0.15 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Singapur |
+| SX | Sint Maarten | 🇸🇽 | Amerika | USD | 35 | 2.9 | 2.1 | 0.2 | 0.08 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Sint Maarten |
+| SK | Slovakya | 🇸🇰 | Avrupa | USD | 35 | 2.1 | 1.6 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bratislava |
+| SI | Slovenya | 🇸🇮 | Avrupa | USD | 35 | 2.7 | 1.9 | 0.25 | 0.08 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Ljubljana |
+| SB | Solomon Adaları | 🇸🇧 | Okyanusya | USD | 35 | 0.6 | 0.7 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Honiara |
+| SO | Somali | 🇸🇴 | Afrika | USD | 35 | 0.4 | 0.6 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Mogadişu |
+| LK | Sri Lanka | 🇱🇰 | Asya | USD | 35 | 0.7 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Sri Jayawardenapura-Kotte |
+| SD | Sudan | 🇸🇩 | Afrika | USD | 35 | 0.5 | 0.6 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Hartum |
+| SR | Surinam | 🇸🇷 | Amerika | USD | 35 | 1 | 0.9 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Paramaribo |
+| SY | Suriye | 🇸🇾 | Asya | USD | 35 | 0.9 | 0.9 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Şam |
+| ST | São Tomé ve Príncipe | 🇸🇹 | Afrika | USD | 35 | 0.6 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | São Tomé |
+| RS | Sırbistan | 🇷🇸 | Avrupa | USD | 35 | 1 | 1 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Belgrad |
+| TJ | Tacikistan | 🇹🇯 | Asya | USD | 35 | 0.5 | 0.6 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Duşanbe |
+| TZ | Tanzanya | 🇹🇿 | Afrika | USD | 35 | 0.5 | 0.7 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Dodoma |
+| TH | Tayland | 🇹🇭 | Asya | USD | 35 | 1.1 | 1 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Bangkok |
+| TG | Togo | 🇹🇬 | Afrika | USD | 35 | 0.5 | 0.6 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Lomé |
+| TO | Tonga | 🇹🇴 | Okyanusya | USD | 35 | 0.8 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Nuku'alofa |
+| TT | Trinidad ve Tobago | 🇹🇹 | Amerika | USD | 35 | 1.9 | 1.5 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Port of Spain |
+| TN | Tunus | 🇹🇳 | Afrika | USD | 35 | 0.7 | 0.8 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Tunus |
+| TC | Turks ve Caicos Adaları | 🇹🇨 | Amerika | USD | 35 | 3.1 | 2.2 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Cockburn Town |
+| TV | Tuvalu | 🇹🇻 | Okyanusya | USD | 35 | 0.8 | 0.8 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Funafuti |
+| TM | Türkmenistan | 🇹🇲 | Asya | USD | 35 | 1 | 0.9 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Aşkabat |
+| UG | Uganda | 🇺🇬 | Afrika | USD | 35 | 0.5 | 0.6 | 0.25 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kampala |
+| UA | Ukrayna | 🇺🇦 | Avrupa | USD | 35 | 0.7 | 0.8 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Kiev |
+| OM | Umman | 🇴🇲 | Asya | USD | 35 | 1.7 | 1.4 | 0.25 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Maskat |
+| UM | United States Minor Outlying Islands | 🇺🇲 | Amerika | USD | 35 | 0.4 | 0.6 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | United States Minor Outlying Islands |
+| UY | Uruguay | 🇺🇾 | Amerika | USD | 35 | 1.8 | 1.4 | 0.15 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Montevideo |
+| VU | Vanuatu | 🇻🇺 | Okyanusya | USD | 35 | 0.7 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Port Vila |
+| VA | Vatikan | 🇻🇦 | Avrupa | USD | 35 | 0.4 | 0.6 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Vatikan |
+| VE | Venezuela | 🇻🇪 | Amerika | USD | 35 | 1.9 | 1.4 | 0.30000000000000004 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Caracas |
+| VN | Vietnam | 🇻🇳 | Asya | USD | 35 | 0.6 | 0.7 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Hanoi |
+| WF | Wallis ve Futuna Adaları | 🇼🇫 | Okyanusya | USD | 35 | 0.9 | 0.9 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Wallis ve Futuna Adaları |
+| YE | Yemen | 🇾🇪 | Asya | USD | 35 | 0.5 | 0.6 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | San'a |
+| NC | Yeni Kaledonya | 🇳🇨 | Okyanusya | USD | 35 | 3.7 | 2.5 | 0.2 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Nouméa |
+| NZ | Yeni Zelanda | 🇳🇿 | Okyanusya | USD | 35 | 4.1 | 2.7 | 0.15 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Wellington |
+| CV | Yeşil Burun Adaları | 🇨🇻 | Afrika | USD | 35 | 0.7 | 0.8 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Praia |
+| ZM | Zambiya | 🇿🇲 | Afrika | USD | 35 | 0.5 | 0.7 | 0.30000000000000004 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Lusaka |
+| ZW | Zimbabve | 🇿🇼 | Afrika | USD | 35 | 0.5 | 0.7 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Harare |
+| AX | Åland | 🇦🇽 | Avrupa | USD | 35 | 4.9 | 3.2 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Mariehamn |
+| TD | Çad | 🇹🇩 | Afrika | USD | 35 | 0.5 | 0.6 | 0.15 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | N'Djamena |
+| CZ | Çek Cumhuriyeti | 🇨🇿 | Avrupa | USD | 35 | 2.4 | 1.8 | 0.30000000000000004 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Prag |
+| TW | Çin Cumhuriyeti | 🇹🇼 | Asya | USD | 35 | 4.6 | 3 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Taipei |
+| JO | Ürdün | 🇯🇴 | Asya | USD | 35 | 0.8 | 0.8 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Amman |
+| IR | İran | 🇮🇷 | Asya | USD | 35 | 0.9 | 0.9 | 0.2 | 0.12 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Tahran |
+| IE | İrlanda | 🇮🇪 | Avrupa | USD | 35 | 6.5 | 4.2 | 0.15 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Dublin |
+| IL | İsrail | 🇮🇱 | Asya | USD | 35 | 4.2 | 2.8 | 0.30000000000000004 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Kudüs |
+| SE | İsveç | 🇸🇪 | Avrupa | USD | 35 | 4.9 | 3.2 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Stockholm |
+| IS | İzlanda | 🇮🇸 | Avrupa | USD | 35 | 6.2 | 3.9 | 0.25 | 0.05 | 3 | `{"deliveredProjects":3,"reputation":70,"fee":6000000000}` | Reykjavík |
+| CL | Şili | 🇨🇱 | Amerika | USD | 35 | 1.7 | 1.3 | 0.2 | 0.08 | 2 | `{"deliveredProjects":2,"reputation":60,"fee":2500000000}` | Valparaíso |
 
 ### CITIES — Şehirler (110)
 
@@ -2823,6 +3037,214 @@ Toplam 119 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=b
 | tokyo | JP | Tokyo | JPY | tokyo-v1 |
 | seul | KR | Seul | KRW | seul-v1 |
 | sidney | AU | Sidney | AUD | sidney-v1 |
+| wc-vi | VI | ABD Virjin Adaları (Christiansted) | USD | christia-v1 |
+| wc-af | AF | Afganistan (Kâbil) | USD | kabil-v1 |
+| wc-as | AS | Amerikan Samoası (Pago Pago) | USD | pagopago-v1 |
+| wc-ad | AD | Andorra (Andorra la Vella) | USD | andorral-v1 |
+| wc-ao | AO | Angola (Luanda) | USD | luanda-v1 |
+| wc-ai | AI | Anguilla (Anguilla) | USD | anguilla-v1 |
+| wc-ag | AG | Antigua ve Barbuda (St. John's) | USD | stjohns-v1 |
+| wc-ar | AR | Arjantin (Buenos Aires) | USD | buenosai-v1 |
+| wc-al | AL | Arnavutluk (Tiran) | USD | tiran-v1 |
+| wc-aw | AW | Aruba (Oranjestad) | USD | oranjest-v1 |
+| wc-bs | BS | Bahamalar (Nassau) | USD | nassau-v1 |
+| wc-bh | BH | Bahreyn (Manama) | USD | manama-v1 |
+| wc-bd | BD | Bangladeş (Dakka) | USD | dakka-v1 |
+| wc-bb | BB | Barbados (Bridgetown) | USD | bridgeto-v1 |
+| wc-eh | EH | Batı Sahra (Bir Lehlu) | USD | birlehlu-v1 |
+| wc-bz | BZ | Belize (Belmopán) | USD | belmopan-v1 |
+| wc-be | BE | Belçika (Brüksel) | USD | bruksel-v1 |
+| wc-bj | BJ | Benin (Porto-Novo) | USD | portonov-v1 |
+| wc-bm | BM | Bermuda (Hamilton) | USD | hamilton-v1 |
+| wc-by | BY | Beyaz Rusya (Minsk) | USD | minsk-v1 |
+| wc-bt | BT | Bhutan (Thimphu) | USD | thimphu-v1 |
+| wc-bo | BO | Bolivya (Sucre) | USD | sucre-v1 |
+| wc-ba | BA | Bosna-Hersek (Saraybosna) | USD | saraybos-v1 |
+| wc-bw | BW | Botsvana (Gaborone) | USD | gaborone-v1 |
+| wc-io | IO | Britanya Hint Okyanusu Toprakları (Britanya Hint Okyanusu Toprakları) | USD | britanya-v1 |
+| wc-vg | VG | Britanya Virjin Adaları (Britanya Virjin Adaları) | USD | britanya-v1 |
+| wc-bn | BN | Brunei (Bandar Seri Begavan) | USD | bandarse-v1 |
+| wc-bf | BF | Burkina Faso (Ouagadougou) | USD | ouagadou-v1 |
+| wc-bi | BI | Burundi (Bujumbura) | USD | bujumbur-v1 |
+| wc-ky | KY | Cayman Adaları (George Town) | USD | georgeto-v1 |
+| wc-gi | GI | Cebelitarık (Cebelitarık) | USD | cebelita-v1 |
+| wc-dz | DZ | Cezayir (Cezayir) | USD | cezayir-v1 |
+| wc-dj | DJ | Cibuti (Cibuti) | USD | cibuti-v1 |
+| wc-ck | CK | Cook Adaları (Avarua) | USD | avarua-v1 |
+| wc-cw | CW | Curaçao (Willemstad) | USD | willemst-v1 |
+| wc-dk | DK | Danimarka (Kopenhag) | USD | kopenhag-v1 |
+| wc-cd | CD | Demokratik Kongo Cumhuriyeti (Kinşasa) | USD | kinsasa-v1 |
+| wc-do | DO | Dominik Cumhuriyeti (Santo Domingo) | USD | santodom-v1 |
+| wc-dm | DM | Dominika (Roseau) | USD | roseau-v1 |
+| wc-tl | TL | Doğu Timor (Dili) | USD | dili-v1 |
+| wc-ec | EC | Ekvador (Quito) | USD | quito-v1 |
+| wc-gq | GQ | Ekvator Ginesi (Malabo) | USD | malabo-v1 |
+| wc-sv | SV | El Salvador (San Salvador) | USD | sansalva-v1 |
+| wc-id | ID | Endonezya (Cakarta) | USD | cakarta-v1 |
+| wc-er | ER | Eritre (Asmara) | USD | asmara-v1 |
+| wc-am | AM | Ermenistan (Erivan) | USD | erivan-v1 |
+| wc-ee | EE | Estonya (Tallinn) | USD | tallinn-v1 |
+| wc-sz | SZ | Esvatini (Lobamba) | USD | lobamba-v1 |
+| wc-et | ET | Etiyopya (Addis Ababa) | USD | addisaba-v1 |
+| wc-fk | FK | Falkland Adaları (Stanley) | USD | stanley-v1 |
+| wc-fo | FO | Faroe Adaları (Tórshavn) | USD | torshavn-v1 |
+| wc-fj | FJ | Fiji (Suva) | USD | suva-v1 |
+| wc-ci | CI | Fildişi Sahili (Yamoussoukro) | USD | yamousso-v1 |
+| wc-ph | PH | Filipinler (Baguio) | USD | baguio-v1 |
+| wc-ps | PS | Filistin (Gazze) | USD | gazze-v1 |
+| wc-fi | FI | Finlandiya (Helsinki) | USD | helsinki-v1 |
+| wc-tf | TF | Fransız Güney ve Antarktika Toprakları (Fransız Güney ve Antarktika Toprakları) | USD | fransizg-v1 |
+| wc-pf | PF | Fransız Polinezyası (Papeete) | USD | papeete-v1 |
+| wc-ga | GA | Gabon (Libreville) | USD | librevil-v1 |
+| wc-gm | GM | Gambiya (Banjul) | USD | banjul-v1 |
+| wc-gh | GH | Gana (Akra) | USD | akra-v1 |
+| wc-gn | GN | Gine (Konakri) | USD | konakri-v1 |
+| wc-gw | GW | Gine-Bissau (Bissau) | USD | bissau-v1 |
+| wc-gd | GD | Grenada (Saint George's) | USD | saintgeo-v1 |
+| wc-gl | GL | Grönland (Nuuk) | USD | nuuk-v1 |
+| wc-gu | GU | Guam (Hagåtña) | USD | hagatna-v1 |
+| wc-gt | GT | Guatemala (Guatemala) | USD | guatemal-v1 |
+| wc-gg | GG | Guernsey (Guernsey) | USD | guernsey-v1 |
+| wc-gy | GY | Guyana (Georgetown) | USD | georgeto-v1 |
+| wc-za | ZA | Güney Afrika Cumhuriyeti (Bloemfontein) | USD | bloemfon-v1 |
+| wc-gs | GS | Güney Georgia ve Güney Sandwich Adaları (Grytviken) | USD | grytvike-v1 |
+| wc-ss | SS | Güney Sudan (Cuba) | USD | cuba-v1 |
+| wc-ht | HT | Haiti (Port-au-Prince) | USD | portaupr-v1 |
+| wc-hm | HM | Heard Adası ve McDonald Adaları (Heard Adası ve McDonald Adaları) | USD | heardada-v1 |
+| wc-in | IN | Hindistan (Yeni Delhi) | USD | yenidelh-v1 |
+| wc-hn | HN | Honduras (Tegucigalpa) | USD | teguciga-v1 |
+| wc-hk | HK | Hong Kong (Hong Kong) | USD | hongkong-v1 |
+| wc-hr | HR | Hırvatistan (Zagreb) | USD | zagreb-v1 |
+| wc-iq | IQ | Irak (Bağdat) | USD | bagdat-v1 |
+| wc-jm | JM | Jamaika (Kingston) | USD | kingston-v1 |
+| wc-je | JE | Jersey (Jersey) | USD | jersey-v1 |
+| wc-kh | KH | Kamboçya (Phnom Penh) | USD | phnompen-v1 |
+| wc-cm | CM | Kamerun (Yaoundé) | USD | yaounde-v1 |
+| wc-me | ME | Karadağ (Podgorica) | USD | podgoric-v1 |
+| wc-ke | KE | Kenya (Nairobi) | USD | nairobi-v1 |
+| wc-ki | KI | Kiribati (Güney Tarava) | USD | guneytar-v1 |
+| wc-co | CO | Kolombiya (Bogotá) | USD | bogota-v1 |
+| wc-km | KM | Komorlar (Moroni) | USD | moroni-v1 |
+| wc-cg | CG | Kongo Cumhuriyeti (Brazzaville) | USD | brazzavi-v1 |
+| wc-xk | XK | Kosova (Kosova) | USD | kosova-v1 |
+| wc-cr | CR | Kosta Rika (San José) | USD | sanjose-v1 |
+| wc-kw | KW | Kuveyt (Kuveyt) | USD | kuveyt-v1 |
+| wc-kp | KP | Kuzey Kore (Pyongyang) | USD | pyongyan-v1 |
+| wc-mk | MK | Kuzey Makedonya (Üsküp) | USD | uskup-v1 |
+| wc-mp | MP | Kuzey Mariana Adaları (Capitol Hill) | USD | capitolh-v1 |
+| wc-cu | CU | Küba (Havana) | USD | havana-v1 |
+| wc-cy | CY | Kıbrıs Cumhuriyeti (Lefkoşa) | USD | lefkosa-v1 |
+| wc-kg | KG | Kırgızistan (Bişkek) | USD | biskek-v1 |
+| wc-la | LA | Laos (Vientiane) | USD | vientian-v1 |
+| wc-ls | LS | Lesotho (Maseru) | USD | maseru-v1 |
+| wc-lv | LV | Letonya (Riga) | USD | riga-v1 |
+| wc-lr | LR | Liberya (Monrovia) | USD | monrovia-v1 |
+| wc-ly | LY | Libya (Trablus) | USD | trablus-v1 |
+| wc-li | LI | Lihtenştayn (Vaduz) | USD | vaduz-v1 |
+| wc-lt | LT | Litvanya (Vilnius) | USD | vilnius-v1 |
+| wc-lb | LB | Lübnan (Beyrut) | USD | beyrut-v1 |
+| wc-lu | LU | Lüksemburg (Lüksemburg) | USD | luksembu-v1 |
+| wc-hu | HU | Macaristan (Budapeşte) | USD | budapest-v1 |
+| wc-mg | MG | Madagaskar (Antananarivo) | USD | antanana-v1 |
+| wc-mo | MO | Makao (Makao) | USD | makao-v1 |
+| wc-mw | MW | Malavi (Lilongwe) | USD | lilongwe-v1 |
+| wc-mv | MV | Maldivler (Malé) | USD | male-v1 |
+| wc-my | MY | Malezya (Putrajaya) | USD | putrajay-v1 |
+| wc-ml | ML | Mali (Bamako) | USD | bamako-v1 |
+| wc-mt | MT | Malta (Valletta) | USD | valletta-v1 |
+| wc-im | IM | Man Adası (Douglas) | USD | douglas-v1 |
+| wc-mh | MH | Marshall Adaları (Majuro) | USD | majuro-v1 |
+| wc-mu | MU | Mauritius (Port Louis) | USD | portloui-v1 |
+| wc-fm | FM | Mikronezya (Palikir) | USD | palikir-v1 |
+| wc-md | MD | Moldova (Kişinev) | USD | kisinev-v1 |
+| wc-mc | MC | Monako (Monako) | USD | monako-v1 |
+| wc-ms | MS | Montserrat (Montserrat) | USD | montserr-v1 |
+| wc-mr | MR | Moritanya (Nuakşot) | USD | nuaksot-v1 |
+| wc-mz | MZ | Mozambik (Maputo) | USD | maputo-v1 |
+| wc-mn | MN | Moğolistan (Ulan Batur) | USD | ulanbatu-v1 |
+| wc-mm | MM | Myanmar (Naypyidaw) | USD | naypyida-v1 |
+| wc-na | NA | Namibya (Windhoek) | USD | windhoek-v1 |
+| wc-nr | NR | Nauru (Nauru) | USD | nauru-v1 |
+| wc-np | NP | Nepal (Katmandu) | USD | katmandu-v1 |
+| wc-ne | NE | Nijer (Niamey) | USD | niamey-v1 |
+| wc-ng | NG | Nijerya (Abuja) | USD | abuja-v1 |
+| wc-ni | NI | Nikaragua (Managua) | USD | managua-v1 |
+| wc-nu | NU | Niue (Niue) | USD | niue-v1 |
+| wc-nf | NF | Norfolk Adası (Norfolk Adası) | USD | norfolka-v1 |
+| wc-no | NO | Norveç (Oslo) | USD | oslo-v1 |
+| wc-cf | CF | Orta Afrika Cumhuriyeti (Bangui) | USD | bangui-v1 |
+| wc-pk | PK | Pakistan (İslamabad) | USD | islamaba-v1 |
+| wc-pw | PW | Palau (Melekeok) | USD | melekeok-v1 |
+| wc-pa | PA | Panama (Panama) | USD | panama-v1 |
+| wc-pg | PG | Papua Yeni Gine (Port Moresby) | USD | portmore-v1 |
+| wc-py | PY | Paraguay (Asunción) | USD | asuncion-v1 |
+| wc-pe | PE | Peru (Lima) | USD | lima-v1 |
+| wc-pn | PN | Pitcairn Adaları (Pitcairn Adaları) | USD | pitcairn-v1 |
+| wc-pt | PT | Portekiz (Lizbon) | USD | lizbon-v1 |
+| wc-pr | PR | Porto Riko (San Juan) | USD | sanjuan-v1 |
+| wc-rw | RW | Ruanda (Kigali) | USD | kigali-v1 |
+| wc-ru | RU | Rusya (Moskova) | USD | moskova-v1 |
+| wc-bl | BL | Saint Barthélemy (Saint Barthélemy) | USD | saintbar-v1 |
+| wc-sh | SH | Saint Helena (Saint Helena) | USD | sainthel-v1 |
+| wc-kn | KN | Saint Kitts ve Nevis (Basseterre) | USD | basseter-v1 |
+| wc-lc | LC | Saint Lucia (Castries) | USD | castries-v1 |
+| wc-mf | MF | Saint Martin (Saint Martin) | USD | saintmar-v1 |
+| wc-pm | PM | Saint Pierre ve Miquelon (Saint Pierre ve Miquelon) | USD | saintpie-v1 |
+| wc-vc | VC | Saint Vincent ve Grenadinler (Kingstown) | USD | kingstow-v1 |
+| wc-ws | WS | Samoa (Apia) | USD | apia-v1 |
+| wc-sm | SM | San Marino (San Marino) | USD | sanmarin-v1 |
+| wc-sn | SN | Senegal (Dakar) | USD | dakar-v1 |
+| wc-sc | SC | Seyşeller (Victoria) | USD | victoria-v1 |
+| wc-sl | SL | Sierra Leone (Freetown) | USD | freetown-v1 |
+| wc-sg | SG | Singapur (Singapur) | USD | singapur-v1 |
+| wc-sx | SX | Sint Maarten (Sint Maarten) | USD | sintmaar-v1 |
+| wc-sk | SK | Slovakya (Bratislava) | USD | bratisla-v1 |
+| wc-si | SI | Slovenya (Ljubljana) | USD | ljubljan-v1 |
+| wc-sb | SB | Solomon Adaları (Honiara) | USD | honiara-v1 |
+| wc-so | SO | Somali (Mogadişu) | USD | mogadisu-v1 |
+| wc-lk | LK | Sri Lanka (Sri Jayawardenapura-Kotte) | USD | srijayaw-v1 |
+| wc-sd | SD | Sudan (Hartum) | USD | hartum-v1 |
+| wc-sr | SR | Surinam (Paramaribo) | USD | paramari-v1 |
+| wc-sy | SY | Suriye (Şam) | USD | sam-v1 |
+| wc-st | ST | São Tomé ve Príncipe (São Tomé) | USD | saotome-v1 |
+| wc-rs | RS | Sırbistan (Belgrad) | USD | belgrad-v1 |
+| wc-tj | TJ | Tacikistan (Duşanbe) | USD | dusanbe-v1 |
+| wc-tz | TZ | Tanzanya (Dodoma) | USD | dodoma-v1 |
+| wc-th | TH | Tayland (Bangkok) | USD | bangkok-v1 |
+| wc-tg | TG | Togo (Lomé) | USD | lome-v1 |
+| wc-to | TO | Tonga (Nuku'alofa) | USD | nukualof-v1 |
+| wc-tt | TT | Trinidad ve Tobago (Port of Spain) | USD | portofsp-v1 |
+| wc-tn | TN | Tunus (Tunus) | USD | tunus-v1 |
+| wc-tc | TC | Turks ve Caicos Adaları (Cockburn Town) | USD | cockburn-v1 |
+| wc-tv | TV | Tuvalu (Funafuti) | USD | funafuti-v1 |
+| wc-tm | TM | Türkmenistan (Aşkabat) | USD | askabat-v1 |
+| wc-ug | UG | Uganda (Kampala) | USD | kampala-v1 |
+| wc-ua | UA | Ukrayna (Kiev) | USD | kiev-v1 |
+| wc-om | OM | Umman (Maskat) | USD | maskat-v1 |
+| wc-um | UM | United States Minor Outlying Islands (United States Minor Outlying Islands) | USD | unitedst-v1 |
+| wc-uy | UY | Uruguay (Montevideo) | USD | montevid-v1 |
+| wc-vu | VU | Vanuatu (Port Vila) | USD | portvila-v1 |
+| wc-va | VA | Vatikan (Vatikan) | USD | vatikan-v1 |
+| wc-ve | VE | Venezuela (Caracas) | USD | caracas-v1 |
+| wc-vn | VN | Vietnam (Hanoi) | USD | hanoi-v1 |
+| wc-wf | WF | Wallis ve Futuna Adaları (Wallis ve Futuna Adaları) | USD | wallisve-v1 |
+| wc-ye | YE | Yemen (San'a) | USD | sana-v1 |
+| wc-nc | NC | Yeni Kaledonya (Nouméa) | USD | noumea-v1 |
+| wc-nz | NZ | Yeni Zelanda (Wellington) | USD | wellingt-v1 |
+| wc-cv | CV | Yeşil Burun Adaları (Praia) | USD | praia-v1 |
+| wc-zm | ZM | Zambiya (Lusaka) | USD | lusaka-v1 |
+| wc-zw | ZW | Zimbabve (Harare) | USD | harare-v1 |
+| wc-ax | AX | Åland (Mariehamn) | USD | marieham-v1 |
+| wc-td | TD | Çad (N'Djamena) | USD | ndjamena-v1 |
+| wc-cz | CZ | Çek Cumhuriyeti (Prag) | USD | prag-v1 |
+| wc-tw | TW | Çin Cumhuriyeti (Taipei) | USD | taipei-v1 |
+| wc-jo | JO | Ürdün (Amman) | USD | amman-v1 |
+| wc-ir | IR | İran (Tahran) | USD | tahran-v1 |
+| wc-ie | IE | İrlanda (Dublin) | USD | dublin-v1 |
+| wc-il | IL | İsrail (Kudüs) | USD | kudus-v1 |
+| wc-se | SE | İsveç (Stockholm) | USD | stockhol-v1 |
+| wc-is | IS | İzlanda (Reykjavík) | USD | reykjavi-v1 |
+| wc-cl | CL | Şili (Valparaíso) | USD | valparai-v1 |
 | tr01 | TR | Adana | TRY | il-1-v1 |
 | tr02 | TR | Adıyaman | TRY | il-2-v1 |
 | tr03 | TR | Afyonkarahisar | TRY | il-3-v1 |
@@ -3756,7 +4178,7 @@ Lisans gereken sektörler: veteriner-klinigi → veteriner, eczane → eczaci, p
 
 ## 11. Görev defteri özeti
 
-Toplam **1628 görev**, 191 bölüm. Toplam ödül 1.916.316.000 ₺. Bir görev `after` ile önceki göreve bağlıysa sırayla açılır. İlerleme sunucuda `metric` değerinden hesaplanır (apps/api/src/quests.ts).
+Toplam **1836 görev**, 192 bölüm. Toplam ödül 3.948.816.000 ₺. Bir görev `after` ile önceki göreve bağlıysa sırayla açılır. İlerleme sunucuda `metric` değerinden hesaplanır (apps/api/src/quests.ts).
 
 | bölüm | görev | toplam ödül |
 |---|---|---|
@@ -3812,6 +4234,7 @@ Toplam **1628 görev**, 191 bölüm. Toplam ödül 1.916.316.000 ₺. Bir görev
 | Ülke: 🇯🇵 Japonya | 7 | 31.260.000 ₺ |
 | Ülke: 🇰🇷 Güney Kore | 7 | 30.120.000 ₺ |
 | Ülke: 🇦🇺 Avustralya | 7 | 33.080.000 ₺ |
+| Dünya şubeleri | 208 | 2.032.500.000 ₺ |
 | Arazi ve tarım | 15 | 11.750.000 ₺ |
 | Meslekler ve sokak dostları | 24 | 50.800.000 ₺ |
 | Hasat ustalığı | 52 | 32.200.000 ₺ |
@@ -3952,7 +4375,7 @@ Toplam **1628 görev**, 191 bölüm. Toplam ödül 1.916.316.000 ₺. Bir görev
 | Kariyer: Danışman satışı | 6 | 9.550.000 ₺ |
 | Kariyer: Lig ödülü | 4 | 5.700.000 ₺ |
 
-Kullanılan ölçütler (metric, iki noktadan önceki kök → görev sayısı): `proj` 267, `fac` 192, `prod` 192, `lvl` 192, `landc` 81, `facd` 65, `research` 60, `faccat` 60, `projc` 60, `tender` 60, `src` 57, `harvest` 52, `facc` 30, `rep` 30, `branch` 29, `delivered` 15, `unitsSold` 15, `design` 14, `netWorthMn` 13, `facilities` 11, `reputation` 11, `branches` 10, `tendersWon` 9, `loginDays` 8, `diploma` 8, `parcelsBought` 7, `employees` 7, `autoSold` 7, `researchTotal` 7, `missionsClaimed` 7, `rented` 6, `friends` 6, `messagesSent` 6, `app` 4, `strayStations` 4, `strayAnimals` 4, `landAgri` 3, `diplomas` 3, `strayTreats` 3, `projects` 2, `harvests` 2, `marketActions` 1, `producedTotal` 1, `ownParcelFacility` 1, `tendersDone` 1, `foreignDelivered` 1, `leagueSeen` 1, `harvestsBahce` 1, `examTries` 1, `strayFeeds` 1
+Kullanılan ölçütler (metric, iki noktadan önceki kök → görev sayısı): `proj` 267, `branch` 237, `fac` 192, `prod` 192, `lvl` 192, `landc` 81, `facd` 65, `research` 60, `faccat` 60, `projc` 60, `tender` 60, `src` 57, `harvest` 52, `facc` 30, `rep` 30, `delivered` 15, `unitsSold` 15, `design` 14, `netWorthMn` 13, `facilities` 11, `reputation` 11, `branches` 10, `tendersWon` 9, `loginDays` 8, `diploma` 8, `parcelsBought` 7, `employees` 7, `autoSold` 7, `researchTotal` 7, `missionsClaimed` 7, `rented` 6, `friends` 6, `messagesSent` 6, `app` 4, `strayStations` 4, `strayAnimals` 4, `landAgri` 3, `diplomas` 3, `strayTreats` 3, `projects` 2, `harvests` 2, `marketActions` 1, `producedTotal` 1, `ownParcelFacility` 1, `tendersDone` 1, `foreignDelivered` 1, `leagueSeen` 1, `harvestsBahce` 1, `examTries` 1, `strayFeeds` 1
 
 ### Bölüm: Eğitim (tam liste)
 
@@ -4629,7 +5052,7 @@ Açtığı işletmeler: — · Avantaj: Tarla ve bahçe hasadın %10 artar.
 
 ## 13. Testler
 
-vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (84):
+vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (88):
 
 - AUTH-01 kayıt, tekrar kayıt, hatalı giriş, oturum
 - CSRF başlığı olmadan durum değiştiren istek reddedilir
@@ -4715,10 +5138,14 @@ vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Enteg
 - NPC-03 NPC, oyuncu ilanına yalnız piyasa değerinin altındaki tavanına kadar teklif verir; pahalı ilana vermez
 - NPC-04 npcTick sırası gelen NPC\
 - NPC-05 sıralama, ödül, lig ve dünya sırası yalnız gerçek oyuncular arasında; dünya akışı NPC\
+- DNY-01 238 ülke/bölge tanımlı; 30 çekirdek ülke değişmedi; türetilen ülkede şube ve şehir var
+- DNY-02 deniz ve göl reddedilir; karada hücre açılır; hiçbir parsel ülke sınırı, kıyı ya da hücre dışına taşmaz; tekrar açış aynı sonucu verir
+- DNY-03 Türkiye: ilçe sınırı esas alınır (kıyıda hassas), ilçeye bağlanır, mahalle kümeleriyle çakışmaz
+- DNY-04 dünya parseli olağan parseldir: şubesiz alınamaz, Türkiye\
 
 Alan kuralı test dosyaları: domain.test.ts
 
-Son çalıştırma: 2 Aralık 2026, 107/107 test geçti (vitest, PostgreSQL 16). Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
+Son çalıştırma: 2 Aralık 2026, 111/111 test geçti (vitest, PostgreSQL 16). Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
 
 ## Ek A. Migration SQL dosyaları (tam metin)
 

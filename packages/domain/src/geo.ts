@@ -3,7 +3,7 @@
  * ve parsellerin metre ölçüsüyle enlem/boylam çokgenine dönüştürülmesi.
  * Semt adları kurgusaldır; konumlar yalnız haritada yön bulmak içindir.
  */
-import { DISTRICTS } from './catalog';
+import { CITIES, COUNTRY, DISTRICTS } from './catalog';
 import { PROVINCES } from './provinces';
 
 // [enlem, boylam] — semt sırası: merkez, kıyı/su kenarı, yeni konut, sanayi
@@ -73,7 +73,10 @@ export function districtAnchor(districtId: string): [number, number] | null {
 /** Şehir merkezi (haritanın açılış noktası): semt noktalarının ortalaması. */
 export function cityCenter(cityId: string): [number, number] | null {
   const pts = DISTRICTS.filter((d) => d.cityId === cityId).map((d) => districtAnchor(d.id)).filter(Boolean) as [number, number][];
-  if (!pts.length) return null;
+  if (!pts.length) { // hazır semti olmayan (türetilen) ülke: ülkenin etiket noktası
+    const k = COUNTRY[CITIES.find((c) => c.id === cityId)?.countryCode ?? ''];
+    return k ? [k.lat, k.lon] : null;
+  }
   return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
 }
 

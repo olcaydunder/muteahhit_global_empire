@@ -14,6 +14,7 @@ const LAND: [number, number, number, number, string][] = [
 export function CountriesView({ me, refresh, goMap }: { me: any; refresh: () => void; goMap: (cityId: string) => void }) {
   const { data, reload } = usePoll(() => get('/api/countries'), 15000);
   const [sel, setSel] = useState<string>('TR');
+  const [q, setQ] = useState('');
   const { busy, run } = useAction();
   if (!data) return <div className="panel full">Yükleniyor…</div>;
   const k = data.countries.find((x: any) => x.code === sel)!;
@@ -22,7 +23,7 @@ export function CountriesView({ me, refresh, goMap }: { me: any; refresh: () => 
   return (
     <div className="countries">
       <div className="panel worldmap">
-        <header className="sq-head"><h3>Dünya</h3><span className="muted small">{open}/30 ülkede şuben var · Turuncu: merkez · Yeşil: şube · Mavi: açabilirsin · Gri: kilitli</span></header>
+        <header className="sq-head"><h3>Dünya</h3><span className="muted small">{open}/{data.countries.length} ülke ve bölgede şuben var · Turuncu: merkez · Yeşil: şube · Mavi: açabilirsin · Gri: kilitli</span></header>
         <svg viewBox={`0 0 ${W} ${H}`} className="wsvg" role="img" aria-label="Ülke haritası">
           <rect width={W} height={H} fill="#0f1a27" rx={10} />
           {Array.from({ length: 11 }).map((_, i) => <line key={'v' + i} x1={(i * W) / 10} x2={(i * W) / 10} y1={0} y2={H} stroke="#17283a" />)}
@@ -32,15 +33,16 @@ export function CountriesView({ me, refresh, goMap }: { me: any; refresh: () => 
             const p = proj(x.lat, x.lon);
             return (
               <g key={x.code} className={`cpin ${sel === x.code ? 'sel' : ''}`} onClick={() => setSel(x.code)} role="button" aria-label={x.name}>
-                <circle cx={p.x} cy={p.y} r={sel === x.code ? 13 : 9} fill={color(x)} stroke="#0d141d" strokeWidth={2} />
-                <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize={10}>{x.flag}</text>
+                <circle cx={p.x} cy={p.y} r={sel === x.code ? 13 : x.core || x.branch ? 9 : 4} fill={color(x)} stroke="#0d141d" strokeWidth={x.core || x.branch || sel === x.code ? 2 : 1} opacity={x.core || x.branch || sel === x.code ? 1 : 0.75} />
+                {(x.core || x.branch || sel === x.code) && <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize={10}>{x.flag}</text>}
                 {(sel === x.code || x.branch) && <text x={p.x} y={p.y - 15} textAnchor="middle" className="cname">{x.city}</text>}
               </g>
             );
           })}
         </svg>
+        <input className="csearch" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Ülke ara (${data.countries.length} ülke ve bölge)…`} aria-label="Ülke ara" />
         <div className="clist">
-          {data.countries.map((x: any) => (
+          {data.countries.filter((x: any) => !q.trim() || `${x.name} ${x.city} ${x.code}`.toLocaleLowerCase('tr').includes(q.trim().toLocaleLowerCase('tr'))).map((x: any) => (
             <button key={x.code} className={`citem ${sel === x.code ? 'on' : ''}`} onClick={() => setSel(x.code)}>
               <span>{x.flag}</span><b>{x.name}</b><i style={{ background: color(x) }} />
             </button>

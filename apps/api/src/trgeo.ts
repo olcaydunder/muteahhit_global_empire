@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DISTRICTS, PROVINCES, type DistrictDef } from '@mge/domain';
+import { DISTRICTS, PROVINCES, type DistrictDef, worldDistrictDef } from '@mge/domain';
 
 interface RawDistrict { id: number; plate: number; name: string; pop: number; km2: number; center: [number, number]; outline: [number, number][]; mh: [number, string, 'm' | 'k' | 'r', number, number, number, number?][] }
 interface Raw { provinces: { plate: number; name: string; lat: number; lon: number; coastal: boolean; metro: boolean; pop: number }[]; districts: RawDistrict[] }
@@ -70,8 +70,79 @@ export const mahallelerOf = (ilceId: string) => load().byIlce.get(ilceId) ?? [];
 let all: Map<string, DistrictDef> | null = null;
 export function districtDef(id: string): DistrictDef {
   if (!all) all = new Map([...DISTRICTS.map((d) => [d.id, d] as const), ...ilceler().map((i) => [i.id, i.def] as const)]);
-  const d = all.get(id);
+  const d = all.get(id) ?? worldDistrictDef(id); // wd-<ülke>-<düzey>: dünya ızgarası bölgeleri türetilir
   if (!d) throw new Error(`semt yok: ${id}`);
   return d;
 }
 export const allDistrictDefs = () => [...DISTRICTS, ...ilceler().map((i) => i.def)];
+
+// ---------------- dünya ızgarası için Türkiye yardımcıları ----------------
+function pip(outline: [number, number][], lat: number, lon: number) {
+  let inside = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [yi, xi] = outline[i], [yj, xj] = outline[j];
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** Noktayı içeren ilçe (sınır içinde yoksa merkezi en yakın ilçe). */
+export function ilceAt(lat: number, lon: number): Ilce {
+  let near: Ilce | null = null, nd = Infinity;
+  for (const i of ilceler()) {
+    const d = (i.center[0] - lat) ** 2 + ((i.center[1] - lon) * Math.cos((lat * Math.PI) / 180)) ** 2;
+    if (d < nd) { nd = d; near = i; }
+    if (d < 4 && i.outline?.length > 2 && pip(i.outline, lat, lon)) return i;
+  }
+  return near!;
+}
+let mahGrid: Map<string, Mahalle[]> | null = null;
+const GK = 0.05;
+/** Nokta bir mahalle/köy parsel kümesinin içinde mi? (Dünya ızgarası bu alanlara parsel koymaz; çakışma olmasın.) */
+export function nearMahalle(lat: number, lon: number): boolean {
+  if (!mahGrid) {
+    mahGrid = new Map();
+    for (const i of ilceler()) for (const m of mahallelerOf(i.id)) {
+      const k = `${Math.floor(m.lat / GK)}:${Math.floor(m.lon / GK)}`;
+      if (!mahGrid.has(k)) mahGrid.set(k, []);
+      mahGrid.get(k)!.push(m);
+    }
+  }
+  const mLon = 111_320 * Math.cos((lat * Math.PI) / 180);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    for (const m of mahGrid.get(`${Math.floor(lat / GK) + a}:${Math.floor(lon / GK) + b}`) ?? []) {
+      // mahalle kümesinin doğal yarıçapı: şehir mahallesi ≈350 m, köy ≈620 m; komşuya göre küçültülmüşse nn/2
+      const R = Math.min(Math.max(120, (m.nn / 2) * 0.94), m.rural ? 620 : 350) + 40;
+      if (Math.hypot((m.lat - lat) * 111_320, (m.lon - lon) * mLon) < R) return true;
+    }
+  }
+  return false;
+}
+
+let ilBoxes: { il: Ilce; b: [number, number, number, number] }[] | null = null; // minLat, minLon, maxLat, maxLon
+/** Bir bölge için ilçe bulucu: yalnız kutusu bölgeyle kesişen ilçelerin gerçek sınırına bakar (OSM tabanlı; kıyıda Natural Earth'ten hassas). */
+export function ilceFinder(latMin: number, latMax: number, lonMin: number, lonMax: number) {
+  if (!ilBoxes) ilBoxes = ilceler().filter((i) => i.outline?.length > 2).map((il) => {
+    let a = 90, b = 180, c = -90, d = -180;
+    for (const [la, lo] of il.outline) { a = Math.min(a, la); b = Math.min(b, lo); c = Math.max(c, la); d = Math.max(d, lo); }
+    return { il, b: [a, b, c, d] as [number, number, number, number] };
+  });
+  const pad = 0.01;
+  const cand = ilBoxes.filter(({ b }) => !(b[2] < latMin - pad || b[0] > latMax + pad || b[3] < lonMin - pad || b[1] > lonMax + pad));
+  return (lat: number, lon: number): Ilce | null => cand.find(({ il }) => pip(il.outline, lat, lon))?.il ?? null;
+}
+export const TR_BOX = { latMin: 35.7, latMax: 42.2, lonMin: 25.5, lonMax: 44.9 };
+export const inTrBox = (lat: number, lon: number) => lat >= TR_BOX.latMin && lat <= TR_BOX.latMax && lon >= TR_BOX.lonMin && lon <= TR_BOX.lonMax;
+
+/** En yakın mahalle/köy (yaklaşık 2 km içinde); dünya dokunuşu mahalle kümesine denk gelirse o mahalle açılır. */
+export function nearestMahalle(lat: number, lon: number): Mahalle | null {
+  nearMahalle(lat, lon); // ızgarayı kur
+  const mLon = 111_320 * Math.cos((lat * Math.PI) / 180);
+  let best: Mahalle | null = null, bd = 2000;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    for (const m of mahGrid!.get(`${Math.floor(lat / GK) + a}:${Math.floor(lon / GK) + b}`) ?? []) {
+      const d = Math.hypot((m.lat - lat) * 111_320, (m.lon - lon) * mLon);
+      if (d < bd) { bd = d; best = m; }
+    }
+  }
+  return best;
+}

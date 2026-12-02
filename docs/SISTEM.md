@@ -61,7 +61,7 @@ Açılış ekranında yükselen şehir, vinç ve aşamalı yükleme çubuğu var
   - Ağaç söküm izni.
   - Kiralama başvurusu.
   - Harç ve itiraz süreçleri.
-- **Dünya:** 30 ülke, 110 şehir. Her ülkenin kendi semtleri ve parselleri var.
+- **Dünya parselleri:** haritada dünyanın her yerinde karaya dokununca o bölgenin parselleri açılır; parseller gerçek kara ve ülke sınırlarına uyar (denize, göle, komşu ülkeye taşmaz). 238 ülke ve bölge var; 30 çekirdek ülkenin hazır semtleri de duruyor. Ayrıntı: `docs/dunya-parselleri.md`.
 - **Arsa pazarı:** oyuncular boş arsalarını birbirine satar (%2 komisyon). Doğrudan alım ve pazarlık (karşı teklif) yapılabilir.
 
 ## 4. İnşaat

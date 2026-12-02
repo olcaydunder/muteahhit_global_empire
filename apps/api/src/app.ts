@@ -9,6 +9,7 @@ import * as BK from './bank';
 import * as ST from './stats';
 import { installSecretRng } from './secret';
 import { worldFeed } from './worldfeed';
+import * as WL from './worldland';
 import { npcStats } from './npc';
 import { jobStats, tickStats } from './jobs';
 import * as EX from './exams';
@@ -148,6 +149,8 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.get('/api/dashboard', async (req) => { const a = await auth(req); return ST.dashboard(ctx, a.id); });
   app.get('/api/rankings', async (req) => { const a = await auth(req); return ST.rankings(ctx, a.id, (req.query as any)?.cat, (req.query as any)?.npc === '1'); });
   // ---- garaj ve mezat ----
+  app.get('/api/land/world', async (req) => { const a = await auth(req); const q = req.query as any; return WL.worldAt(ctx, a.id, q?.lat, q?.lon); });
+  app.get('/api/land/world/cells', async (req) => { await auth(req); return WL.worldCells(ctx, (req.query as any)?.ids); });
   app.get('/api/world/feed', async (req) => { await auth(req); return worldFeed(ctx.db); });
   app.get('/api/exams', async (req) => { const a = await auth(req); return EX.examsOverview(ctx, a.id); });
   app.post('/api/exams/start', async (req) => { const a = await auth(req); return EX.startExam(ctx, a.id, B(req).profession); });

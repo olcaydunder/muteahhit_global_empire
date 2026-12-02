@@ -460,3 +460,118 @@ export function landLabel(p: { zoning: string; orchard: string | null; owner_typ
   if (p.zoning === 'karma') return '🏙 Karma imarlı arsa';
   return '🏠 Konut imarlı arsa';
 }
+
+// ---------------- dünya ızgarası: haritanın her yerinde parsel ----------------
+/**
+ * Dünya 0,005° (≈550 m) hücrelere bölünür. Bir hücre ilk açıldığında parselleri deterministik üretilir.
+ * Her parselin TÜM köşeleri ve çevresindeki güvenlik noktaları `ok(lat, lon)` sınamasından geçmelidir:
+ * sunucu bu sınamayı gerçek kara/ülke sınırı ve göl verisiyle yapar. Böylece parsel denize, göle ya da komşu ülkeye taşmaz.
+ */
+export const WORLD_CELL = { size: 0.005, version: 1, maxParcels: 150, bufferM: 250 } as const;
+export function worldCellOf(lat: number, lon: number) {
+  const S = WORLD_CELL.size;
+  const i = Math.floor((lat + 90) / S + 1e-9), j = Math.floor((((lon + 180) % 360) + 360) % 360 / S + 1e-9);
+  return { id: `wg-${i}-${j}`, i, j, lat0: Math.round((i * S - 90) * 1e6) / 1e6, lon0: Math.round((j * S - 180) * 1e6) / 1e6 };
+}
+export function worldCellFromId(id: string) {
+  const m = /^wg-(\d{1,5})-(\d{1,5})$/.exec(id);
+  if (!m) return null;
+  const S = WORLD_CELL.size, i = Number(m[1]), j = Number(m[2]);
+  if (i >= 180 / S || j >= 360 / S) return null;
+  return { id, i, j, lat0: Math.round((i * S - 90) * 1e6) / 1e6, lon0: Math.round((j * S - 180) * 1e6) / 1e6 };
+}
+/** Türkiye dışı için iklim kuşağına göre tarım benzeri (bölge verimi ve ürün listesi için Türkiye'deki eş bölgenin plakası). */
+export function climatePlate(lat: number) {
+  const a = Math.abs(lat);
+  return a < 23 ? 1 : a < 35 ? 7 : a < 42 ? 35 : a < 50 ? 16 : a < 58 ? 14 : 25;
+}
+export interface CellInput {
+  id: string; lat0: number; lon0: number; u: 0 | 1 | 2 | 3 | 4; dist: DistrictDef; cityId: string; districtId: string;
+  plate: number; /** tarım değerlerini ülke fiyat düzeyine taşır (Türkiye = 1) */ priceK: number; placeNote: string; now: number;
+  ok: (lat: number, lon: number) => boolean;
+}
+export function generateCellParcels(m: CellInput): LandParcel[] {
+  const S = WORLD_CELL.size, latc = m.lat0 + S / 2, lonc = m.lon0 + S / 2;
+  const mLon = M_LAT * Math.cos((latc * Math.PI) / 180);
+  const W = S * mLon, H = S * M_LAT;
+  const r = rng(`hucre:${m.id}:v${WORLD_CELL.version}`);
+  const reg = regionOf(m.plate);
+  const theta = between(r, -0.22, 0.22);
+  const fit = 0.9 / (Math.abs(Math.cos(theta)) + Math.abs(Math.sin(theta))); // döndürülmüş ve kenarları oynatılmış ızgara hücreden taşmasın
+  const urban = m.u >= 2;
+  const n = urban ? 4 : 3, road = urban ? 14 : m.u === 1 ? 9 : 6;
+  const bw = (W * fit) / n - road, bh = (H * fit) / n - road;
+  if (bw < 18 || bh < 18) return [];
+  const d = m.dist;
+  const soilRoll = () => clamp(Math.round(4.3 - 2.4 * reg.fertility + (r() - 0.5) * 2.6), 1, 6);
+  const split = (B: V[], k: number) => subdivide(B, Array.from({ length: k }, () => between(r, 0.6, 1.5)), r);
+  const buf = WORLD_CELL.bufferM;
+  const out: LandParcel[] = [];
+  let seq = 0;
+  type Base = Pick<LandParcel, 'zoning' | 'kaks' | 'taks' | 'maxFloors' | 'groundRisk' | 'askingPrice' | 'transit' | 'status' | 'ownerType' | 'orchard' | 'treeCount' | 'treesPlantedAt' | 'soilClass' | 'irrigated' | 'slope'> & { corner?: boolean };
+  const add = (P: V[], o: Base) => {
+    seq++;
+    if (out.length >= WORLD_CELL.maxParcels) return;
+    const area = Math.round(polyArea(P));
+    if (area < 120) return;
+    const geom = toLatLon(inset(P, area > 4000 ? 2.5 : 1.4), latc, lonc);
+    const c = centroid(P);
+    // sınır sınaması: köşeler + merkez çevresinde güvenlik noktaları (kıyı ve sınır şeridine parsel konmaz)
+    const probes: [number, number][] = [...geom, ...toLatLon([[c[0] + buf, c[1]], [c[0] - buf, c[1]], [c[0], c[1] + buf], [c[0], c[1] - buf]], latc, lonc)];
+    if (!probes.every(([la, lo]) => m.ok(la, lo))) return;
+    const fd = frontDepth(P, theta);
+    out.push({
+      ...o, id: `${m.id}-${String(seq).padStart(3, '0')}`, cityId: m.cityId, districtId: m.districtId, mahalleId: m.id,
+      no: `Ada ${100 + Math.floor(r() * 900)} / Parsel ${1 + Math.floor(r() * 60)}`, areaM2: area, frontageM: fd.frontage, depthM: fd.depth,
+      corner: !!o.corner, view: Math.round(between(r, 0.97, 1.05) * 100) / 100, reservePrice: round100(o.askingPrice * between(r, 0.88, 0.96)), valueFactor: 1, geom,
+    });
+  };
+  const agri = (P: V[]) => {
+    const area = polyArea(P), roll = r(), irrigated = r() < 0.38, soil = soilRoll(), slope = Math.round(between(r, 0, 14));
+    const base = agriValuePerM2(m.plate, irrigated, soil) * m.priceK;
+    const tr = `${m.placeNote} · ${RURAL_TRANSIT[Math.floor(r() * RURAL_TRANSIT.length)]}`;
+    const none = { kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: soil, irrigated, slope };
+    if (roll < 0.06) return add(P, { ...none, zoning: 'mera', askingPrice: round100(area * TL(20) * m.priceK), transit: 'Köy merasına bitişik', status: 'state', ownerType: 'hazine', irrigated: false });
+    if (roll < 0.2) return add(P, { ...none, zoning: 'tarim', askingPrice: round100(area * base), transit: tr, status: 'state', ownerType: 'hazine' });
+    const o = roll < 0.45 && reg.orchards.length > 0 ? ORCHARD[reg.orchards[Math.floor(r() * reg.orchards.length)]] : null;
+    const perM2 = o ? orchardValuePerM2(o, soil) * m.priceK + base : Math.max(base, d.landM2 * 0.03);
+    const age = o ? Math.floor(between(r, 1, 22)) : 0;
+    add(P, {
+      ...none, zoning: 'tarim', askingPrice: round100(area * perM2 * between(r, 0.9, 1.12)), transit: tr, status: r() < 0.7 ? 'listed' : 'restricted', ownerType: 'ozel',
+      orchard: o?.id ?? null, treeCount: o ? Math.max(1, Math.round((o.perDa * area) / 1000 * between(r, 0.8, 1.05))) : 0, treesPlantedAt: o ? m.now - age * LAND.seasonMs : null,
+    });
+  };
+  const home = (P: V[], village: boolean, corner: boolean) => {
+    const area = polyArea(P), slope = Math.round(between(r, 0, village ? 10 : 6));
+    const price = area * d.landM2 * (corner ? 1.06 : 1) * between(r, 0.88, 1.15);
+    add(P, {
+      zoning: village ? 'konut' : d.zoning, kaks: village ? Math.min(0.5, d.kaks) : d.kaks, taks: village ? 0.25 : d.taks, maxFloors: village ? 2 : d.maxFloors, groundRisk: d.groundRisk,
+      askingPrice: round100(price), transit: `${m.placeNote} · ${(village ? RURAL_TRANSIT : URBAN_TRANSIT)[Math.floor(r() * 8)]}`, status: r() < 0.72 ? 'listed' : 'restricted', ownerType: 'ozel',
+      orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, slope, corner,
+    });
+  };
+  let park = !urban || r() > 0.75;
+  for (let iy = 0; iy < n; iy++) for (let ix = 0; ix < n; ix++) {
+    const cx = (ix - (n - 1) / 2) * (bw + road), cy = (iy - (n - 1) / 2) * (bh + road);
+    const B = blockShape(bw, bh, r).map((p) => rot(p, theta, rot([cx, cy], theta, [0, 0])));
+    const area = polyArea(B), roll = r();
+    if (!urban) {
+      if (m.u === 1 && roll < 0.35) { const parts = split(B, clamp(Math.round(area / 2600), 4, 10)); parts.forEach((P, i) => (r() < 0.75 ? home(P, true, i === 0) : agri(P))); continue; }
+      if (m.u === 0 && roll < 0.05) { const parts = split(B, 4); parts.forEach((P, i) => (i < 2 ? home(P, true, false) : agri(P))); continue; }
+      split(B, 3 + Math.floor(r() * 4)).forEach(agri);
+      continue;
+    }
+    const emptyShare = m.u === 2 ? 0.2 : m.u === 3 ? 0.05 : 0;
+    if (roll < emptyShare) { split(B, 2 + Math.floor(r() * 3)).forEach(agri); continue; }
+    const avg = m.u === 4 ? 1500 : m.u === 3 ? 1150 : 1000;
+    const parts = split(B, clamp(Math.round(area / avg), 4, 10));
+    parts.forEach((P, i) => {
+      if (!park && i === 0) {
+        park = true;
+        return add(P, { zoning: 'park', kaks: 0, taks: 0, maxFloors: 0, groundRisk: 1, askingPrice: round100(polyArea(P) * d.landM2), transit: 'Mahalle parkı', status: 'restricted', ownerType: 'hazine', orchard: null, treeCount: 0, treesPlantedAt: null, soilClass: 3, irrigated: false, slope: 0 });
+      }
+      home(P, false, i === 0 || i === parts.length - 1);
+    });
+  }
+  return out;
+}
