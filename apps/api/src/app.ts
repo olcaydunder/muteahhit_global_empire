@@ -7,6 +7,8 @@ import { DomainError, TIME, gameDay, gameDateLabel } from '@mge/domain';
 import * as L from './land';
 import * as BK from './bank';
 import * as ST from './stats';
+import { installSecretRng } from './secret';
+import { jobStats, tickStats } from './jobs';
 import * as EX from './exams';
 import * as GR from './garage';
 import * as MZ from './mezat';
@@ -23,9 +25,10 @@ import type { Ctx } from './game';
 const COOKIE = 'mge_oturum';
 
 export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: boolean; logger?: boolean; oauth?: A8.OAuthEnv; fetch?: A8.FetchLike } = {}) {
+  installSecretRng();
   const oauthEnv: A8.OAuthEnv = opts.oauth ?? process.env;
   const fetchImpl: A8.FetchLike = opts.fetch ?? ((u, i) => fetch(u, i) as any);
-  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), trustProxy: true });
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), trustProxy: 'loopback' });
   app.register(cookie);
 
   // Hata sözleşmesi: {code,message,fieldErrors,retryable,correlationId}
@@ -67,16 +70,23 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
     const now = ctx.now();
     return { ok: true, serverTime: new Date(now).toISOString(), gameDay: gameDay(now), gameDate: gameDateLabel(now), realMsPerGameDay: TIME.realMsPerGameDay };
   });
+  // İş durumu: yalnız sayaç ve süreler (hata metni içeride loglanır, dışarı verilmez)
+  app.get('/api/health/jobs', async () => ({
+    tick: tickStats,
+    jobs: Object.fromEntries(Object.entries(jobStats).map(([k, v]) => [k, { runs: v.runs, errors: v.errors, lastMs: v.lastMs, maxMs: v.maxMs, lastOkAt: v.lastOkAt, lastErrorAt: v.lastErrorAt }])),
+  }));
 
   // ---- kimlik ----
   app.post('/api/auth/register', async (req, reply) => {
-    rateLimit(`reg:${req.ip}`, 10, 3_600_000);
+    await rateLimit(ctx.db, `reg:${req.ip}`, 10, 3_600_000);
     const s = await register(ctx.db, B(req), req.headers['user-agent']);
     setSession(reply, s);
     return { ok: true };
   });
   app.post('/api/auth/login', async (req, reply) => {
-    rateLimit(`login:${req.ip}`, 20, 600_000);
+    await rateLimit(ctx.db, `login:${req.ip}`, 20, 600_000);
+    const who = String((B(req) as any)?.login ?? '').trim().toLowerCase();
+    if (who) await rateLimit(ctx.db, `login-hesap:${who}`, 15, 600_000);
     const s = await login(ctx.db, B(req), req.headers['user-agent']);
     setSession(reply, s);
     return { ok: true };
@@ -244,7 +254,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   // ---- A8: sosyal giriş, KVKK ----
   app.get('/api/auth/providers', async () => A8.providers(oauthEnv));
   app.get('/api/auth/oauth/:provider', async (req, reply) => {
-    rateLimit(`oauth:${req.ip}`, 30, 600_000);
+    await rateLimit(ctx.db, `oauth:${req.ip}`, 30, 600_000);
     const { url, state } = A8.oauthStartUrl(oauthEnv, P(req).provider);
     reply.setCookie('mge_oauth', state, { httpOnly: true, sameSite: 'lax', secure: !!opts.secureCookies, path: '/api/auth/oauth', maxAge: 600 });
     return reply.redirect(url);

@@ -4,8 +4,9 @@
  * İstemci yalnızca seçtiği şık numaralarını gönderir; puanı sunucu hesaplar. 21/30 ile diploma verilir.
  */
 import { randomUUID } from 'node:crypto';
-import { ACCOUNTS, EXAM, EXAMS, EXAM_BY_ID, SECTOR, SKU, STRAY, STRAY_CASES, DomainError, between, gameDay, rng } from '@mge/domain';
+import { ACCOUNTS, EXAM, EXAMS, EXAM_BY_ID, SECTOR, SKU, STRAY, STRAY_CASES, DomainError, between, gameDay, hashString, srng } from '@mge/domain';
 import { WORLD_ID, withTx } from './db';
+import { EXAM_BANKS, type QRow } from './examBanks';
 import { cashOf, post } from './ledger';
 import { companyOf, notify, settleCompany, type Ctx } from './game';
 import { addGoodwill, payFood } from './straycore';
@@ -22,6 +23,15 @@ function shuffle<T>(r: () => number, a: T[]): T[] {
   const x = a.slice();
   for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; }
   return x;
+}
+/** Kararlı soru kimliği: banka sırası değişse de eski denemeler doğru soruyu bulur. */
+const qidOf = (row: QRow) => hashString(row[0]).toString(36);
+function rowOf(profession: string, x: { q: number; id?: string }): QRow {
+  const bank = EXAM_BANKS[profession];
+  if (x.id) { const r = bank.find((row) => qidOf(row) === x.id); if (r) return r; }
+  const r = bank[x.q];
+  if (!r) throw new DomainError('EXAM_STALE', 'Sınav sorusu artık bankada yok; sınavı yeniden başlat', 409);
+  return r;
 }
 const cooldownMs = (ctx: Ctx) => Math.max(1000, Math.round(EXAM.retryMin * 60_000 * ctx.timeFactor));
 const durationMs = (ctx: Ctx) => Math.max(1000, Math.round(EXAM.minutes * 60_000 * ctx.timeFactor));
@@ -40,7 +50,7 @@ export async function examsOverview(ctx: Ctx, accountId: string) {
       const d = dips.get(e.id), l = last.get(e.id), t = tries.get(e.id);
       const cd = l && l.submitted_at && !l.passed ? new Date(l.submitted_at).getTime() + cooldownMs(ctx) : 0;
       return {
-        id: e.id, name: e.name, title: e.title, emoji: e.emoji, perk: e.perk, bankSize: e.bank.length,
+        id: e.id, name: e.name, title: e.title, emoji: e.emoji, perk: e.perk, bankSize: EXAM_BANKS[e.id].length,
         unlocks: e.unlocks.map((s) => ({ id: s, name: SECTOR[s]?.facility ?? s })),
         diploma: d ? { score: d.score, passedAt: iso(d.passed_at) } : null,
         attempts: t?.n ?? 0, best: t?.best ?? null,
@@ -70,15 +80,16 @@ export async function startExam(ctx: Ctx, accountId: string, profession: unknown
         if (at > now) throw new DomainError('EXAM_COOLDOWN', `Yeniden sınava ${Math.ceil((at - now) / 60_000)} dk sonra girebilirsin; bu sürede konuları tekrar et`, 409);
       }
       const id = randomUUID();
-      const r = rng(`sinav:${id}`);
-      const picks = shuffle(r, e.bank.map((_, i) => i)).slice(0, Math.min(EXAM.questions, e.bank.length));
-      const questions = picks.map((q) => ({ q, order: shuffle(r, [0, 1, 2, 3]) }));
+      const r = srng(`sinav:${id}`);
+      const bank = EXAM_BANKS[e.id];
+      const picks = shuffle(r, bank.map((_, i) => i)).slice(0, Math.min(EXAM.questions, bank.length));
+      const questions = picks.map((q) => ({ q, id: qidOf(bank[q]), order: shuffle(r, [0, 1, 2, 3]) }));
       a = (await c.query('INSERT INTO exam_attempts(id,company_id,profession,questions,started_at,expires_at) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
         [id, co.id, e.id, JSON.stringify(questions), new Date(now), new Date(now + durationMs(ctx))])).rows[0];
     }
     return {
       attemptId: a.id, profession: e.id, name: e.name, title: e.title, expiresAt: iso(a.expires_at), pass: EXAM.pass,
-      questions: (a.questions as { q: number; order: number[] }[]).map((x, i) => ({ i, text: e.bank[x.q][0], options: x.order.map((o) => e.bank[x.q][1 + o]) })),
+      questions: (a.questions as { q: number; id?: string; order: number[] }[]).map((x, i) => { const row = rowOf(e.id, x); return { i, text: row[0], options: x.order.map((o) => row[1 + o]) }; }),
     };
   });
 }
@@ -93,14 +104,15 @@ export async function submitExam(ctx: Ctx, accountId: string, attemptId: string,
     if (a.submitted_at) throw new DomainError('ALREADY_SUBMITTED', 'Bu sınav zaten teslim edildi', 409);
     const e = EXAM_BY_ID[a.profession];
     const late = now > new Date(a.expires_at).getTime() + 30_000;
-    const qs = a.questions as { q: number; order: number[] }[];
+    const qs = a.questions as { q: number; id?: string; order: number[] }[];
     let score = 0;
     const review = qs.map((x, i) => {
       const ans = answers[i];
       const chosen = Number.isInteger(ans) && ans >= 0 && ans < 4 ? x.order[ans as number] : null; // orijinal seçenek indeksi
       const ok = !late && chosen === 0;
       if (ok) score++;
-      return { text: e.bank[x.q][0], chosen: chosen == null ? null : e.bank[x.q][1 + chosen], correct: e.bank[x.q][1], ok };
+      const row = rowOf(e.id, x);
+      return { text: row[0], chosen: chosen == null ? null : row[1 + chosen], correct: row[1], ok };
     });
     const passed = score >= EXAM.pass;
     await c.query('UPDATE exam_attempts SET submitted_at=$2, score=$3, passed=$4 WHERE id=$1', [a.id, new Date(now), score, passed]);
@@ -165,7 +177,7 @@ export async function feedStrays(ctx: Ctx, accountId: string, b: any) {
     const id = randomUUID();
     const paid = await payFood(c, co.id, STRAY.feedKg, now, id, 'Sokak hayvanlarını besledin');
     if (!paid) throw new DomainError('INSUFFICIENT_CASH', 'Mama almak için nakit yetersiz', 409);
-    const r = rng(`besle:${id}`);
+    const r = srng(`besle:${id}`);
     const cats = Math.round(between(r, 4, 9)), dogs = Math.round(between(r, 2, 6));
     await c.query(`INSERT INTO stray_care(id,company_id,kind,city_id,animals,kg,cost,points,created_at) VALUES ($1,$2,'feed',$3,$4,$5,$6,$7,$8)`, [id, co.id, city, cats + dogs, STRAY.feedKg, paid.cost, STRAY.feedPoints, new Date(now)]);
     const rep = await addGoodwill(c, co.id, STRAY.feedPoints);
@@ -188,7 +200,7 @@ export async function treatStray(ctx: Ctx, accountId: string, b: any) {
     const cost = clinic ? Math.round(STRAY.treatCost / 2) : STRAY.treatCost;
     if ((await cashOf(c, co.id)) < cost) throw new DomainError('INSUFFICIENT_CASH', 'Tedavi malzemesi için nakit yetersiz', 409);
     const id = randomUUID();
-    const kase = STRAY_CASES[Math.floor(rng(`vaka:${id}`)() * STRAY_CASES.length)];
+    const kase = STRAY_CASES[Math.floor(srng(`vaka:${id}`)() * STRAY_CASES.length)];
     await post(c, co.id, now, { source: 'stray-treat', sourceId: id, description: `Sokak hayvanı tedavisi: ${kase}`, lines: [{ acct: ACCOUNTS.DONATION, debit: cost }, { acct: ACCOUNTS.CASH, credit: cost }] });
     await c.query(`INSERT INTO stray_care(id,company_id,kind,city_id,animals,kg,cost,points,created_at) VALUES ($1,$2,'treat',$3,1,0,$4,$5,$6)`, [id, co.id, city, cost, STRAY.treatPoints, new Date(now)]);
     const rep = await addGoodwill(c, co.id, STRAY.treatPoints);

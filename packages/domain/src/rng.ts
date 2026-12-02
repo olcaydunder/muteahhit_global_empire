@@ -8,8 +8,21 @@ export function hashString(s: string): number {
   return h >>> 0;
 }
 
-export function rng(seed: string): () => number {
-  let a = hashString(seed);
+/**
+ * Tohum karma işlevi. Sunucu açılışta setSeedHasher ile gizli anahtarlı (HMAC) bir karma kurar; böylece
+ * müşteri bütçesi, pazarlık zarı, ihale gerçek maliyeti, imar/kaza sonuçları gibi değerler kodu bilen biri
+ * tarafından herkese açık kimliklerden önceden hesaplanamaz. İstemci bu işlevi kullanmaz.
+ */
+let seedHasher: (seed: string) => number = (s) => hashString(`gizli:${s}`);
+export function setSeedHasher(fn: (seed: string) => number) { seedHasher = fn; }
+export function seedHash(seed: string): number { return seedHasher(seed) >>> 0; }
+
+/** Herkese açık deterministik RNG (harita/parsel üretimi gibi gizli olmayan şeyler). */
+export function rng(seed: string): () => number { return mulberry(hashString(seed)); }
+/** Gizli anahtarlı RNG: oyuncunun önceden bilmemesi gereken sonuçlar (bütçe, pazarlık, ihale maliyeti, imar, kaza, hasat şansı…). */
+export function srng(seed: string): () => number { return mulberry(seedHash(seed)); }
+function mulberry(seed: number): () => number {
+  let a = seed;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);

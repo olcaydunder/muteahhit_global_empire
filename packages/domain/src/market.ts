@@ -1,7 +1,7 @@
 /** Daire piyasa değeri, müşteri üretimi ve pazarlık kararları. Kurgusal oyun modeli. */
 import { CUSTOMER_PROFILES, FIRST_NAMES, LAST_NAMES, LAYOUTS, SALES, type DistrictDef } from './catalog';
 import type { MoneyMinor } from './money';
-import { between, clamp, normal, pick, rng } from './rng';
+import { between, clamp, normal, pick, rng, srng } from './rng';
 
 export const qualityFactor = (q: number) => clamp(1 + (q - 60) * 0.008, 0.75, 1.32);
 
@@ -31,7 +31,7 @@ const roundTo = (v: number, step: number) => Math.max(step, Math.round(v / step)
 
 /** Projeye gelen bir müşteriyi tohumdan deterministik üretir. */
 export function makeLead(projectId: string, seq: number, units: ListedUnit[], dist: Pick<DistrictDef, 'demand' | 'type'>, step: MoneyMinor): LeadSeed {
-  const r = rng(`lead:${projectId}:${seq}`);
+  const r = srng(`lead:${projectId}:${seq}`);
   const avail = new Set(units.map((u) => u.layout));
   const candidates = CUSTOMER_PROFILES.filter((p) => p.layouts.some((l) => avail.has(l)));
   const prof = pick(r, candidates.length ? candidates : CUSTOMER_PROFILES);
@@ -64,7 +64,7 @@ export function decideOffer(args: { leadId: string; round: number; price: MoneyM
   const logit = 1.2 + 2.0 * args.fit + 1.1 * args.urgency + 0.7 * args.reputation + 0.6 * args.salesSkill - 7.0 * over - 2.0 * args.financingRisk - 0.35 * round;
   let p = clamp(sigmoid(logit), 0.03, 0.97);
   if (price > hidden) p = 0;
-  const roll = rng(`offer:${leadId}:${round}:${price}`)();
+  const roll = srng(`offer:${leadId}:${round}:${price}`)();
   if (roll < p) return { outcome: 'accept', p, reason: price <= fair ? 'Fiyat ve daire tercihlerle uyumlu' : 'Fiyat yüksek ama müşteri istekli' };
   const roundsLeft = round + 1 < Math.min(SALES.maxRounds, args.patience + 1);
   if (roundsLeft) {

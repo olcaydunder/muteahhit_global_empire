@@ -2,11 +2,7 @@
  * Sunucu otoriteli oyun servisleri. Her para hareketi defterden geçer; şirket satırı kilidi ile seri hale gelir.
  * Kilit sırası: şirket → satış kuyruğu → proje → parsel/daire/müşteri.
  */
-import {
-  ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, COUNTRY, DISTRICTS, BANK, DomainError, branchLimits, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS,
-  checkDesign, decideOffer, defaultDesign, estimateCost, gameDay, generateUnits, generateWbs, makeLead,
-  onSlotFreed, projectQuality, queueArrivals, rng, unitMarketValue, effects, roleSkill, dailyRent, type DesignInput, type ParcelGeom, type StaffRole,
-} from '@mge/domain';
+import { ACCOUNTS, ASSET_ACCOUNTS, LIABILITY_ACCOUNTS, INCOME_ACCOUNTS, EXPENSE_ACCOUNTS, CITIES, COUNTRIES, COUNTRY, DISTRICTS, BANK, DomainError, branchLimits, PERMIT_MS, SALES, SCENARIOS, CONTRACTORS, checkDesign, decideOffer, defaultDesign, estimateCost, gameDay, generateUnits, generateWbs, makeLead, onSlotFreed, projectQuality, queueArrivals, unitMarketValue, effects, roleSkill, dailyRent, type DesignInput, type ParcelGeom, type StaffRole, srng } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { districtDef } from './trgeo';
 import { settleLand } from './landcore';
@@ -237,7 +233,7 @@ async function completeProject(c: Tx, co: any, p: any, at: number) {
   const design: DesignInput = p.design;
   const parcel = (await c.query('SELECT * FROM parcels WHERE id=$1', [p.parcel_id])).rows[0];
   const dist = districtOf(parcel.district_id);
-  const noise = (rng(`quality:${p.id}`)() - 0.5) * 8;
+  const noise = (srng(`quality:${p.id}`)() - 0.5) * 8;
   const q = Math.min(100, Math.round(projectQuality(design, noise) + effects.quality(Number(p.site_skill ?? 0))));
   const wip = Number((await c.query(
     `SELECT COALESCE(SUM(l.debit-l.credit),0)::bigint AS v FROM journal_lines l JOIN journal_entries e ON e.id=l.entry_id WHERE e.company_id=$1 AND e.project_id=$2 AND l.account_code=$3`,

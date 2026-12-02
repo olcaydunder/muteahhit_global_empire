@@ -2,10 +2,7 @@
  * A4: ekip (işe alım/çıkarma, maaş), satış yetkisi (danışman müşteriyle kendisi görüşür),
  * oyuncular arası arsa pazarı (iki şirket tek işlemde, kilit sırası id'ye göre) ve kiralama.
  */
-import {
-  ACCOUNTS, CANDIDATES_PER_ROLE, DISTRICTS, DomainError, MARKET_FEE, MAX_STAFF_PER_ROLE, SALES, SEVERANCE_DAYS, STAFF_ROLES,
-  candidatesFor, dailyRent, decideOffer, effects, gameDay, pick, rng, FIRST_NAMES, LAST_NAMES, type StaffRole,
-} from '@mge/domain';
+import { ACCOUNTS, CANDIDATES_PER_ROLE, DISTRICTS, DomainError, MARKET_FEE, MAX_STAFF_PER_ROLE, SALES, SEVERANCE_DAYS, STAFF_ROLES, candidatesFor, dailyRent, decideOffer, effects, gameDay, pick, FIRST_NAMES, LAST_NAMES, type StaffRole, srng } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
 import { cashOf, post } from './ledger';
 import { STEP, closeQueue, companyOf, districtOf, notify, ownProject, projectReputation, sellUnit, staffSkill, type Ctx } from './game';
@@ -97,9 +94,18 @@ export async function setAutoSales(ctx: Ctx, accountId: string, projectId: strin
  */
 export async function autoSales(ctx: Ctx) {
   const rows = (await ctx.db.query(
-    `SELECT DISTINCT p.id, p.company_id FROM projects p JOIN leads l ON l.project_id=p.id AND l.status='WAITING'
-     WHERE p.auto_sales AND p.status IN ('ready','completed') LIMIT 100`)).rows;
+    `SELECT p.id, p.company_id FROM projects p
+     WHERE p.auto_sales AND p.status IN ('ready','completed') AND EXISTS (SELECT 1 FROM leads l WHERE l.project_id=p.id AND l.status='WAITING')
+     ORDER BY p.auto_checked_at NULLS FIRST, p.id LIMIT $1`, [AUTO_SALES_BATCH])).rows;
+  // Adil sıra: en uzun süredir bakılmayan proje önce; bir projedeki hata diğerlerini durdurmaz.
   for (const r of rows) {
+    await ctx.db.query('UPDATE projects SET auto_checked_at=now() WHERE id=$1', [r.id]);
+    try { await autoSalesProject(ctx, r); } catch (e) { console.error('autoSales proje hatası', r.id, e); }
+  }
+}
+export const AUTO_SALES_BATCH = 100;
+async function autoSalesProject(ctx: Ctx, r: { id: string; company_id: string }) {
+  {
     await withTx(ctx.db, async (c) => {
       const co = (await c.query('SELECT * FROM companies WHERE id=$1 FOR UPDATE', [r.company_id])).rows[0];
       const q = (await c.query('SELECT * FROM sales_queues WHERE project_id=$1 FOR UPDATE', [r.id])).rows[0];
@@ -235,7 +241,7 @@ export async function rentUnit(ctx: Ctx, accountId: string, unitId: string) {
     if (!['unlisted', 'listed'].includes(u.status) || !['ready', 'completed'].includes(u.pstatus)) throw new DomainError('INVALID_STATE', 'Yalnız tamamlanmış ve satılmamış daire kiraya verilir', 409);
     const parcel = (await c.query('SELECT district_id FROM parcels WHERE id=$1', [u.parcel_id])).rows[0];
     const rent = dailyRent(Number(u.market_value), districtOf(parcel.district_id).rentYield);
-    const r = rng(`tenant:${u.id}:${gameDay(ctx.now())}`);
+    const r = srng(`tenant:${u.id}:${gameDay(ctx.now())}`);
     const tenant = `${pick(r, FIRST_NAMES)} ${pick(r, LAST_NAMES)}`;
     await c.query(`UPDATE units SET status='rented', rent_day=$2, rented_at=$3, tenant_name=$4, version=version+1 WHERE id=$1`, [u.id, rent, new Date(ctx.now()), tenant]);
     const listedLeft = Number((await c.query(`SELECT count(*) FROM units WHERE project_id=$1 AND status='listed'`, [u.project_id])).rows[0].count);

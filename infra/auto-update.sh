@@ -15,6 +15,8 @@ git reset -q --hard origin/main
 npm ci --no-audit --no-fund >/dev/null
 npm run build >/dev/null
 chown -R muteahhit:muteahhit "$APP_DIR"
+# Oyun sırrı yoksa bir kez üret (sunucu kalıcı dosya yedeğine de sahiptir)
+grep -q '^GAME_SECRET=' /etc/muteahhit.env || echo "GAME_SECRET=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64)" >> /etc/muteahhit.env
 systemctl restart muteahhit
 # Android kabuğu değiştiyse APK'yı yeniden derle
 if git diff --name-only "$LOCAL" "$REMOTE" | grep -qE '^(mobile/|apps/web/public/icon-512.png)'; then

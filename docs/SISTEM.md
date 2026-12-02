@@ -193,6 +193,7 @@ Tüm telefonlarda çalışır; iPhone çentiği için güvenli alan ve küçük 
 - **Otomatik güncelleme:** sunucu GitHub'daki `main` dalını 5 dakikada bir kontrol eder, varsa yeni sürümü derleyip yeniden başlatır.
 - **Yedek:** her gün `/var/backups/muteahhit` klasörüne.
 - **Android APK:** sunucuda derlenir; oyunda Hesap menüsünden indirilir (`/indir/Muteahhit.apk`).
+- **Kişisel veri:** oyun gerçek kimlik, adres veya ödeme bilgisi istemez; e-posta, kullanıcı adı, oturum ve IP kayıtları kişisel veridir ve KVKK kapsamında işlenir.
 - **Telifli içerik yok:** banka ve araç markaları kurgusal. Haritada açık veri kullanılır (OpenFreeMap, OSM, geoBoundaries, Natural Earth); kaynakları belirtilir.
 
 ## 13. Kalan işler

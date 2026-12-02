@@ -1,5 +1,5 @@
 /** Araç çekirdeği: kiradaki araçların günlük kira/bakım/yıpranma/kaza hesabı, kasko, onarım bitişi. game.ts'i içe aktarmaz. */
-import { ACCOUNTS, GARAGE, VEHICLE, accidentChance, between, repairCost, rentPerDay, rng } from '@mge/domain';
+import { ACCOUNTS, GARAGE, VEHICLE, accidentChance, between, repairCost, rentPerDay, srng } from '@mge/domain';
 import type { Tx } from './db';
 import { post } from './ledger';
 
@@ -25,7 +25,7 @@ export async function garageDay(c: Tx, co: any, day: number, now: number) {
     const cond = Number(v.condition);
     const rent = rentPerDay(m, cond), maint = Math.round(rent * GARAGE.maintShare);
     await post(c, co.id, now, { source: 'vehicle-rent', sourceId: `${v.id}:${day}`, description: `Araç kirası: ${m.brand} ${m.name} (${v.plate}) — bakım düşüldü`, lines: [{ acct: ACCOUNTS.CASH, debit: rent - maint }, { acct: ACCOUNTS.OPEX, debit: maint }, { acct: ACCOUNTS.RENT_REVENUE, credit: rent }] });
-    const r = rng(`kaza:${v.id}:${day}`);
+    const r = srng(`kaza:${v.id}:${day}`);
     const km = Math.round(between(r, 120, 420));
     let damage = Number(v.damage), status = 'rented', kind = v.damage_kind, until: Date | null = null;
     if (r() < accidentChance(m)) {
