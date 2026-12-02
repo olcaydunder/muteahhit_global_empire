@@ -13,6 +13,7 @@ import * as WL from './worldland';
 import { npcStats } from './npc';
 import { streetStats } from './streets';
 import * as NW from './news';
+import * as AD from './admin';
 import { touchNews } from './newsfx';
 import { legacyStats } from './streetjobs';
 import { jobStats, tickStats } from './jobs';
@@ -37,6 +38,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   const fetchImpl: A8.FetchLike = opts.fetch ?? ((u, i) => fetch(u, i) as any);
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 64 * 1024, genReqId: () => randomUUID(), trustProxy: 'loopback' });
   app.register(cookie);
+  void AD.loadAdmins(ctx.db).catch(() => undefined); // yönetici hesapları (tablo henüz yoksa ilk istekte yeniden denenir)
   // haber etkileri belleği: ayrı worker süreci kullanılsa da API süreci güncel kalsın
   app.addHook('onRequest', async () => { if (ctx.newsOn) touchNews(ctx.db, ctx.now()); });
 
@@ -119,16 +121,25 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
     const pending = Number((await ctx.db.query(`SELECT count(*) FROM friendships WHERE addressee_id=$1 AND status='pending'`, [a.id])).rows[0].count);
     const sum = await G.summary(ctx, a.id); // önce süreçler yerleşsin, sonra yokluk özeti
     const away = (req.query as any)?.seen === '1' ? await ST.awaySummary(ctx.db, a.id, ctx.now()) : null;
-    return { account: { id: a.id, username: a.username }, social: { unread: await A7.unreadCount(ctx.db, a.id), friendRequests: pending }, away, ...sum };
+    return { account: { id: a.id, username: a.username, isAdmin: AD.isAdmin(a) }, social: { unread: await A7.unreadCount(ctx.db, a.id), friendRequests: pending }, away, ...sum };
   });
 
   // ---- dünya / harita ----
   app.get('/api/world', async () => G.worldInfo());
   // Android uygulaması (VPS'te infra/build-apk.sh ile derlenir)
   const apkPath = process.env.APK_PATH ?? '/opt/muteahhit-apk/Muteahhit.apk';
+  const adminApkPath = process.env.ADMIN_APK_PATH ?? '/opt/muteahhit-apk/MuteahhitYonetim.apk';
   app.get('/api/app-info', async () => {
     const ok = existsSync(apkPath);
-    return { apk: ok ? { url: '/indir/Muteahhit.apk', size: statSync(apkPath).size, builtAt: statSync(apkPath).mtime.toISOString() } : null };
+    const adminOk = existsSync(adminApkPath);
+    return { apk: ok ? { url: '/indir/Muteahhit.apk', size: statSync(apkPath).size, builtAt: statSync(apkPath).mtime.toISOString() } : null,
+      adminApk: adminOk ? { url: '/indir/MuteahhitYonetim.apk', size: statSync(adminApkPath).size, builtAt: statSync(adminApkPath).mtime.toISOString() } : null };
+  });
+  app.get('/indir/MuteahhitYonetim.apk', async (_req, reply) => {
+    if (!existsSync(adminApkPath)) return reply.status(404).send({ code: 'NOT_FOUND', message: 'Yönetici uygulaması henüz hazırlanmadı' });
+    reply.header('content-type', 'application/vnd.android.package-archive');
+    reply.header('content-disposition', 'attachment; filename="MuteahhitYonetim.apk"');
+    return reply.send(createReadStream(adminApkPath));
   });
   app.get('/indir/Muteahhit.apk', async (_req, reply) => {
     if (!existsSync(apkPath)) return reply.status(404).send({ code: 'NOT_FOUND', message: 'Android uygulaması henüz hazırlanmadı' });
@@ -166,6 +177,28 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
     return reply.header('content-type', 'image/svg+xml; charset=utf-8').header('cache-control', 'no-store').send(out);
   });
   app.get('/api/land/world/cells', async (req) => { await auth(req); return WL.worldCells(ctx, (req.query as any)?.ids); });
+  // ---- yönetici paneli (yalnız sunucuda tanımlı yönetici; değiştiren işlemler parola kilidi ister ve kayda geçer) ----
+  const tok = (req: FastifyRequest) => req.cookies[COOKIE];
+  const adm = async (req: FastifyRequest) => { const a = await auth(req); await AD.requireUnlocked(ctx, a, tok(req)); return a; };
+  app.get('/api/admin/status', async (req) => { const a = await auth(req); return AD.status(ctx, a, tok(req)); });
+  app.post('/api/admin/claim', async (req) => { const a = await auth(req); return AD.claim(ctx, a, B(req).code); });
+  app.post('/api/admin/unlock', async (req) => { const a = await auth(req); return AD.unlock(ctx, a, tok(req), B(req).password); });
+  app.post('/api/admin/lock', async (req) => { const a = await auth(req); return AD.lock(ctx, a, tok(req)); });
+  app.get('/api/admin/overview', async (req) => AD.overview(ctx, await auth(req)));
+  app.get('/api/admin/users', async (req) => AD.users(ctx, await auth(req), req.query as any));
+  app.get('/api/admin/users/:id', async (req) => AD.userDetail(ctx, await auth(req), P(req).id));
+  app.get('/api/admin/audit', async (req) => AD.audit(ctx, await auth(req), (req.query as any)?.page));
+  app.get('/api/admin/news', async (req) => AD.newsAdmin(ctx, await auth(req)));
+  app.get('/api/admin/parcels/:id', async (req) => AD.parcelAdmin(ctx, await auth(req), P(req).id));
+  app.post('/api/admin/gift', async (req) => AD.gift(ctx, await adm(req), B(req)));
+  app.post('/api/admin/deduct', async (req) => AD.deduct(ctx, await adm(req), B(req)));
+  app.post('/api/admin/announce', async (req) => AD.announce(ctx, await adm(req), B(req)));
+  app.post('/api/admin/companies/:id', async (req) => AD.setCompany(ctx, await adm(req), P(req).id, B(req)));
+  app.post('/api/admin/accounts/:id/ban', async (req) => AD.ban(ctx, await adm(req), P(req).id, B(req)));
+  app.post('/api/admin/accounts/:id/reset-password', async (req) => AD.resetPassword(ctx, await adm(req), P(req).id));
+  app.post('/api/admin/news', async (req) => AD.publishNews(ctx, await adm(req), B(req)));
+  app.post('/api/admin/news/:id/end', async (req) => AD.endNews(ctx, await adm(req), P(req).id));
+  app.post('/api/admin/parcels/:id', async (req) => AD.parcelUpdate(ctx, await adm(req), P(req).id, B(req)));
   app.get('/api/news', async (req) => { const a = await auth(req); touchNews(ctx.db, ctx.now()); return NW.newsOverview(ctx, a.id); });
   app.get('/api/world/feed', async (req) => { await auth(req); return worldFeed(ctx.db); });
   app.get('/api/exams', async (req) => { const a = await auth(req); return EX.examsOverview(ctx, a.id); });

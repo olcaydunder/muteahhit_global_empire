@@ -19,7 +19,7 @@ chown -R muteahhit:muteahhit "$APP_DIR"
 grep -q '^GAME_SECRET=' /etc/muteahhit.env || echo "GAME_SECRET=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 64)" >> /etc/muteahhit.env
 systemctl restart muteahhit
 # Android kabuğu değiştiyse APK'yı yeniden derle
-if git diff --name-only "$LOCAL" "$REMOTE" | grep -qE '^(mobile/|apps/web/public/icon-512.png)'; then
+if git diff --name-only "$LOCAL" "$REMOTE" | grep -qE '^(mobile/|infra/build-apk.sh|apps/web/public/icon-512.png)'; then
   URL=$(grep '^PUBLIC_URL=' /etc/muteahhit.env | cut -d= -f2-)
   nohup bash "$APP_DIR/infra/build-apk.sh" "$URL" < /dev/null > /var/log/muteahhit-apk.log 2>&1 &
 fi

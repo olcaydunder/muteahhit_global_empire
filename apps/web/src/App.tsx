@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AdminView } from './screens/Admin';
 import { NewsView } from './screens/News';
 import { SCENARIOS, gameDateLabel, gameDay } from '@mge/domain';
 import { ApiError, get, post } from './api';
@@ -22,7 +23,7 @@ import { QuestBookView } from './screens/Quests';
 export type Me = Awaited<ReturnType<typeof loadMe>>;
 const loadMe = () => get<any>('/api/auth/me?seen=1');
 
-type Screen = 'genel' | 'harita' | 'arazi' | 'mezat' | 'garaj' | 'meslek' | 'sokak' | 'haber' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
+type Screen = 'genel' | 'harita' | 'arazi' | 'mezat' | 'garaj' | 'meslek' | 'sokak' | 'haber' | 'yonetim' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
 const NAV: { id: Screen; label: string; icon: string; tone?: string }[] = [
   { id: 'genel', label: 'Genel', icon: '🏙', tone: '#3b82c4' },
   { id: 'harita', label: 'Harita', icon: '🗺', tone: '#1f9d6b' },
@@ -74,6 +75,8 @@ export function App() {
   }, [state]);
   if (state === 'loading') return null; // açılış ekranı index.html'de (JS yüklenmeden de görünür)
   if (state === 'guest') return <AuthScreen onDone={refresh} />;
+  // Yönetici uygulaması / adresi: oyun kabuğu olmadan yalnız yönetim paneli
+  if (window.location.pathname.startsWith('/yonetim')) return <div className="adminshell"><header><Logo /><a href="/">Oyuna dön →</a></header><AdminView me={me} standalone refresh={refresh} /></div>;
   if (!me?.company) return <CompanySetup me={me} onDone={refresh} />;
   return <Shell me={me} refresh={refresh} />;
 }
@@ -225,6 +228,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
       </header>
       <nav className="leftnav" aria-label="Ana menü">
         {NAV.map((n) => <button key={n.id} className={screen === n.id ? 'on' : ''} onClick={() => setScreen(n.id)}><span className="navtile" style={{ ['--tone' as any]: (n as any).tone }}>{n.icon}</span>{n.label}{n.id === 'sosyal' && (me.social?.unread || me.social?.friendRequests) ? <em className="navbadge">{(me.social.unread ?? 0) + (me.social.friendRequests ?? 0)}</em> : null}</button>)}
+        {me.account?.isAdmin && <button className={screen === 'yonetim' ? 'on' : ''} onClick={() => setScreen('yonetim')}><span className="navtile" style={{ ['--tone' as any]: '#444b5a' }}>🛡</span>Yönetim</button>}
         {LOCKED.length > 0 && <hr />}
         {LOCKED.map((n) => <button key={n.label} className="locked" onClick={() => setLockedInfo(`${n.label}: ${n.note}. Bu bölüm ${n.phase} fazında açılacak.`)}><span>{n.icon}</span>{n.label}<i>🔒</i></button>)}
       </nav>
@@ -234,6 +238,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         {screen === 'arazi' && <LandView refresh={refresh} show={showParcel} />}
         {screen === 'mezat' && <MezatView me={me} refresh={refresh} />}
         {screen === 'haber' && <NewsView />}
+        {screen === 'yonetim' && <AdminView me={me} />}
         {screen === 'meslek' && <ProfessionsView refresh={refresh} goStray={() => setScreen('sokak')} />}
         {screen === 'sokak' && <StrayView me={me} refresh={refresh} goExams={() => setScreen('meslek')} />}
         {screen === 'garaj' && <GarageView me={me} refresh={refresh} goMezat={() => setScreen('mezat')} />}

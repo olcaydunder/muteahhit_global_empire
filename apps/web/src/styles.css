@@ -882,3 +882,39 @@ h3 { text-shadow: 0 1px 0 rgba(0, 0, 0, .45); }
 @media (max-height: 520px) { .leftnav button .navtile { width: 28px; height: 28px; font-size: 15px; border-radius: 9px; } }
 @media (max-height: 400px) { .leftnav button .navtile { width: 25px; height: 25px; font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { .isolit, .isosmoke, .isocloud, .isocar, .isohook, .chest.ready { animation: none; } .isosmoke { opacity: .5; } }
+
+/* ---- yönetici paneli ---- */
+.adminshell { height: 100%; overflow: auto; padding: 8px; display: grid; gap: 8px; align-content: start; }
+.adminshell > header { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px; }
+.adminshell > header a { color: var(--acc2); text-decoration: none; font-weight: 700; }
+.adminview { display: grid; gap: 10px; align-content: start; height: 100%; overflow: auto; }
+.adminview.standalone { height: auto; overflow: visible; }
+.adminlock { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-left: 4px solid var(--warn); }
+.adminlock.open { border-left-color: var(--ok); }
+.adminlock input { width: 180px; }
+.admintabs { display: flex; flex-wrap: wrap; }
+.admintabs button { flex: 1 0 auto; }
+.admingrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.admingrid.sm { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 6px 0; }
+.adminsplit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 10px; align-items: start; }
+@media (max-width: 760px) { .adminsplit { grid-template-columns: 1fr; } }
+.admintools { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.adminlist { display: grid; gap: 6px; max-height: 60vh; overflow: auto; padding: 2px 2px 6px; }
+.adminrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: left; padding: 8px 10px; }
+.adminrow span { display: grid; min-width: 0; } .adminrow small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.adminrow .r { text-align: right; }
+.adminrow.on { border-color: var(--acc); background: linear-gradient(180deg, rgba(240, 138, 36, .22), rgba(240, 138, 36, .06)); }
+.adminrow.banned { opacity: .7; }
+.adminrow.static { border: 1px solid var(--line); border-radius: 10px; } .adminrow.past { opacity: .55; }
+.banbadge { background: var(--bad); color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 800; font-style: normal; margin-left: 6px; }
+.adminpager { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 8px; }
+.admindetail { display: grid; gap: 8px; }
+.adminbox { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; background: rgba(255, 255, 255, .02); }
+.adminbox .row, .adminview .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.adminbox .row input, .adminview .row input { flex: 1 1 160px; }
+.admintable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.admintable th, .admintable td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.auditlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.auditlist li { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
+.adminrow span em { justify-self: start; margin-left: 0; }

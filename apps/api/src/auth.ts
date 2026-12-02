@@ -38,11 +38,12 @@ export async function register(db: Db, b: any, ua?: string) {
 export async function login(db: Db, b: any, ua?: string) {
   const id = String(b?.login ?? b?.email ?? '').trim().toLowerCase();
   const pw = String(b?.password ?? '');
-  const r = await db.query('SELECT id,password_hash FROM accounts WHERE deleted_at IS NULL AND (lower(email)=$1 OR lower(username)=$1)', [id]);
+  const r = await db.query('SELECT id,password_hash,banned_at,ban_reason FROM accounts WHERE deleted_at IS NULL AND (lower(email)=$1 OR lower(username)=$1)', [id]);
   const h = r.rowCount ? String(r.rows[0].password_hash) : '';
   // Sosyal girişle açılmış (parolasız) hesapta parola girişi yoktur; zamanlama yine eşitlenir.
   const ok = h.startsWith('$argon2') ? await argon2Verify({ password: pw, hash: h }) : (await hashPassword('zamanlama-esitleme'), false);
   if (!ok) throw new DomainError('INVALID_CREDENTIALS', 'E-posta/kullanıcı adı veya parola hatalı', 401);
+  if (r.rows[0].banned_at) throw new DomainError('BANNED', `Bu hesap yönetim tarafından engellendi${r.rows[0].ban_reason ? `: ${r.rows[0].ban_reason}` : ''}`, 403);
   return createSession(db, r.rows[0].id, ua);
 }
 
@@ -54,7 +55,7 @@ export async function createSession(db: Db, accountId: string, ua?: string) {
 
 export async function accountFromToken(db: Db, token?: string) {
   if (!token) return null;
-  const r = await db.query('SELECT a.id,a.username,a.email FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.deleted_at IS NULL', [sha(token)]);
+  const r = await db.query('SELECT a.id,a.username,a.email FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND a.deleted_at IS NULL AND a.banned_at IS NULL', [sha(token)]);
   return r.rows[0] ?? null;
 }
 
