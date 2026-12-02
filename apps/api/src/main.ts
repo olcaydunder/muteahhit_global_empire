@@ -16,7 +16,7 @@ if (prod && timeFactor !== 1) throw new Error('Üretimde TIME_FACTOR 1 olmalı')
 const ctx: Ctx = { db, now: () => Date.now(), timeFactor, npcCount: Number(process.env.NPC_COUNT ?? NPC.defaultCount) };
 
 // Gerçek sokak verisi (OpenFreeMap). STREETS=off: kapalı · preview: yalnız önizleme ucu · on: parsel üretimi sokaklara oturur
-const streetMode = process.env.STREETS ?? 'preview';
+const streetMode = process.env.STREETS ?? 'on';
 if (streetMode !== 'off') { ctx.streetsPreview = createStreetProvider(); if (streetMode === 'on') ctx.streets = ctx.streetsPreview; }
 
 await migrate(db);
