@@ -38,7 +38,7 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/a6.ts` (195 satır) — A6: 30 ülke, şube açma (ülke bazlı itibar ve başlangıç limitleri) ve kamu ihaleleri.
   - `apps/api/src/a7.ts` (321 satır) — A7: arkadaşlık, mesajlaşma (özel + dünya sohbeti), engelleme ve şikâyet, günlük giriş ödülü, günlük görevler, başarımlar ve haftalık lig sezonları. Ödüller defterden "Ödül ve görev gelirleri" hesabına yazılır; ilerleme s
   - `apps/api/src/a8.ts` (126 satır) — A8: Google / Facebook ile giriş (ortam değişkeniyle açılır), KVKK veri dökümü ve hesap silme. Sağlayıcı anahtarları depoda tutulmaz: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET, PUBLIC_UR
-  - `apps/api/src/app.ts` (301 satır)
+  - `apps/api/src/app.ts` (311 satır)
   - `apps/api/src/auth.ts` (82 satır) — Paylaşımlı hız sınırı (PostgreSQL): çok süreçte ve yeniden başlatmadan sonra da geçerli. Anahtar örn. `login:<ip>`; IP, yalnız yerel vekil (Caddy) güvenilir sayılarak alınır (app.ts trustProxy: 'loopback').
   - `apps/api/src/bank.ts` (147 satır) — Bankalar ve yatırım: kredi puanı ekranı, banka teklifleri, vadeli kredi kullandırımı, krediye özel erken ödeme, altın alım-satımı. Tutar, faiz, vade ve fiyatlar sunucuda hesaplanır; istemci yalnız niyet gönderir.
   - `apps/api/src/bankcore.ts` (85 satır) — Banka çekirdeği: kredi puanı hareketleri ve günlük taksit tahsilatı. game.ts'i içe aktarmaz (döngü yok).
@@ -47,14 +47,14 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/diploma.ts` (16 satır) — Diploma sorgusu (döngüsel içe aktarmayı önlemek için ayrı küçük modül).
   - `apps/api/src/examBanks.ts` (302 satır) — Meslek sınavı soru bankaları — YALNIZ SUNUCU. İstemci paketine (web/APK) girmemeli; packages/domain bu dosyayı içe aktarmaz. Biçim: [soru, doğru, yanlış1, yanlış2, yanlış3]. Sorular genel bilgi ölçer; mesleki tavsiye değ
   - `apps/api/src/exams.ts` (241 satır) — Meslek sınavları ve sokak hayvanları. Sınav: bankadan rastgele 30 soru, seçenek sırası karıştırılır ve doğru cevaplar YALNIZ sunucuda tutulur. İstemci yalnızca seçtiği şık numaralarını gönderir; puanı sunucu hesaplar. 21
-  - `apps/api/src/game.ts` (834 satır) — Sunucu otoriteli oyun servisleri. Her para hareketi defterden geçer; şirket satırı kilidi ile seri hale gelir. Kilit sırası: şirket → satış kuyruğu → proje → parsel/daire/müşteri.
+  - `apps/api/src/game.ts` (838 satır) — Sunucu otoriteli oyun servisleri. Her para hareketi defterden geçer; şirket satırı kilidi ile seri hale gelir. Kilit sırası: şirket → satış kuyruğu → proje → parsel/daire/müşteri.
   - `apps/api/src/garage.ts` (139 satır) — Garaj: sıfır araç (galeri), hasarlı araç pazarı, onarım, kiraya verme, kasko, galeriye satış.
   - `apps/api/src/garagecore.ts` (48 satır) — Araç çekirdeği: kiradaki araçların günlük kira/bakım/yıpranma/kaza hesabı, kasko, onarım bitişi. game.ts'i içe aktarmaz.
-  - `apps/api/src/jobs.ts` (65 satır) — Arka plan işleri. Her iş kendi hata yalıtımıyla çalışır: biri hata verirse diğerleri o turda yine çalışır. İş başına son çalışma süresi, hata sayısı ve son hata tutulur (/api/health/jobs). Aynı anda tek tur çalışır.
+  - `apps/api/src/jobs.ts` (67 satır) — Arka plan işleri. Her iş kendi hata yalıtımıyla çalışır: biri hata verirse diğerleri o turda yine çalışır. İş başına son çalışma süresi, hata sayısı ve son hata tutulur (/api/health/jobs). Aynı anda tek tur çalışır.
   - `apps/api/src/land.ts` (323 satır) — Arazi ekranı ve işlemleri: il/ilçe/mahalle listeleri, mahalle parselleri, parsel ayrıntısı (nitelik, ağaçlar, başvuru seçenekleri), başvuru açma, ekim, fidan dikimi, hasat, kira feshi ve "arazilerim" özeti. Para hareketl
-  - `apps/api/src/landcore.ts` (191 satır) — Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
+  - `apps/api/src/landcore.ts` (247 satır) — Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
   - `apps/api/src/ledger.ts` (57 satır) — Tek doğruluk kaynağı: dengeli yevmiye kaydı yazar. Aynı (şirket, kaynak, kaynakId) ikinci kez yazılmaz. @returns true yeni kayıt yazıldıysa, false daha önce yazılmışsa (idempotent)
-  - `apps/api/src/main.ts` (33 satır)
+  - `apps/api/src/main.ts` (38 satır)
   - `apps/api/src/mezat.ts` (270 satır) — Mezat (açık artırma): oyuncular mal, arsa, yarım kalmış inşaat ve araçlarını satar. Teklif tutarı emanete (127) alınır; geçilen teklif anında iade edilir. Bitişte devir tek işlemde yapılır. Satıcıdan %3 komisyon. Son 60 
   - `apps/api/src/npc.ts` (226 satır) — NPC şirketlerin kurulması ve hamleleri. NPC'ler oyuncularla AYNI işlevleri çağırır (submitBid, createAuction, placeBid, buyParcel…): ayrı bir kural yolu yoktur, yalnız karar veren kod farklıdır. Kararlar oyuncunun gizli 
   - `apps/api/src/production.ts` (133 satır) — A5 üretim motoru: tesislerin sunucu saatine göre üretimi, günlük gider/amortisman ve dünya pazarına satış. game.ts'ten çağrılır; game.ts'i içe aktarmaz (döngüsel bağımlılık yok).
@@ -62,19 +62,22 @@ Bu belge canlı veritabanı şemasından, migration dosyalarından, oyun kuralı
   - `apps/api/src/secret.ts` (38 satır) — Sunucu sırrı ve gizli anahtarlı rastgelelik. Oyun sonuçları (müşteri bütçesi, pazarlık zarı, ihale gerçek maliyeti, imar/kaza/hasat sonuçları, altın fiyatı gürültüsü) herkese açık kimliklerden türetiliyordu; kodu bilen b
   - `apps/api/src/stats.ts` (200 satır) — Şirket paneli ve sıralamalar: oyun günü başına anlık görüntü (grafikler), "sen yokken" özeti, çok kategorili sıralama (şirket ve kurucu adıyla) ve haftalık kategori ödülleri.
   - `apps/api/src/straycore.ts` (51 satır) — Sokak hayvanı istasyonlarının günlük maması (accrue içinden çağrılır) ve iyilik puanı → itibar.
-  - `apps/api/src/trgeo.ts` (149 satır) — Türkiye il → ilçe → mahalle/köy verisi (apps/api/data/tr-geo.json; üretim betiği infra/data/build-tr-geo.py). Kaynak: turkiye-api (MIT) adları ve nüfusları; ilçe sınırları © OpenStreetMap katkıcıları (ODbL, geoBoundaries
+  - `apps/api/src/streetjobs.ts` (63 satır) — Hazır gelişim bölgesi (eski, tohumlanmış) parsellerini gerçek sokaklara oturtan arka plan işi. Her turda en çok bir semt işlenir. Parselin alanı, fiyatı, sahibi ve imar hakları değişmez; yalnız haritadaki yeri/şekli, sem
+  - `apps/api/src/streets.ts` (198 satır) — Gerçek sokak verisi: OpenFreeMap (OpenStreetMap tabanlı, ücretsiz, anahtarsız) vektör karolarından bir bölgenin yollarını, sularını, binalarını ve arazi kullanımını çıkarır. İstemcideki harita da aynı karoları çizdiği iç
+  - `apps/api/src/trgeo.ts` (151 satır) — Türkiye il → ilçe → mahalle/köy verisi (apps/api/data/tr-geo.json; üretim betiği infra/data/build-tr-geo.py). Kaynak: turkiye-api (MIT) adları ve nüfusları; ilçe sınırları © OpenStreetMap katkıcıları (ODbL, geoBoundaries
   - `apps/api/src/worker.ts` (10 satır)
   - `apps/api/src/worldfeed.ts` (33 satır) — Dünya haber akışı: şirketlerin herkese açık, kayda değer hareketleri (ihale kazanma, teslim, mezat, arsa, diploma). Gerçek ve NPC şirket olayları birlikte ama etiketli gösterilir. Özel finans bilgisi (nakit, borç) yazılm
   - `apps/api/src/worldgeo.ts` (121 satır) — Dünya coğrafyası: gerçek kara/ülke sınırları, göller ve yerleşimler (Natural Earth 1:10m, kamu malı). Parsel üretiminde "bu nokta hangi ülkenin karasında?" sorusunu yanıtlar. Veri: apps/api/data/world-geo.json (infra/dat
-  - `apps/api/src/worldland.ts` (88 satır) — Dünya parselleri: haritada dokunulan her kara noktası için 0,005° hücrenin parsellerini üretir (ilk açılışta, kalıcı). Parseller gerçek kara/ülke sınırına ve göllere göre süzülür; Türkiye'de ilçeye bağlanır ve mahalle kü
+  - `apps/api/src/worldland.ts` (121 satır) — Dünya parselleri: haritada dokunulan her kara noktası için 0,005° hücrenin parsellerini üretir (ilk açılışta, kalıcı). Parseller gerçek kara/ülke sınırına ve göllere göre süzülür; Türkiye'de ilçeye bağlanır ve mahalle kü
 - **Kaynak dosyalar (kurallar):**
+  - `packages/domain/src/blocks.ts` (219 satır)
   - `packages/domain/src/catalog.ts` (262 satır)
   - `packages/domain/src/design.ts` (165 satır)
   - `packages/domain/src/finance.ts` (105 satır)
   - `packages/domain/src/garage.ts` (96 satır)
   - `packages/domain/src/geo.ts` (102 satır)
-  - `packages/domain/src/index.ts` (20 satır)
-  - `packages/domain/src/land.ts` (578 satır)
+  - `packages/domain/src/index.ts` (21 satır)
+  - `packages/domain/src/land.ts` (729 satır)
   - `packages/domain/src/market.ts` (100 satır)
   - `packages/domain/src/money.ts` (47 satır)
   - `packages/domain/src/npc.ts` (56 satır)
@@ -130,7 +133,7 @@ Her 1 saniyede bir şu sırayla çalışır (`apps/api/src/jobs.ts`; `main.ts` g
 
 ## 4. Veritabanı şeması (tablo tablo)
 
-Toplam **66 tablo**, 15 migration (001_init.sql … 015_canli_dunya.sql). Şema PostgreSQL 16; `gen_random_uuid()` kullanılır.
+Toplam **66 tablo**, 16 migration (001_init.sql … 016_sokaga_uyumlu_parsel.sql). Şema PostgreSQL 16; `gen_random_uuid()` kullanılır.
 
 | tablo | oluşturan migration | amaç |
 |---|---|---|
@@ -545,6 +548,8 @@ Semtler / ilçeler: m² satış-arsa-inşaat değerleri, KAKS/TAKS, kat sınır�
 | `demand` | numeric | evet |  |
 | `zoning` | text | evet |  |
 | `blurb` | text | evet |  |
+| `street_version` | integer | evet | 0 |
+| `street_tried_at` | timestamp with time zone |  |  |
 
 Kısıtlar:
 
@@ -1253,6 +1258,7 @@ Parseller: sahip, alan, geometri, imar durumu, toprak sınıfı, sulama, bahçe/
 | `irrigated` | boolean | evet | false |
 | `value_factor` | numeric | evet | 1 |
 | `dop_pct` | numeric |  |  |
+| `built_pct` | numeric | evet | 0 |
 
 Kısıtlar:
 
@@ -1997,8 +2003,8 @@ Kaynak koddan otomatik çıkarıldı: her `source` değeri, yazıldığı dosya 
 | `bond-adjust` | a6.ts:171 | B 100 Nakit ve banka · A 126 Verilen teminatlar |
 | `bond-refund` | a6.ts:101, a6.ts:188, contracts.ts:35 | B 100 Nakit ve banka · A 126 Verilen teminatlar |
 | `branch-open` | a6.ts:49 | B 637 Şube açılış gideri · A 100 Nakit ve banka |
-| `cogs` | game.ts:602 | B 620 Satılan gayrimenkul maliyeti · A 152 Tamamlanmış gayrimenkul stoku |
-| `complete` | game.ts:254 | B 152 Tamamlanmış gayrimenkul stoku · A 151 Devam eden proje maliyeti |
+| `cogs` | game.ts:606 | B 620 Satılan gayrimenkul maliyeti · A 152 Tamamlanmış gayrimenkul stoku |
+| `complete` | game.ts:258 | B 152 Tamamlanmış gayrimenkul stoku · A 151 Devam eden proje maliyeti |
 | `contract-cost` | contracts.ts:29 | B 622 Taahhüt maliyeti |
 | `contract-revenue` | contracts.ts:26 | B 100 Nakit ve banka · A 604 Taahhüt (ihale) geliri |
 | `depreciation` | production.ts:128 | B 636 Amortisman · A 254 Tesis ve makineler |
@@ -2012,23 +2018,23 @@ Kaynak koddan otomatik çıkarıldı: her `source` değeri, yazıldığı dosya 
 | `goods-buy` | a5.ts:239 | B 153 Hammadde ve mamul stoku · A 100 Nakit ve banka |
 | `goods-cogs` | production.ts:46 | B 621 Satılan ürün maliyeti · A 153 Hammadde ve mamul stoku |
 | `goods-sale` | production.ts:45 | B 100 Nakit ve banka · A 603 Ürün ve hizmet satış geliri |
-| `hakedis` | game.ts:217, game.ts:219 | B 151 Devam eden proje maliyeti · A 100 Nakit ve banka · A 320 Ticari borç (hakediş) |
-| `interest` | game.ts:158 | B 660 Finansman gideri |
-| `interest-pay` | game.ts:661 | B 381 Faiz borcu · A 100 Nakit ve banka |
+| `hakedis` | game.ts:221, game.ts:223 | B 151 Devam eden proje maliyeti · A 100 Nakit ve banka · A 320 Ticari borç (hakediş) |
+| `interest` | game.ts:162 | B 660 Finansman gideri |
+| `interest-pay` | game.ts:665 | B 381 Faiz borcu · A 100 Nakit ve banka |
 | `kasko` | garagecore.ts:22 | B 635 İşletme giderleri · A 100 Nakit ve banka |
 | `kasko-muafiyet` | garagecore.ts:36 | B 635 İşletme giderleri · A 100 Nakit ve banka |
-| `land-crop-loss` | landcore.ts:133 | B 635 İşletme giderleri · A 154 Ekili ürün (yetişen tarımsal üretim) |
+| `land-crop-loss` | landcore.ts:189 | B 635 İşletme giderleri · A 154 Ekili ürün (yetişen tarımsal üretim) |
 | `land-fee` | land.ts:183 | B 639 İmar, izin ve başvuru harçları · A 100 Nakit ve banka |
 | `land-fidan` | land.ts:248 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
 | `land-harvest` | land.ts:268, land.ts:281 | B 153 Hammadde ve mamul stoku · A 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
 | `land-plant` | land.ts:228 | B 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
-| `land-rent` | landcore.ts:115, landcore.ts:165 | B 638 Hazine arazisi kira gideri · A 100 Nakit ve banka |
-| `land-to-wip` | game.ts:407 | B 151 Devam eden proje maliyeti · A 150 Arsa varlıkları |
-| `loan-draw` | bank.ts:78, game.ts:643 | B 100 Nakit ve banka · A 300 Banka kredisi |
-| `loan-early-fee` | bank.ts:105, game.ts:669 | B 660 Finansman gideri · A 100 Nakit ve banka |
+| `land-rent` | landcore.ts:171, landcore.ts:221 | B 638 Hazine arazisi kira gideri · A 100 Nakit ve banka |
+| `land-to-wip` | game.ts:411 | B 151 Devam eden proje maliyeti · A 150 Arsa varlıkları |
+| `loan-draw` | bank.ts:78, game.ts:647 | B 100 Nakit ve banka · A 300 Banka kredisi |
+| `loan-early-fee` | bank.ts:105, game.ts:673 | B 660 Finansman gideri · A 100 Nakit ve banka |
 | `loan-fee` | bank.ts:79 | B 660 Finansman gideri · A 100 Nakit ve banka |
 | `loan-installment` | bankcore.ts:30, bankcore.ts:59 | B 300 Banka kredisi · A 100 Nakit ve banka |
-| `loan-repay` | bank.ts:104, game.ts:667 | B 300 Banka kredisi · A 100 Nakit ve banka |
+| `loan-repay` | bank.ts:104, game.ts:671 | B 300 Banka kredisi · A 100 Nakit ve banka |
 | `market-buy` | a4.ts:210 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
 | `market-sell` | a4.ts:214 |  |
 | `mezat-alis` | mezat.ts:188 | A 127 Mezat teklif emaneti |
@@ -2037,22 +2043,22 @@ Kaynak koddan otomatik çıkarıldı: her `source` değeri, yazıldığı dosya 
 | `mezat-teklif` | mezat.ts:136 | B 127 Mezat teklif emaneti · A 100 Nakit ve banka |
 | `npc-cekis` | npc.ts:83 | B 500 Özkaynak (sermaye) · A 100 Nakit ve banka |
 | `npc-sermaye` | npc.ts:79 | B 100 Nakit ve banka · A 500 Özkaynak (sermaye) |
-| `opening` | game.ts:112 | B 100 Nakit ve banka · A 500 Özkaynak (sermaye) |
-| `overhead` | game.ts:146, game.ts:148 | B 632 Genel yönetim gideri · A 100 Nakit ve banka · A 320 Ticari borç (hakediş) |
-| `parcel-buy` | game.ts:275 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
-| `payable-pay` | game.ts:689 | B 320 Ticari borç (hakediş) · A 100 Nakit ve banka |
-| `permit` | game.ts:388 | B 151 Devam eden proje maliyeti · A 100 Nakit ve banka |
+| `opening` | game.ts:116 | B 100 Nakit ve banka · A 500 Özkaynak (sermaye) |
+| `overhead` | game.ts:150, game.ts:152 | B 632 Genel yönetim gideri · A 100 Nakit ve banka · A 320 Ticari borç (hakediş) |
+| `parcel-buy` | game.ts:279 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
+| `payable-pay` | game.ts:693 | B 320 Ticari borç (hakediş) · A 100 Nakit ve banka |
+| `permit` | game.ts:392 | B 151 Devam eden proje maliyeti · A 100 Nakit ve banka |
 | `quest` | quests.ts:107 | B 100 Nakit ve banka · A 605 Ödül ve görev gelirleri |
 | `ranking-prize` | stats.ts:122 | B 100 Nakit ve banka · A 605 Ödül ve görev gelirleri |
-| `rent` | game.ts:131 | B 100 Nakit ve banka · A 601 Kira geliri |
+| `rent` | game.ts:135 | B 100 Nakit ve banka · A 601 Kira geliri |
 | `research` | a5.ts:204 | B 750 Ar-Ge gideri · A 100 Nakit ve banka |
-| `salary` | a4.ts:53, game.ts:138 | B 633 Personel maaşları · A 100 Nakit ve banka |
-| `sale` | game.ts:601 | B 100 Nakit ve banka · A 600 Satış geliri |
+| `salary` | a4.ts:53, game.ts:142 | B 633 Personel maaşları · A 100 Nakit ve banka |
+| `sale` | game.ts:605 | B 100 Nakit ve banka · A 600 Satış geliri |
 | `severance` | a4.ts:67 | B 633 Personel maaşları |
 | `stray-food` | straycore.ts:14, straycore.ts:19 | B 689 Bağış ve sosyal sorumluluk giderleri · A 153 Hammadde ve mamul stoku · A 100 Nakit ve banka |
 | `stray-station` | exams.ts:225 | B 689 Bağış ve sosyal sorumluluk giderleri · A 100 Nakit ve banka |
 | `stray-treat` | exams.ts:206 | B 689 Bağış ve sosyal sorumluluk giderleri · A 100 Nakit ve banka |
-| `tax` | game.ts:603 | B 691 Oyun içi vergi gideri · A 100 Nakit ve banka |
+| `tax` | game.ts:607 | B 691 Oyun içi vergi gideri · A 100 Nakit ve banka |
 | `vehicle-buy` | garage.ts:58, garage.ts:76 | B 256 Taşıtlar · A 100 Nakit ve banka |
 | `vehicle-rent` | garagecore.ts:27 | B 100 Nakit ve banka · B 635 İşletme giderleri · A 601 Kira geliri |
 | `vehicle-repair` | garage.ts:91 | B 256 Taşıtlar · A 100 Nakit ve banka |
@@ -2093,6 +2099,7 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | GET | `/api/dashboard` | gerekli | `ST.dashboard` |
 | GET | `/api/rankings` | gerekli | `ST.rankings` |
 | GET | `/api/land/world` | gerekli | `WL.worldAt` |
+| GET | `/api/land/streets/preview` | açık | `rateLimit` |
 | GET | `/api/land/world/cells` | gerekli | `WL.worldCells` |
 | GET | `/api/world/feed` | gerekli | `worldFeed` |
 | GET | `/api/exams` | gerekli | `EX.examsOverview` |
@@ -2186,7 +2193,7 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | GET | `/api/account/export` | gerekli |  |
 | POST | `/api/account/delete` | gerekli |  |
 
-Toplam 121 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=bank.ts, ST=stats.ts, GR=garage.ts, MZ=mezat.ts, EX=exams.ts (app.ts içindeki içe aktarma adlarıdır).
+Toplam 122 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=bank.ts, ST=stats.ts, GR=garage.ts, MZ=mezat.ts, EX=exams.ts (app.ts içindeki içe aktarma adlarıdır).
 
 ## 9. Oyun kuralı sabitleri
 
@@ -5052,7 +5059,7 @@ Açtığı işletmeler: — · Avantaj: Tarla ve bahçe hasadın %10 artar.
 
 ## 13. Testler
 
-vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (88):
+vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (94):
 
 - AUTH-01 kayıt, tekrar kayıt, hatalı giriş, oturum
 - CSRF başlığı olmadan durum değiştiren istek reddedilir
@@ -5142,10 +5149,16 @@ vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Enteg
 - DNY-02 deniz ve göl reddedilir; karada hücre açılır; hiçbir parsel ülke sınırı, kıyı ya da hücre dışına taşmaz; tekrar açış aynı sonucu verir
 - DNY-03 Türkiye: ilçe sınırı esas alınır (kıyıda hassas), ilçeye bağlanır, mahalle kümeleriyle çakışmaz
 - DNY-04 dünya parseli olağan parseldir: şubesiz alınamaz, Türkiye\
+- SOK-01 ada üreteci: parseller yol ve suyun üstüne binmez, binalı parsel işaretlenir, sonuç deterministiktir
+- SOK-02 karo çözümü: OpenMapTiles şemasındaki yol/bina/su/arazi kullanımı doğru koordinata ve sınıfa çevrilir; hata olursa null ve kısa dinlenme
+- SOK-03 dünya hücresi sokaklara oturur: parsel yolu kesmez, binalı parsel satılmaz, boş arsa alınır; eski hücre yenilenirken sahipli parsel korunur
+- SOK-04 mahalle kümesi sokaklara oturur: yarıçap içinde kalır, komşu mahalleye taşmaz, ikinci açış aynıdır; veri yoksa eski üreteç
+- SOK-05 hazır gelişim bölgesi parselleri sokaklara taşınır: alan, fiyat ve sahiplik değişmez; iş bir kez yapılır
+- SOK-06 önizleme ucu SVG döner; sağlayıcı yoksa ya da veri alınamazsa 503; durum ucunda sokak verisi sayaçları var
 
 Alan kuralı test dosyaları: domain.test.ts
 
-Son çalıştırma: 2 Aralık 2026, 111/111 test geçti (vitest, PostgreSQL 16). Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
+Son çalıştırma: 117/117 test geçti (vitest, gerçek PostgreSQL 16) — 2026-12-02. Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
 
 ## Ek A. Migration SQL dosyaları (tam metin)
 
@@ -6102,5 +6115,14 @@ CREATE TABLE world_events (
   at timestamptz NOT NULL
 );
 CREATE INDEX world_events_at ON world_events(world_id, id DESC);
+```
+
+### 016_sokaga_uyumlu_parsel.sql
+
+```sql
+-- Sokağa uyumlu parseller: gerçek harita verisine (yol, su, bina) göre üretim. Yalnız ekleme.
+ALTER TABLE parcels ADD COLUMN built_pct numeric NOT NULL DEFAULT 0;       -- parselin bina kaplı oranı (0–1), harita verisinden
+ALTER TABLE districts ADD COLUMN street_version int NOT NULL DEFAULT 0;    -- hazır bölge parselleri hangi sürümle sokağa oturtuldu
+ALTER TABLE districts ADD COLUMN street_tried_at timestamptz;              -- son deneme (harita verisi alınamadıysa sırayı sona atar)
 ```
 

@@ -33,3 +33,10 @@ Düzeltilen mevcut testler:
 ## Çalıştırılmayan / henüz yazılmayan (dürüst durum)
 - JOB-02 (72 saat çevrimdışı eşdeğerlik), A23 zorlanmış kilitlenme, A12 FK yetim sayımı: **not tested**.
 - Canlı sunucuda deneme yapılmadı; bu dal henüz `main`e alınmadı.
+
+## Sokağa uyumlu parseller (2026-12-02)
+Tam koşu: **117/117 geçti** (`npx vitest run`, gerçek PostgreSQL 16). Yeni testler: SOK-01 … SOK-06.
+
+Dürüst durum:
+- Karo çözümü yapay (geojson-vt + vt-pbf ile üretilmiş) karoyla sınandı. Geliştirme ortamından OpenFreeMap'e erişim yok; **gerçek karolarla sınama canlı sunucudaki önizleme ucuyla yapılır** (`/api/land/streets/preview`).
+- Giriş yapılmış canlı ekran denenmedi (canlıda sınama hesabı yok).

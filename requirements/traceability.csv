@@ -73,3 +73,9 @@ DNY-01,238 ülke/bölge; 30 çekirdek ülke değişmedi; türetilen ülkede şeh
 DNY-02,Deniz/göl reddi; parseller ülke sınırı ve hücre dışına taşmaz; üretim tekrarlanabilir; şehir pahalı kırsal ucuz,apps/api/src/worldland.ts,DNY-02,geçti
 DNY-03,Türkiye: ilçe sınırı esas; ilçeye bağlanır; mahalle kümeleriyle çakışmaz,apps/api/src/trgeo.ts,DNY-03,geçti
 DNY-04,Dünya parseli olağan parseldir: şube kuralı; satın alma; toplu okuma; odak,apps/api/src/worldland.ts,DNY-04,geçti
+SOK-01,Ada üreteci: parsel yol ve suyun üstüne binmez; binalı parsel işaretlenir; deterministik; kapsam ve sayı sınırı,packages/domain/src/blocks.ts,SOK-01,geçti
+SOK-02,Vektör karo çözümü (OpenMapTiles şeması): sınıf/genişlik/koordinat; bellek; gzip; hata ve dinlenme,apps/api/src/streets.ts,SOK-02,geçti
+SOK-03,Dünya hücresi sokaklara oturur; yapılı parsel satılmaz; eski hücre yenilenirken sahipli parsel korunur,apps/api/src/worldland.ts,SOK-03,geçti
+SOK-04,Mahalle kümesi sokaklara oturur; yarıçap ve komşu sınırı; veri yoksa eski üreteç ve sonra yeniden deneme,apps/api/src/landcore.ts,SOK-04,geçti
+SOK-05,Hazır bölge parselleri sokaklara taşınır; alan/fiyat/sahiplik değişmez; iş bir kez yapılır,apps/api/src/streetjobs.ts,SOK-05,geçti
+SOK-06,Önizleme ucu SVG; sağlayıcı yoksa 503; durum sayaçları; önizleme kipinde üretim eski üreteçle sürer,apps/api/src/app.ts,SOK-06,geçti

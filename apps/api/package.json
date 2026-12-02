@@ -9,15 +9,19 @@
     "worker": "tsx src/worker.ts"
   },
   "dependencies": {
-    "@mge/domain": "*",
-    "fastify": "^5.1.0",
     "@fastify/cookie": "^11.0.1",
     "@fastify/static": "^8.0.3",
-    "pg": "^8.13.1",
+    "@mapbox/vector-tile": "^2.0.5",
+    "@mge/domain": "*",
+    "fastify": "^5.1.0",
     "hash-wasm": "^4.12.0",
+    "pbf": "^4.0.2",
+    "pg": "^8.13.1",
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@types/pg": "^8.11.10"
+    "@types/pg": "^8.11.10",
+    "geojson-vt": "^5.0.4",
+    "vt-pbf": "^3.1.3"
   }
 }

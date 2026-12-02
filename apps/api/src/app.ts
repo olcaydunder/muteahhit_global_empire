@@ -11,6 +11,8 @@ import { installSecretRng } from './secret';
 import { worldFeed } from './worldfeed';
 import * as WL from './worldland';
 import { npcStats } from './npc';
+import { streetStats } from './streets';
+import { legacyStats } from './streetjobs';
 import { jobStats, tickStats } from './jobs';
 import * as EX from './exams';
 import * as GR from './garage';
@@ -77,6 +79,7 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.get('/api/health/jobs', async () => ({
     tick: tickStats,
     npc: await npcStats(ctx),
+    streets: { mode: ctx.streets ? 'on' : ctx.streetsPreview ? 'preview' : 'off', tilesFetched: streetStats.tilesFetched, cacheHits: streetStats.cacheHits, failures: streetStats.failures, lastMs: streetStats.lastMs, lastOkAt: streetStats.lastOkAt, lastFailAt: streetStats.lastFailAt, legacy: legacyStats },
     jobs: Object.fromEntries(Object.entries(jobStats).map(([k, v]) => [k, { runs: v.runs, errors: v.errors, lastMs: v.lastMs, maxMs: v.maxMs, lastOkAt: v.lastOkAt, lastErrorAt: v.lastErrorAt }])),
   }));
 
@@ -150,6 +153,13 @@ export function buildApp(ctx: Ctx, opts: { webDir?: string; secureCookies?: bool
   app.get('/api/rankings', async (req) => { const a = await auth(req); return ST.rankings(ctx, a.id, (req.query as any)?.cat, (req.query as any)?.npc === '1'); });
   // ---- garaj ve mezat ----
   app.get('/api/land/world', async (req) => { const a = await auth(req); const q = req.query as any; return WL.worldAt(ctx, a.id, q?.lat, q?.lon); });
+  // Sokak verisi önizlemesi (herkese açık, yalnız okuma): bir noktanın çevresinde üretilecek parselleri harita verisiyle birlikte çizer
+  app.get('/api/land/streets/preview', async (req, reply) => {
+    await rateLimit(ctx.db, `sokak:${req.ip}`, 20, 60_000);
+    const q = req.query as any;
+    const out = await WL.streetPreview(ctx, q?.lat, q?.lon, q?.r);
+    return reply.header('content-type', 'image/svg+xml; charset=utf-8').header('cache-control', 'no-store').send(out);
+  });
   app.get('/api/land/world/cells', async (req) => { await auth(req); return WL.worldCells(ctx, (req.query as any)?.ids); });
   app.get('/api/world/feed', async (req) => { await auth(req); return worldFeed(ctx.db); });
   app.get('/api/exams', async (req) => { const a = await auth(req); return EX.examsOverview(ctx, a.id); });

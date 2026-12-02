@@ -62,6 +62,7 @@ Açılış ekranında yükselen şehir, vinç ve aşamalı yükleme çubuğu var
   - Kiralama başvurusu.
   - Harç ve itiraz süreçleri.
 - **Dünya parselleri:** haritada dünyanın her yerinde karaya dokununca o bölgenin parselleri açılır; parseller gerçek kara ve ülke sınırlarına uyar (denize, göle, komşu ülkeye taşmaz). 238 ülke ve bölge var; 30 çekirdek ülkenin hazır semtleri de duruyor. Ayrıntı: `docs/dunya-parselleri.md`.
+- **Sokağa uyumlu parseller:** parseller gerçek sokaklara, kıyıya ve binalara göre üretilir; yolun ya da suyun üstüne parsel gelmez. Üzerinde bina olan parsel "yapılı" görünür ve satılmaz; park, orman, okul gibi alanlar kamu parselidir. Hazır gelişim bölgeleri ve daha önce açılmış bölgeler de buna göre yenilenir (sahipli parsel korunur). Ayrıntı: `docs/sokaga-uyumlu-parseller.md`.
 - **Arsa pazarı:** oyuncular boş arsalarını birbirine satar (%2 komisyon). Doğrudan alım ve pazarlık (karşı teklif) yapılabilir.
 
 ## 4. İnşaat

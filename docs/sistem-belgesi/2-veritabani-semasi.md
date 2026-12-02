@@ -2,7 +2,7 @@
 
 ## 4. Veritabanı şeması (tablo tablo)
 
-Toplam **66 tablo**, 15 migration (001_init.sql … 015_canli_dunya.sql). Şema PostgreSQL 16; `gen_random_uuid()` kullanılır.
+Toplam **66 tablo**, 16 migration (001_init.sql … 016_sokaga_uyumlu_parsel.sql). Şema PostgreSQL 16; `gen_random_uuid()` kullanılır.
 
 | tablo | oluşturan migration | amaç |
 |---|---|---|
@@ -417,6 +417,8 @@ Semtler / ilçeler: m² satış-arsa-inşaat değerleri, KAKS/TAKS, kat sınır�
 | `demand` | numeric | evet |  |
 | `zoning` | text | evet |  |
 | `blurb` | text | evet |  |
+| `street_version` | integer | evet | 0 |
+| `street_tried_at` | timestamp with time zone |  |  |
 
 Kısıtlar:
 
@@ -1125,6 +1127,7 @@ Parseller: sahip, alan, geometri, imar durumu, toprak sınıfı, sulama, bahçe/
 | `irrigated` | boolean | evet | false |
 | `value_factor` | numeric | evet | 1 |
 | `dop_pct` | numeric |  |  |
+| `built_pct` | numeric | evet | 0 |
 
 Kısıtlar:
 

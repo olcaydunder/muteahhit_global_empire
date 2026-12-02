@@ -15,7 +15,11 @@ import { feed } from './worldfeed';
 import { accrueFacilitiesDay, settleProduction } from './production';
 import { settleContracts } from './contracts';
 
-export interface Ctx { db: Db; now: () => number; timeFactor: number; /** NPC şirket sayısı (0/boş = kapalı) */ npcCount?: number }
+export interface Ctx {
+  db: Db; now: () => number; timeFactor: number; /** NPC şirket sayısı (0/boş = kapalı) */ npcCount?: number;
+  /** gerçek sokak verisi sağlayıcısı: varsa parseller sokaklara oturtulur, yoksa eski üreteç kullanılır */ streets?: import('./streets').StreetProvider | null;
+  /** yalnız önizleme ucu için sağlayıcı (üretim kapalıyken doğrulama) */ streetsPreview?: import('./streets').StreetProvider | null;
+}
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const ms = (d: Date | string | null) => (d ? new Date(d).getTime() : null);
@@ -773,7 +777,7 @@ function criticalRemaining(tasks: any[]): number {
 
 export async function mapData(ctx: Ctx, cityId: string) {
   const parcels = (await ctx.db.query(
-    `SELECT p.id,p.district_id,p.no,p.x,p.y,p.w,p.d,p.area_m2,p.frontage_m,p.depth_m,p.corner,p.slope,p.view_factor,p.zoning,p.kaks,p.taks,p.max_floors,p.ground_risk,p.asking_price,p.transit,p.status,p.geom,p.mahalle_id,p.owner_type,p.orchard,p.tree_count,p.soil_class,p.irrigated,
+    `SELECT p.id,p.district_id,p.no,p.x,p.y,p.w,p.d,p.area_m2,p.frontage_m,p.depth_m,p.corner,p.slope,p.view_factor,p.zoning,p.kaks,p.taks,p.max_floors,p.ground_risk,p.asking_price,p.transit,p.status,p.geom,p.mahalle_id,p.owner_type,p.orchard,p.tree_count,p.soil_class,p.irrigated,p.built_pct,
             p.owner_company_id, c.name AS owner_name, c.color AS owner_color, c.short_name AS owner_short,
             pr.id AS project_id, pr.status AS project_status, (pr.design->>'floors')::int AS floors, pr.name AS project_name
      FROM parcels p LEFT JOIN companies c ON c.id=p.owner_company_id LEFT JOIN projects pr ON pr.id=p.project_id

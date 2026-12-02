@@ -11,11 +11,15 @@ export interface MapFocus { cityId: string; ilceId?: string | null; mahalleId?: 
 
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string | null) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* yok say */ } } };
 
+/** Üzerinde bina olan, sahibinin satmadığı parsel: haritadaki binaların üstünü kapatmasın diye yalnız ince çerçeveyle çizilir. */
+const isBuilt = (p: any) => Number(p.built_pct ?? 0) >= 0.08 && p.status === 'restricted' && !p.owner_company_id && !p.lessee_id;
 /** Parsel rengi: sahip/kiracı rengi, yoksa arazi niteliği. */
 function fillOf(p: any) {
   if (p.owner_company_id) return p.owner_color;
   if (p.lessee_id) return p.lessee_color;
   if (p.zoning === 'park') return '#2e8b4a';
+  if (p.zoning === 'orman') return '#1f6e3a';
+  if (p.zoning === 'kamu') return '#8894a8';
   if (p.zoning === 'mera') return '#a7c97f';
   if (p.zoning === 'sanayi') return '#7a7466';
   if (p.zoning === 'tarim') return p.owner_type === 'hazine' ? '#8f74d6' : p.orchard ? '#3f8f3a' : '#d8b048';
@@ -191,9 +195,9 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
       if (ilce && !p.mahalle_id && filter !== 'benim') continue; // ilçe görünümünde hazır bölgeleri gizle
       const mine = p.owner_company_id === me.company.id || p.lessee_id === me.company.id;
       const shape = L.polygon(p.geom, {
-        color: sel === p.id ? '#f08a24' : mine ? '#ffffff' : p.status === 'restricted' ? '#556' : '#0e151d', weight: sel === p.id ? 3 : mine ? 2 : 1,
+        color: sel === p.id ? '#f08a24' : mine ? '#ffffff' : isBuilt(p) ? '#7d8590' : p.status === 'restricted' ? '#556' : '#0e151d', weight: sel === p.id ? 3 : mine ? 2 : isBuilt(p) ? 0.7 : 1,
         dashArray: p.lessee_id ? '5 4' : undefined,
-        fillColor: fillOf(p), fillOpacity: dim(p) ? 0.12 : p.owner_company_id || p.lessee_id ? 0.62 : p.status === 'restricted' ? 0.28 : 0.5, opacity: dim(p) ? 0.3 : 1,
+        fillColor: isBuilt(p) ? '#8a8f98' : fillOf(p), fillOpacity: isBuilt(p) ? 0.05 : dim(p) ? 0.12 : p.owner_company_id || p.lessee_id ? 0.62 : p.status === 'restricted' ? 0.28 : 0.5, opacity: dim(p) ? 0.3 : 1,
       });
       shape.on('click', (e) => { L.DomEvent.stopPropagation(e); setSel(p.id); });
       const tip = p.status === 'listed' ? `${p.label ?? ''} · ${tl(p.asking_price, true)} · ${Math.round(Number(p.area_m2)).toLocaleString('tr-TR')} m²`
@@ -383,9 +387,13 @@ function ParcelPanel({ id, me, locked, onChange, openProject }: { id: string; me
               )}
             </div>
           )}
-          {p.status === 'restricted' && !p.owner_company_id && p.owner_type !== 'hazine' && <p className="muted">Sahibi bu parseli satmıyor. Komşu parsellere bak.</p>}
+          {p.status === 'restricted' && !p.owner_company_id && p.owner_type !== 'hazine' && (isBuilt(p)
+            ? <p className="muted">Bu parselde yapı var (yaklaşık %{Math.round(Number(p.built_pct) * 100)} yapılı); sahibi satmıyor. Renkli dolu parseller boş ve satılık olanlardır.</p>
+            : <p className="muted">Sahibi bu parseli satmıyor. Komşu parsellere bak.</p>)}
           {p.zoning === 'mera' && <p className="muted">Mera hazine malıdır; Mera Kanunu gereği tarım için kiralanamaz ve satılamaz.</p>}
           {p.zoning === 'park' && <p className="muted">Kamuya ait yeşil alan; yapılaşmaya kapalı.</p>}
+          {p.zoning === 'orman' && <p className="muted">Orman vasıflı alan devletindir; satılamaz ve yapılaşmaya kapalıdır.</p>}
+          {p.zoning === 'kamu' && <p className="muted">Kamu alanı ({p.transit}); satışa ve yapılaşmaya kapalı.</p>}
 
           {o.kiralama && (
             <div className="landbox">
@@ -472,7 +480,7 @@ function ParcelPanel({ id, me, locked, onChange, openProject }: { id: string; me
             <button className="primary wide" disabled={!!busy} onClick={() => run('proj', () => post<any>('/api/projects', { parcelId: p.id }), 'Proje oluşturuldu').then((r: any) => { if (r) { onChange(); openProject(r.id); } })}>🏗 Bu arsada proje başlat</button>
           )}
           {data.mine && p.zoning === 'sanayi' && <p className="muted small">Sanayi parseli: Sanayi ekranından bu parsele fabrika kurabilirsin.</p>}
-          {!o.kiralama && !o.ekim && !o.fidan && !o.soku && !o.imar && !data.planting && !(data.orchard && data.mine) && !data.lessee && p.status !== 'listed' && !(data.mine && ['konut', 'karma', 'sanayi'].includes(p.zoning)) && !['mera', 'park', 'restricted'].includes(p.zoning) && p.status !== 'restricted' && <p className="muted">Bu parselde şu an yapabileceğin bir işlem yok.</p>}
+          {!o.kiralama && !o.ekim && !o.fidan && !o.soku && !o.imar && !data.planting && !(data.orchard && data.mine) && !data.lessee && p.status !== 'listed' && !(data.mine && ['konut', 'karma', 'sanayi'].includes(p.zoning)) && !['mera', 'park', 'orman', 'kamu', 'restricted'].includes(p.zoning) && p.status !== 'restricted' && <p className="muted">Bu parselde şu an yapabileceğin bir işlem yok.</p>}
         </div>
       )}
 
