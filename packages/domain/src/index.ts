@@ -18,3 +18,4 @@ export * from './garage';
 export * from './professions';
 export * from './npc';
 export * from './blocks';
+export * from './news';

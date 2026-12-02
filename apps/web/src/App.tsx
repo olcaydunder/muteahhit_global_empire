@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { NewsView } from './screens/News';
 import { SCENARIOS, gameDateLabel, gameDay } from '@mge/domain';
 import { ApiError, get, post } from './api';
 import { Empty, STATUS_TR, Stat, tl, useAction, useNow, usePoll } from './ui';
@@ -21,10 +22,11 @@ import { QuestBookView } from './screens/Quests';
 export type Me = Awaited<ReturnType<typeof loadMe>>;
 const loadMe = () => get<any>('/api/auth/me?seen=1');
 
-type Screen = 'genel' | 'harita' | 'arazi' | 'mezat' | 'garaj' | 'meslek' | 'sokak' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
+type Screen = 'genel' | 'harita' | 'arazi' | 'mezat' | 'garaj' | 'meslek' | 'sokak' | 'haber' | 'projeler' | 'sanayi' | 'ihale' | 'ulkeler' | 'ekip' | 'pazar' | 'finans' | 'gorev' | 'lig' | 'sosyal' | 'siralama';
 const NAV: { id: Screen; label: string; icon: string }[] = [
   { id: 'genel', label: 'Genel', icon: '◧' },
   { id: 'harita', label: 'Harita', icon: '⌖' },
+  { id: 'haber', label: 'Haberler', icon: '📰' },
   { id: 'arazi', label: 'Arazi', icon: '🌾' },
   { id: 'projeler', label: 'Projeler', icon: '▥' },
   { id: 'sanayi', label: 'Sanayi', icon: '⚙' },
@@ -231,6 +233,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         {screen === 'harita' && <MapView me={me} refresh={refresh} openProject={openProject} city={mapCity} setCity={setMapCity} focus={mapFocus} />}
         {screen === 'arazi' && <LandView refresh={refresh} show={showParcel} />}
         {screen === 'mezat' && <MezatView me={me} refresh={refresh} />}
+        {screen === 'haber' && <NewsView />}
         {screen === 'meslek' && <ProfessionsView refresh={refresh} goStray={() => setScreen('sokak')} />}
         {screen === 'sokak' && <StrayView me={me} refresh={refresh} goExams={() => setScreen('meslek')} />}
         {screen === 'garaj' && <GarageView me={me} refresh={refresh} goMezat={() => setScreen('mezat')} />}
@@ -255,7 +258,7 @@ function Shell({ me, refresh }: { me: any; refresh: () => void }) {
         <div className="drawer" role="dialog" aria-label="Bildirimler">
           <header><b>Bildirimler</b><button className="ghost icon" onClick={() => setBell(false)}>✕</button></header>
           {me.notifications.length ? me.notifications.map((n: any) => (
-            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref?.startsWith('parcel:')) setScreen('arazi'); else if (n.ref === 'market') setScreen('pazar'); else if (n.ref === 'facilities') setScreen('sanayi'); else if (n.ref === 'tenders') setScreen('ihale'); else if (n.ref === 'social') setScreen('sosyal'); else if (n.ref === 'rewards') setScreen('gorev'); else if (n.ref === 'league') setScreen('lig'); else if (n.ref === 'mezat') setScreen('mezat'); else if (n.ref === 'garage') setScreen('garaj'); else if (n.ref === 'meslek') setScreen('meslek'); else if (n.ref === 'sokak') setScreen('sokak'); else if (n.ref === 'ranking') setScreen('siralama'); }}>
+            <button key={n.id} className={`note ${n.severity}`} onClick={() => { setBell(false); if (n.ref?.startsWith('project:')) openProject(n.ref.slice(8)); else if (n.ref === 'finance') setScreen('finans'); else if (n.ref === 'news') setScreen('haber'); else if (n.ref === 'map') setScreen('harita'); else if (n.ref?.startsWith('parcel:')) setScreen('arazi'); else if (n.ref === 'market') setScreen('pazar'); else if (n.ref === 'facilities') setScreen('sanayi'); else if (n.ref === 'tenders') setScreen('ihale'); else if (n.ref === 'social') setScreen('sosyal'); else if (n.ref === 'rewards') setScreen('gorev'); else if (n.ref === 'league') setScreen('lig'); else if (n.ref === 'mezat') setScreen('mezat'); else if (n.ref === 'garage') setScreen('garaj'); else if (n.ref === 'meslek') setScreen('meslek'); else if (n.ref === 'sokak') setScreen('sokak'); else if (n.ref === 'ranking') setScreen('siralama'); }}>
               <b>{n.message}</b><small>{new Date(n.created_at).toLocaleString('tr-TR')}</small>
             </button>
           )) : <Empty title="Bildirim yok" />}

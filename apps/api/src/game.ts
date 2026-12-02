@@ -16,11 +16,13 @@ import { accrueFacilitiesDay, settleProduction } from './production';
 import { settleContracts } from './contracts';
 
 export interface Ctx {
-  db: Db; now: () => number; timeFactor: number; /** NPC şirket sayısı (0/boş = kapalı) */ npcCount?: number;
+  db: Db; now: () => number; timeFactor: number; /** NPC şirket sayısı (0/boş = kapalı) */ npcCount?: number; /** haber üretimi açık mı */ newsOn?: boolean;
   /** gerçek sokak verisi sağlayıcısı: varsa parseller sokaklara oturtulur, yoksa eski üreteç kullanılır */ streets?: import('./streets').StreetProvider | null;
   /** yalnız önizleme ucu için sağlayıcı (üretim kapalıyken doğrulama) */ streetsPreview?: import('./streets').StreetProvider | null;
 }
 
+import { NO_FX } from '@mge/domain';
+import { fxFor, newsPrice } from './newsfx';
 const iso = (ms: number) => new Date(ms).toISOString();
 const ms = (d: Date | string | null) => (d ? new Date(d).getTime() : null);
 export const STEP = 100_000; // 1.000 ₺ fiyat adımı (minor)
@@ -37,7 +39,11 @@ export async function notify(c: Tx, companyId: string, severity: 'bilgi' | 'firs
 function parcelGeom(p: any): ParcelGeom {
   return { areaM2: Number(p.area_m2), frontageM: Number(p.frontage_m), depthM: Number(p.depth_m), kaks: Number(p.kaks), taks: Number(p.taks), maxFloors: p.max_floors, zoning: p.zoning, groundRisk: p.ground_risk };
 }
-export const districtOf = (id: string) => districtDef(id);
+/** İlçe/semt tanımı, yürürlükteki haberlerin etkisiyle (daire değeri, arsa değeri, inşaat maliyeti, talep). */
+export const districtOf = (id: string) => {
+  const d = districtDef(id), fx = fxFor(id, d.cityId);
+  return fx === NO_FX ? d : { ...d, saleM2: Math.round(d.saleM2 * fx.sale), landM2: Math.round(d.landM2 * fx.land), buildM2: Math.round(d.buildM2 * fx.build), demand: d.demand * fx.demand };
+};
 export const countryOfCity = (cityId: string) => COUNTRIES.find((k) => k.code === CITIES.find((c) => c.id === cityId)!.countryCode)!;
 
 export async function idem<T>(c: Tx, companyId: string, kind: string, key: string | undefined, payload: unknown, fn: () => Promise<T>): Promise<T> {
@@ -273,7 +279,7 @@ async function buyParcelTx(c: Tx, co: any, parcelId: string, price: number | nul
   if (p.status !== 'listed') throw new DomainError('PARCEL_NOT_AVAILABLE', p.owner_company_id === co.id ? 'Bu parsel zaten senin' : 'Bu parsel satışta değil', 409);
   const country = countryOfCity(p.city_id);
   await requireBranch(c, co, country.code);
-  const amount = price ?? Number(p.asking_price);
+  const amount = price ?? newsPrice(p.asking_price, p.district_id, p.city_id);
   const cash = await cashOf(c, co.id);
   if (cash < amount) throw new DomainError('INSUFFICIENT_CASH', 'Nakit yetersiz', 409);
   await post(c, co.id, now, { source: 'parcel-buy', sourceId: p.id, description: `Arsa alımı: ${p.no}`, lines: [{ acct: ACCOUNTS.LAND, debit: amount }, { acct: ACCOUNTS.CASH, credit: amount }] });
@@ -300,7 +306,7 @@ export async function offerParcel(ctx: Ctx, accountId: string, parcelId: string,
     let outcome: string, counter: number | null = null;
     if (prev) { outcome = prev.outcome; counter = prev.counter_amount; }
     else {
-      const ask = Number(p.asking_price), reserve = Number(p.reserve_price);
+      const ask = newsPrice(p.asking_price, p.district_id, p.city_id), reserve = newsPrice(p.reserve_price, p.district_id, p.city_id);
       if (amount >= reserve) outcome = 'accepted';
       else if (amount >= ask * 0.82) { outcome = 'countered'; counter = Math.max(reserve, Math.round((amount + ask) / 2 / 10000) * 10000); }
       else outcome = 'rejected';
@@ -785,7 +791,7 @@ export async function mapData(ctx: Ctx, cityId: string) {
   // inşaat ilerlemesi (harita binası gerçek iş kalemlerine göre çizilir)
   const prog = (await ctx.db.query(`SELECT t.project_id, SUM(CASE WHEN t.stage='kat' AND t.status='done' THEN 1 ELSE 0 END)::int floors_done, bool_and(t.status='done') all_done FROM wbs_tasks t JOIN projects pr ON pr.id=t.project_id JOIN parcels p ON p.id=pr.parcel_id WHERE p.city_id=$1 GROUP BY t.project_id`, [cityId])).rows;
   const pm = new Map(prog.map((r) => [r.project_id, r]));
-  return parcels.map((p) => ({ ...p, floors_done: pm.get(p.project_id)?.floors_done ?? 0 }));
+  return parcels.map((p) => ({ ...p, asking_price: String(newsPrice(p.asking_price, p.district_id, cityId)), base_price: p.asking_price, floors_done: pm.get(p.project_id)?.floors_done ?? 0 }));
 }
 
 export async function leaderboard(ctx: Ctx) {

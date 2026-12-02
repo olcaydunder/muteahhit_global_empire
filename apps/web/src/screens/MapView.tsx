@@ -387,6 +387,9 @@ function ParcelPanel({ id, me, locked, onChange, openProject }: { id: string; me
               )}
             </div>
           )}
+          {p.base_price != null && Number(p.base_price) !== Number(p.asking_price) && p.status === 'listed' && (
+            <p className={`small ${Number(p.asking_price) > Number(p.base_price) ? 'warn' : 'ok'}`}>📰 Haber etkisi: bu bölgede arsa fiyatları şu an {Number(p.asking_price) > Number(p.base_price) ? 'yükseldi' : 'düştü'} (%{Math.abs(Math.round((Number(p.asking_price) / Number(p.base_price) - 1) * 100))}). Ayrıntı Haberler ekranında.</p>
+          )}
           {isBuilt(p) && p.status === 'listed' && <p className="muted small">🏚 Üzerinde eski yapı var (yaklaşık %{Math.round(Number(p.built_pct) * 100)} yapılı). Fiyata tahliye ve yıkım dâhildir; satın alınca boş arsa gibi kullanırsın (kentsel dönüşüm).</p>}
           {p.owner_type === 'hazine' && !p.owner_company_id && p.zoning !== 'tarim' && <p className="muted">{p.zoning === 'mera' ? 'Mera' : p.zoning === 'orman' ? 'Orman' : p.zoning === 'park' ? 'Park' : `Kamu alanı (${p.transit})`} devletindir: satılmaz ve yapılaşmaya kapalıdır, ama işletme hakkı devletten kiralanır.</p>}
 
