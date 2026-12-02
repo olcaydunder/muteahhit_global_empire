@@ -74,12 +74,12 @@ Kaynak koddan otomatik çıkarıldı: her `source` değeri, yazıldığı dosya 
 | `interest-pay` | game.ts:661 | B 381 Faiz borcu · A 100 Nakit ve banka |
 | `kasko` | garagecore.ts:22 | B 635 İşletme giderleri · A 100 Nakit ve banka |
 | `kasko-muafiyet` | garagecore.ts:36 | B 635 İşletme giderleri · A 100 Nakit ve banka |
-| `land-crop-loss` | landcore.ts:147 | B 635 İşletme giderleri · A 154 Ekili ürün (yetişen tarımsal üretim) |
-| `land-fee` | land.ts:164 | B 639 İmar, izin ve başvuru harçları · A 100 Nakit ve banka |
-| `land-fidan` | land.ts:229 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
-| `land-harvest` | land.ts:249, land.ts:262 | B 153 Hammadde ve mamul stoku · A 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
-| `land-plant` | land.ts:209 | B 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
-| `land-rent` | landcore.ts:129, landcore.ts:179 | B 638 Hazine arazisi kira gideri · A 100 Nakit ve banka |
+| `land-crop-loss` | landcore.ts:133 | B 635 İşletme giderleri · A 154 Ekili ürün (yetişen tarımsal üretim) |
+| `land-fee` | land.ts:183 | B 639 İmar, izin ve başvuru harçları · A 100 Nakit ve banka |
+| `land-fidan` | land.ts:248 | B 150 Arsa varlıkları · A 100 Nakit ve banka |
+| `land-harvest` | land.ts:268, land.ts:281 | B 153 Hammadde ve mamul stoku · A 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
+| `land-plant` | land.ts:228 | B 154 Ekili ürün (yetişen tarımsal üretim) · A 100 Nakit ve banka |
+| `land-rent` | landcore.ts:115, landcore.ts:165 | B 638 Hazine arazisi kira gideri · A 100 Nakit ve banka |
 | `land-to-wip` | game.ts:407 | B 151 Devam eden proje maliyeti · A 150 Arsa varlıkları |
 | `loan-draw` | bank.ts:78, game.ts:643 | B 100 Nakit ve banka · A 300 Banka kredisi |
 | `loan-early-fee` | bank.ts:105, game.ts:669 | B 660 Finansman gideri · A 100 Nakit ve banka |
@@ -149,6 +149,8 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | POST | `/api/gold/trade` | gerekli | `BK.goldTrade` |
 | GET | `/api/dashboard` | gerekli | `ST.dashboard` |
 | GET | `/api/rankings` | gerekli | `ST.rankings` |
+| GET | `/api/land/world` | gerekli | `WL.worldAt` |
+| GET | `/api/land/world/cells` | gerekli | `WL.worldCells` |
 | GET | `/api/world/feed` | gerekli | `worldFeed` |
 | GET | `/api/exams` | gerekli | `EX.examsOverview` |
 | POST | `/api/exams/start` | gerekli | `EX.startExam` |
@@ -241,7 +243,7 @@ Tüm yanıtlar JSON. Hata biçimi: `{ code, message }` ve uygun HTTP durumu (400
 | GET | `/api/account/export` | gerekli |  |
 | POST | `/api/account/delete` | gerekli |  |
 
-Toplam 119 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=bank.ts, ST=stats.ts, GR=garage.ts, MZ=mezat.ts, EX=exams.ts (app.ts içindeki içe aktarma adlarıdır).
+Toplam 121 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=bank.ts, ST=stats.ts, GR=garage.ts, MZ=mezat.ts, EX=exams.ts (app.ts içindeki içe aktarma adlarıdır).
 
 ## 9. Oyun kuralı sabitleri
 
@@ -343,6 +345,7 @@ Toplam 119 uç nokta. Kısaltmalar: G=game.ts, A4..A8=a4..a8.ts, L=land.ts, BK=b
 |---|---|
 | openPerCountry | 60 |
 | openTurkey | 400 |
+| openWorld | 4 |
 | biddingMin | 5 |
 | lowLimit | 0.75 |
 | highLimit | 1.1 |

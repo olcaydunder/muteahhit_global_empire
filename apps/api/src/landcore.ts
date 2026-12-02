@@ -2,7 +2,7 @@
  * Arazi çekirdeği: mahalle/köy parsellerinin tembel üretimi ve zamanla ilerleyen süreçler
  * (başvuru aşamaları, hazine kira tahsilatı, yetişen ürünler). game.ts'i içe aktarmaz (döngü yok).
  */
-import { ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, imarChance, imarRights, isProtectedSoil, scaleArea, toLatLon, type ApplicationKind, srng } from '@mge/domain';
+import { ACCOUNTS, APPLICATIONS, IMAR_ITIRAZ, LAND, ORCHARD, ZEYTIN_SOKUM_CHANCE, between, fromLatLon, generateMahalleParcels, imarChance, type LandParcel, imarRights, isProtectedSoil, scaleArea, toLatLon, type ApplicationKind, srng } from '@mge/domain';
 import { WORLD_ID, withTx, type Db, type Tx } from './db';
 import { cashOf, post } from './ledger';
 import { addInventory } from './production';
@@ -37,21 +37,7 @@ export async function ensureMahalle(db: Db, mahalleId: string, now: number) {
       const ins = await c.query('INSERT INTO generated_mahalle(id,district_id,parcel_count,version) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING RETURNING id', [m.id, il.id, parcels.length, LAND.generatorVersion]);
       if (!ins.rowCount) return; // başka istek üretti
     }
-    const rows = parcels.map((p) => ({
-      id: p.id, world_id: WORLD_ID, city_id: p.cityId, district_id: p.districtId, mahalle_id: p.mahalleId, no: p.no, area_m2: p.areaM2, frontage_m: p.frontageM, depth_m: p.depthM,
-      corner: p.corner, slope: p.slope, view_factor: p.view, zoning: p.zoning, kaks: p.kaks, taks: p.taks, max_floors: p.maxFloors, ground_risk: p.groundRisk,
-      asking_price: p.askingPrice, reserve_price: p.reservePrice, transit: p.transit, status: p.status, owner_type: p.ownerType, orchard: p.orchard, tree_count: p.treeCount,
-      trees_planted_at: p.treesPlantedAt ? new Date(p.treesPlantedAt).toISOString() : null, soil_class: p.soilClass, irrigated: p.irrigated, value_factor: p.valueFactor, geom: p.geom,
-    }));
-    await c.query(
-      `INSERT INTO parcels(id,world_id,city_id,district_id,mahalle_id,no,x,y,w,d,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,
-                           asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom)
-       SELECT id,world_id,city_id,district_id,mahalle_id,no,0,0,0,0,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,
-              asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom
-       FROM jsonb_to_recordset($1::jsonb) AS x(id text, world_id text, city_id text, district_id text, mahalle_id text, no text, area_m2 numeric, frontage_m numeric, depth_m numeric,
-            corner boolean, slope int, view_factor numeric, zoning text, kaks numeric, taks numeric, max_floors int, ground_risk int, asking_price bigint, reserve_price bigint, transit text,
-            status text, owner_type text, orchard text, tree_count int, trees_planted_at timestamptz, soil_class int, irrigated boolean, value_factor numeric, geom jsonb)
-       ON CONFLICT (id) DO NOTHING`, [JSON.stringify(rows)]);
+    await insertParcels(c, parcels);
   });
   return m;
 }
@@ -182,3 +168,23 @@ async function finish(c: Tx, co: any, a: any, p: any, at: number, season: number
 
 export const orchardAge = (p: any, now: number, tf = 1) => (p.trees_planted_at ? Math.max(0, Math.floor((now - new Date(p.trees_planted_at).getTime()) / Math.max(1000, LAND.seasonMs * tf))) : 0);
 export const ORCHARD_DEF = ORCHARD;
+
+/** Üretilmiş parselleri toplu ekler (mahalle ve dünya hücresi ortak). */
+export async function insertParcels(c: Tx, parcels: LandParcel[]) {
+  if (!parcels.length) return;
+  const rows = parcels.map((p) => ({
+    id: p.id, world_id: WORLD_ID, city_id: p.cityId, district_id: p.districtId, mahalle_id: p.mahalleId, no: p.no, area_m2: p.areaM2, frontage_m: p.frontageM, depth_m: p.depthM,
+    corner: p.corner, slope: p.slope, view_factor: p.view, zoning: p.zoning, kaks: p.kaks, taks: p.taks, max_floors: p.maxFloors, ground_risk: p.groundRisk,
+    asking_price: p.askingPrice, reserve_price: p.reservePrice, transit: p.transit, status: p.status, owner_type: p.ownerType, orchard: p.orchard, tree_count: p.treeCount,
+    trees_planted_at: p.treesPlantedAt ? new Date(p.treesPlantedAt).toISOString() : null, soil_class: p.soilClass, irrigated: p.irrigated, value_factor: p.valueFactor, geom: p.geom,
+  }));
+  await c.query(
+    `INSERT INTO parcels(id,world_id,city_id,district_id,mahalle_id,no,x,y,w,d,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,
+                         asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom)
+     SELECT id,world_id,city_id,district_id,mahalle_id,no,0,0,0,0,area_m2,frontage_m,depth_m,corner,slope,view_factor,zoning,kaks,taks,max_floors,ground_risk,
+            asking_price,reserve_price,transit,status,owner_type,orchard,tree_count,trees_planted_at,soil_class,irrigated,value_factor,geom
+     FROM jsonb_to_recordset($1::jsonb) AS x(id text, world_id text, city_id text, district_id text, mahalle_id text, no text, area_m2 numeric, frontage_m numeric, depth_m numeric,
+          corner boolean, slope int, view_factor numeric, zoning text, kaks numeric, taks numeric, max_floors int, ground_risk int, asking_price bigint, reserve_price bigint, transit text,
+          status text, owner_type text, orchard text, tree_count int, trees_planted_at timestamptz, soil_class int, irrigated boolean, value_factor numeric, geom jsonb)
+     ON CONFLICT (id) DO NOTHING`, [JSON.stringify(rows)]);
+}

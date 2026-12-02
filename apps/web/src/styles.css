@@ -773,3 +773,13 @@ ol.lb li b { float: right; }
 .worldfeed input[type=checkbox], .npc-toggle input[type=checkbox] { width: auto; margin: 0; }
 .npc-toggle { white-space: normal; }
 .worldfeed .feedlist { max-height: 210px; }
+
+/* ===================== dünya parselleri ===================== */
+.map-and-panel { position: relative; }
+.worldchip { position: absolute; left: 10px; top: 10px; z-index: 600; max-width: min(62%, 520px); padding: 6px 10px; border-radius: 10px; font-size: 12px; line-height: 1.35;
+  background: #0d141dd9; border: 1px solid var(--line2, #2a394b); color: var(--text); backdrop-filter: blur(4px); pointer-events: none; animation: mgeFade .3s ease both; }
+.worldchip em { font-style: normal; color: var(--warn, #e7a84a); }
+.worldchip.busy { animation: mgePulse 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .worldchip, .worldchip.busy { animation: none; } }
+.csearch { width: 100%; margin: 6px 0; }
+.countries .clist { max-height: 180px; overflow: auto; }

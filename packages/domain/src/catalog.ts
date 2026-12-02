@@ -2,6 +2,7 @@
  * KURGUSAL oyun dengesi verileri. Gerçek piyasa, mevzuat veya mühendislik verisi DEĞİLDİR.
  * Tüm para değerleri ilgili ülkenin para biriminde MINOR birimdedir (kuruş/cent).
  */
+import { WORLD_COUNTRY_ROWS } from './worldcountries';
 import type { MoneyMinor } from './money';
 
 import { PROVINCES, type Province } from './provinces';
@@ -29,6 +30,8 @@ export interface Country {
   lat: number; lon: number; priceIndex: number; buildIndex: number; taxRate: number; loanRateAnnual: number;
   tier: 0 | 1 | 2 | 3; openRequirement: { deliveredProjects: number; reputation: number; fee: MoneyMinor };
   city: string; districts: [string, string, string, string];
+  /** true: elle dengelenmiş 30 çekirdek ülke (hazır semtler, tam ihale hacmi). false: dünya verisinden türetilen ülke/bölge. */
+  core: boolean;
 }
 const REQ = {
   0: { deliveredProjects: 0, reputation: 0, fee: 0 },
@@ -70,9 +73,24 @@ const COUNTRY_ROWS: CRow[] = [
   ['KR', 'Güney Kore', '🇰🇷', 'Asya', 'KRW', 0.025, 37.57, 126.98, 3.6, 2.6, 0.24, 0.05, 3, 'Seul', ['Gangnam', 'Nehir Kıyısı', 'Yeni Şehir', 'Sanayi Kompleksi']],
   ['AU', 'Avustralya', '🇦🇺', 'Okyanusya', 'AUD', 23, -33.87, 151.21, 4.4, 3.4, 0.3, 0.06, 3, 'Sidney', ['Liman', 'Plaj Hattı', 'Batı Banliyö', 'Sanayi Bölgesi']],
 ];
-export const COUNTRIES: Country[] = COUNTRY_ROWS.map(([code, name, flag, region, currency, fx, lat, lon, priceIndex, buildIndex, taxRate, loanRateAnnual, tier, city, districts]) => ({
-  code, name, flag, region, currency, fx, lat, lon, priceIndex, buildIndex, taxRate, loanRateAnnual, tier, openRequirement: { ...REQ[tier] }, city, districts,
+const CORE_COUNTRIES: Country[] = COUNTRY_ROWS.map(([code, name, flag, region, currency, fx, lat, lon, priceIndex, buildIndex, taxRate, loanRateAnnual, tier, city, districts]) => ({
+  code, name, flag, region, currency, fx, lat, lon, priceIndex, buildIndex, taxRate, loanRateAnnual, tier, openRequirement: { ...REQ[tier] }, city, districts, core: true,
 }));
+const flagOf = (code: string) => String.fromCodePoint(...[...code].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65));
+const r1 = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10;
+const coreCodes = new Set(CORE_COUNTRIES.map((c) => c.code));
+/** Dünyanın geri kalanı: Natural Earth verisinden türetilir (fiyat ve yapım endeksi kişi başı gelire göre). Oyun dengesi değeridir, gerçek piyasa verisi değildir. */
+const WORLD_COUNTRIES: Country[] = WORLD_COUNTRY_ROWS.filter((r) => !coreCodes.has(r[0])).map(([code, name, region, lat, lon, gdppc, , city]) => {
+  const priceIndex = r1(0.4 + gdppc / 11500, 0.4, 6.5), buildIndex = r1(0.6 + gdppc / 20000, 0.6, 4.2);
+  const tier = (priceIndex >= 2.5 ? 3 : 2) as 2 | 3;
+  const h = code.charCodeAt(0) * 31 + code.charCodeAt(1);
+  return {
+    code, name, flag: flagOf(code), region, currency: 'USD', fx: 35, lat, lon, priceIndex, buildIndex,
+    taxRate: 0.15 + (h % 4) * 0.05, loanRateAnnual: gdppc > 30000 ? 0.05 : gdppc > 10000 ? 0.08 : 0.12,
+    tier, openRequirement: { ...REQ[tier] }, city, districts: ['Merkez', 'Kıyı', 'Yeni Bölge', 'Sanayi'], core: false,
+  };
+});
+export const COUNTRIES: Country[] = [...CORE_COUNTRIES, ...WORLD_COUNTRIES];
 export const COUNTRY = Object.fromEntries(COUNTRIES.map((c) => [c.code, c])) as Record<string, Country>;
 /** Ülkeye göre şube sınırları ("başlangıç limitleri"): her yeni ülkede sıfırdan başlar, teslim edilen projeyle büyür. */
 export function branchLimits(isHome: boolean, localDelivered: number) {
@@ -93,8 +111,8 @@ export interface CityDef { id: string; countryCode: string; name: string; curren
 
 const slug = (v: string) => v.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, '').slice(0, 8);
 export const CITIES: CityDef[] = COUNTRIES.map((k) => ({
-  id: k.code === 'TR' ? 'ist' : k.code === 'DE' ? 'ber' : slug(k.city) || k.code.toLowerCase(),
-  countryCode: k.code, name: k.city, currency: k.currency, seed: k.code === 'TR' ? 'istanbul-v1' : `${slug(k.city)}-v1`,
+  id: !k.core ? `wc-${k.code.toLowerCase()}` : k.code === 'TR' ? 'ist' : k.code === 'DE' ? 'ber' : slug(k.city) || k.code.toLowerCase(),
+  countryCode: k.code, name: k.core ? k.city : `${k.name} (${k.city})`, currency: k.currency, seed: k.code === 'TR' ? 'istanbul-v1' : `${slug(k.city)}-v1`,
 })).concat(PROVINCES.map((p) => ({ id: p.cityId, countryCode: 'TR', name: p.name, currency: 'TRY', seed: `il-${p.plate}-v1` })));
 export const cityOfCountry = (code: string) => CITIES.find((c) => c.countryCode === code)!;
 
@@ -108,7 +126,7 @@ export const DISTRICTS: DistrictDef[] = [
   { id: 'ist-eski', cityId: 'ist', name: 'Çarşıiçi', type: 'eski', saleM2: TL(30000), landM2: TL(9000), buildM2: TL(14200), rentYield: 0.06, kaks: 2.0, taks: 0.5, maxFloors: 5, groundRisk: 2, demand: 0.95, zoning: 'karma', blurb: 'Eski yoğun yapılaşma; dönüşüm potansiyeli (kentsel dönüşüm A6).' },
   { id: 'ist-orman', cityId: 'ist', name: 'Ormanyaka', type: 'orman', saleM2: TL(45000), landM2: TL(10500), buildM2: TL(14500), rentYield: 0.04, kaks: 0.8, taks: 0.3, maxFloors: 3, groundRisk: 1, demand: 0.85, zoning: 'konut', blurb: 'Yeşil alan kenarı; düşük yoğunluk, villa ve sıra ev.' },
   { id: 'ist-aks', cityId: 'ist', name: 'Metro Aksı', type: 'aks', saleM2: TL(41000), landM2: TL(9800), buildM2: TL(14000), rentYield: 0.055, kaks: 2.0, taks: 0.4, maxFloors: 6, groundRisk: 2, demand: 1.0, zoning: 'konut', blurb: 'Ulaşım aksı; çalışanlar için erişim avantajı.' },
-  ...COUNTRIES.filter((k) => k.code !== 'TR').flatMap((k) => foreignDistricts(k)),
+  ...COUNTRIES.filter((k) => k.core && k.code !== 'TR').flatMap((k) => foreignDistricts(k)),
   ...PROVINCES.flatMap((p) => provinceDistricts(p)),
 ];
 
@@ -215,3 +233,29 @@ export const ASSET_ACCOUNTS = ['100', '126', '127', '150', '151', '152', '153', 
 export const LIABILITY_ACCOUNTS = ['300', '320', '360', '381'];
 export const INCOME_ACCOUNTS = ['600', '601', '602', '603', '604', '605'];
 export const EXPENSE_ACCOUNTS = ['620', '621', '622', '632', '633', '634', '635', '636', '637', '638', '639', '660', '689', '691', '750'];
+
+// ---------------- dünya parselleri: ülke + kentleşme düzeyine göre türetilen bölge tanımı ----------------
+/** 0 kırsal · 1 kasaba/köy · 2 şehir çeperi · 3 şehir içi · 4 metropol merkezi */
+export type Urbanity = 0 | 1 | 2 | 3 | 4;
+export const URBANITY: { label: string; type: DistrictType; sale: number; land: number; kaks: number; taks: number; floors: number; demand: number; zoning: 'konut' | 'karma' }[] = [
+  { label: 'kırsal alan', type: 'orman', sale: 14000, land: 350, kaks: 0.4, taks: 0.25, floors: 2, demand: 0.45, zoning: 'konut' },
+  { label: 'kasaba ve köyler', type: 'yeni', sale: 20000, land: 1600, kaks: 0.8, taks: 0.3, floors: 3, demand: 0.65, zoning: 'konut' },
+  { label: 'şehir çeperi', type: 'yeni', sale: 30000, land: 5200, kaks: 1.3, taks: 0.4, floors: 4, demand: 0.95, zoning: 'konut' },
+  { label: 'şehir içi', type: 'aks', sale: 44000, land: 12000, kaks: 1.8, taks: 0.4, floors: 6, demand: 1.0, zoning: 'konut' },
+  { label: 'metropol merkezi', type: 'merkez', sale: 70000, land: 26000, kaks: 2.4, taks: 0.45, floors: 9, demand: 0.95, zoning: 'karma' },
+];
+export const worldDistrictId = (code: string, u: Urbanity) => `wd-${code.toLowerCase()}-${u}`;
+/** `wd-<ülke>-<düzey>` kimliğinden bölge tanımı (tanınmayan kimlikte null). Fiyatlar İstanbul tabanı × ülke endeksi. */
+export function worldDistrictDef(id: string): DistrictDef | null {
+  const m = /^wd-([a-z]{2})-([0-4])$/.exec(id);
+  if (!m) return null;
+  const k = COUNTRY[m[1].toUpperCase()];
+  if (!k) return null;
+  const u = URBANITY[Number(m[2])];
+  return {
+    id, cityId: cityOfCountry(k.code).id, name: `${k.name} · ${u.label}`, type: u.type,
+    saleM2: TL(u.sale * k.priceIndex), landM2: TL(u.land * k.priceIndex), buildM2: TL(13800 * k.buildIndex), rentYield: 0.05,
+    kaks: u.kaks, taks: u.taks, maxFloors: u.floors, groundRisk: 1, demand: u.demand, zoning: u.zoning,
+    blurb: `${k.flag} ${k.name}: ${u.label}. Parseller gerçek kara ve ülke sınırlarına göre üretilir; fiyatlar oyun dengesidir.`,
+  } as DistrictDef;
+}

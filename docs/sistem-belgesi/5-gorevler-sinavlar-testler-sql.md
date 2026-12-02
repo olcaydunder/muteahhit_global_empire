@@ -2,7 +2,7 @@
 
 ## 11. Görev defteri özeti
 
-Toplam **1628 görev**, 191 bölüm. Toplam ödül 1.916.316.000 ₺. Bir görev `after` ile önceki göreve bağlıysa sırayla açılır. İlerleme sunucuda `metric` değerinden hesaplanır (apps/api/src/quests.ts).
+Toplam **1836 görev**, 192 bölüm. Toplam ödül 3.948.816.000 ₺. Bir görev `after` ile önceki göreve bağlıysa sırayla açılır. İlerleme sunucuda `metric` değerinden hesaplanır (apps/api/src/quests.ts).
 
 | bölüm | görev | toplam ödül |
 |---|---|---|
@@ -58,6 +58,7 @@ Toplam **1628 görev**, 191 bölüm. Toplam ödül 1.916.316.000 ₺. Bir görev
 | Ülke: 🇯🇵 Japonya | 7 | 31.260.000 ₺ |
 | Ülke: 🇰🇷 Güney Kore | 7 | 30.120.000 ₺ |
 | Ülke: 🇦🇺 Avustralya | 7 | 33.080.000 ₺ |
+| Dünya şubeleri | 208 | 2.032.500.000 ₺ |
 | Arazi ve tarım | 15 | 11.750.000 ₺ |
 | Meslekler ve sokak dostları | 24 | 50.800.000 ₺ |
 | Hasat ustalığı | 52 | 32.200.000 ₺ |
@@ -198,7 +199,7 @@ Toplam **1628 görev**, 191 bölüm. Toplam ödül 1.916.316.000 ₺. Bir görev
 | Kariyer: Danışman satışı | 6 | 9.550.000 ₺ |
 | Kariyer: Lig ödülü | 4 | 5.700.000 ₺ |
 
-Kullanılan ölçütler (metric, iki noktadan önceki kök → görev sayısı): `proj` 267, `fac` 192, `prod` 192, `lvl` 192, `landc` 81, `facd` 65, `research` 60, `faccat` 60, `projc` 60, `tender` 60, `src` 57, `harvest` 52, `facc` 30, `rep` 30, `branch` 29, `delivered` 15, `unitsSold` 15, `design` 14, `netWorthMn` 13, `facilities` 11, `reputation` 11, `branches` 10, `tendersWon` 9, `loginDays` 8, `diploma` 8, `parcelsBought` 7, `employees` 7, `autoSold` 7, `researchTotal` 7, `missionsClaimed` 7, `rented` 6, `friends` 6, `messagesSent` 6, `app` 4, `strayStations` 4, `strayAnimals` 4, `landAgri` 3, `diplomas` 3, `strayTreats` 3, `projects` 2, `harvests` 2, `marketActions` 1, `producedTotal` 1, `ownParcelFacility` 1, `tendersDone` 1, `foreignDelivered` 1, `leagueSeen` 1, `harvestsBahce` 1, `examTries` 1, `strayFeeds` 1
+Kullanılan ölçütler (metric, iki noktadan önceki kök → görev sayısı): `proj` 267, `branch` 237, `fac` 192, `prod` 192, `lvl` 192, `landc` 81, `facd` 65, `research` 60, `faccat` 60, `projc` 60, `tender` 60, `src` 57, `harvest` 52, `facc` 30, `rep` 30, `delivered` 15, `unitsSold` 15, `design` 14, `netWorthMn` 13, `facilities` 11, `reputation` 11, `branches` 10, `tendersWon` 9, `loginDays` 8, `diploma` 8, `parcelsBought` 7, `employees` 7, `autoSold` 7, `researchTotal` 7, `missionsClaimed` 7, `rented` 6, `friends` 6, `messagesSent` 6, `app` 4, `strayStations` 4, `strayAnimals` 4, `landAgri` 3, `diplomas` 3, `strayTreats` 3, `projects` 2, `harvests` 2, `marketActions` 1, `producedTotal` 1, `ownParcelFacility` 1, `tendersDone` 1, `foreignDelivered` 1, `leagueSeen` 1, `harvestsBahce` 1, `examTries` 1, `strayFeeds` 1
 
 ### Bölüm: Eğitim (tam liste)
 
@@ -875,7 +876,7 @@ Açtığı işletmeler: — · Avantaj: Tarla ve bahçe hasadın %10 artar.
 
 ## 13. Testler
 
-vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (84):
+vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Entegrasyon testleri (88):
 
 - AUTH-01 kayıt, tekrar kayıt, hatalı giriş, oturum
 - CSRF başlığı olmadan durum değiştiren istek reddedilir
@@ -961,10 +962,14 @@ vitest + gerçek PostgreSQL 16 (`muteahhit_test` veritabanı), sahte saat. Enteg
 - NPC-03 NPC, oyuncu ilanına yalnız piyasa değerinin altındaki tavanına kadar teklif verir; pahalı ilana vermez
 - NPC-04 npcTick sırası gelen NPC\
 - NPC-05 sıralama, ödül, lig ve dünya sırası yalnız gerçek oyuncular arasında; dünya akışı NPC\
+- DNY-01 238 ülke/bölge tanımlı; 30 çekirdek ülke değişmedi; türetilen ülkede şube ve şehir var
+- DNY-02 deniz ve göl reddedilir; karada hücre açılır; hiçbir parsel ülke sınırı, kıyı ya da hücre dışına taşmaz; tekrar açış aynı sonucu verir
+- DNY-03 Türkiye: ilçe sınırı esas alınır (kıyıda hassas), ilçeye bağlanır, mahalle kümeleriyle çakışmaz
+- DNY-04 dünya parseli olağan parseldir: şubesiz alınamaz, Türkiye\
 
 Alan kuralı test dosyaları: domain.test.ts
 
-Son çalıştırma: 2 Aralık 2026, 107/107 test geçti (vitest, PostgreSQL 16). Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
+Son çalıştırma: 2 Aralık 2026, 111/111 test geçti (vitest, PostgreSQL 16). Her senaryodan sonra tüm fişlerin borç = alacak olduğu denetlenir.
 
 ## Ek A. Migration SQL dosyaları (tam metin)
 

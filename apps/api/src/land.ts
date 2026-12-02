@@ -5,7 +5,7 @@
  */
 import { perk } from './diploma';
 import { randomUUID } from 'node:crypto';
-import { ACCOUNTS, APPLICATIONS, FIELD_CROP, FIELD_CROPS, LAND, ORCHARD, ORCHARDS, SKU, DomainError, agriValuePerM2, cropNeedsWater, fieldHarvest, imarChance, imarFees, isProtectedSoil, landLabel, leaseRentPerSeason, orchardHarvest, regionOf, between, treeAgeFactor, SOIL, type ApplicationKind, srng } from '@mge/domain';
+import { ACCOUNTS, APPLICATIONS, FIELD_CROP, FIELD_CROPS, LAND, ORCHARD, ORCHARDS, SKU, DomainError, agriValuePerM2, cropNeedsWater, fieldHarvest, imarChance, imarFees, isProtectedSoil, landLabel, leaseRentPerSeason, orchardHarvest, regionOf, between, treeAgeFactor, SOIL, type ApplicationKind, srng, climatePlate, COUNTRY, WORLD_CELL, worldCellFromId } from '@mge/domain';
 import { WORLD_ID, withTx, type Tx } from './db';
 import { cashOf, post } from './ledger';
 import { addInventory } from './production';
@@ -13,13 +13,13 @@ import { companyOf, districtOf, settleCompany, type Ctx } from './game';
 import { abandonPlanting, ensureMahalle, mahalleKind, orchardAge, urbanOf, zonedValue } from './landcore';
 import { ilceOf, ilcelerOfCity, mahalleOf, mahallelerOf } from './trgeo';
 
-const PARCEL_COLS = `p.id,p.city_id,p.district_id,p.mahalle_id,p.no,p.area_m2,p.frontage_m,p.depth_m,p.corner,p.slope,p.view_factor,p.zoning,p.kaks,p.taks,p.max_floors,p.ground_risk,
+export const PARCEL_COLS = `p.id,p.city_id,p.district_id,p.mahalle_id,p.no,p.area_m2,p.frontage_m,p.depth_m,p.corner,p.slope,p.view_factor,p.zoning,p.kaks,p.taks,p.max_floors,p.ground_risk,
   p.asking_price,p.transit,p.status,p.geom,p.owner_type,p.orchard,p.tree_count,p.trees_planted_at,p.last_harvest_at,p.soil_class,p.irrigated,p.value_factor,p.dop_pct,
   p.owner_company_id, c.name AS owner_name, c.color AS owner_color, c.short_name AS owner_short,
   pr.id AS project_id, pr.status AS project_status, (pr.design->>'floors')::int AS floors, pr.name AS project_name,
   l.company_id AS lessee_id, lc.name AS lessee_name, lc.color AS lessee_color,
   g.crop AS planting_crop, g.status AS planting_status, g.ready_at AS planting_ready_at`;
-const PARCEL_JOINS = `FROM parcels p LEFT JOIN companies c ON c.id=p.owner_company_id LEFT JOIN projects pr ON pr.id=p.project_id
+export const PARCEL_JOINS = `FROM parcels p LEFT JOIN companies c ON c.id=p.owner_company_id LEFT JOIN projects pr ON pr.id=p.project_id
   LEFT JOIN land_leases l ON l.parcel_id=p.id AND l.status='active' LEFT JOIN companies lc ON lc.id=l.company_id
   LEFT JOIN plantings g ON g.parcel_id=p.id AND g.status IN ('growing','ready')`;
 
@@ -47,13 +47,31 @@ export async function ilceDetail(ctx: Ctx, accountId: string, ilceId: string) {
   };
 }
 export async function mahalleParcels(ctx: Ctx, mahalleId: string) {
+  if (mahalleId.startsWith('wg-')) { // dünya hücresi: "haritada göster" odağı için mahalle gibi sunulur
+    const cell = worldCellFromId(mahalleId);
+    if (!cell) throw new DomainError('NOT_FOUND', 'Bölge bulunamadı', 404);
+    const rows = (await ctx.db.query(`SELECT ${PARCEL_COLS} ${PARCEL_JOINS} WHERE p.mahalle_id=$1 ORDER BY p.id`, [mahalleId])).rows;
+    return { mahalle: { id: mahalleId, name: 'Dünya parselleri', kind: 'k', rural: true, lat: cell.lat0 + WORLD_CELL.size / 2, lon: cell.lon0 + WORLD_CELL.size / 2, ilce: null }, parcels: rows.map(decorate) };
+  }
   const m = await ensureMahalle(ctx.db, mahalleId, ctx.now());
   if (!m) throw new DomainError('NOT_FOUND', 'Mahalle bulunamadı', 404);
   const rows = (await ctx.db.query(`SELECT ${PARCEL_COLS} ${PARCEL_JOINS} WHERE p.mahalle_id=$1 ORDER BY p.id`, [mahalleId])).rows;
   return { mahalle: { ...m, ilce: ilceOf(m.ilceId)?.name }, parcels: rows.map(decorate) };
 }
-function decorate(p: any) {
-  return { ...p, label: landLabel(p), district_name: districtOf(p.district_id).name, mahalle_name: p.mahalle_id ? mahalleOf(p.mahalle_id)?.name : null };
+/** Parselin tarım bölgesi: Türkiye'de ilçenin ili; dünyada enleme göre iklim kuşağı benzeri. */
+export function plateOf(p: any): number {
+  const il = ilceOf(p.district_id);
+  if (il) return il.plate;
+  const lat = Array.isArray(p.geom) && p.geom[0] ? Number(p.geom[0][0]) : null;
+  return lat != null && String(p.district_id).startsWith('wd-') ? climatePlate(lat) : 34;
+}
+/** Tarım değerlerini ülke fiyat düzeyine taşır (Türkiye ve hazır bölgeler = 1). */
+export function agriK(p: any): number {
+  const m = /^wd-([a-z]{2})-/.exec(String(p.district_id));
+  return m ? Math.max(0.35, COUNTRY[m[1].toUpperCase()]?.priceIndex ?? 1) : 1;
+}
+export function decorate(p: any) {
+  return { ...p, label: landLabel(p), district_name: districtOf(p.district_id).name, mahalle_name: p.mahalle_id ? mahalleOf(p.mahalle_id)?.name ?? null : null, world: typeof p.mahalle_id === 'string' && p.mahalle_id.startsWith('wg-') };
 }
 
 // ---------------- parsel ayrıntısı ve seçenekler ----------------
@@ -66,7 +84,8 @@ export async function parcelDetail(ctx: Ctx, accountId: string, parcelId: string
   const now = ctx.now();
   const tf = ctx.timeFactor;
   const il = ilceOf(p.district_id);
-  const plate = il?.plate ?? 34;
+  const plate = plateOf(p);
+  const aK = agriK(p);
   const reg = regionOf(plate);
   const area = Number(p.area_m2);
   const mine = !!co && p.owner_company_id === co.id;
@@ -112,7 +131,7 @@ export async function parcelDetail(ctx: Ctx, accountId: string, parcelId: string
   };
   return {
     parcel: decorate(p), mine, lessee, farmer, orchard: orchardInfo, region: reg, soilName: SOIL[p.soil_class], protectedSoil: isProtectedSoil(p.soil_class),
-    agriValue: Math.round(area * agriValuePerM2(plate, !!p.irrigated, p.soil_class)), zonedValueKonut: p.zoning === 'tarim' ? zonedValue(p, area * 0.65, 'konut') : null,
+    agriValue: Math.round(area * agriValuePerM2(plate, !!p.irrigated, p.soil_class) * aK), zonedValueKonut: p.zoning === 'tarim' ? zonedValue(p, area * 0.65, 'konut') : null,
     planting: planting ? { ...planting, cropName: FIELD_CROP[planting.crop]?.name, emoji: FIELD_CROP[planting.crop]?.emoji, expected_qty: undefined, estimate: Number(planting.expected_qty) > 0 ? [Math.round(Number(planting.expected_qty) * 0.85 * 10) / 10, Math.round(Number(planting.expected_qty) * 1.1 * 10) / 10] : [0, 0] } : null,
     lease, applications: apps.map((a) => ({ ...a, name: APPLICATIONS[a.kind as ApplicationKind].name, emoji: APPLICATIONS[a.kind as ApplicationKind].emoji, stages: APPLICATIONS[a.kind as ApplicationKind].stages })),
     options, mahalle: p.mahalle_id ? mahalleOf(p.mahalle_id) : null, ilce: il ? { id: il.id, name: il.name } : null, serverTime: new Date(now).toISOString(),
@@ -150,7 +169,7 @@ export async function apply(ctx: Ctx, accountId: string, parcelId: string, kind:
       if (p.owner_type !== 'hazine' || p.zoning !== 'tarim') throw new DomainError('VALIDATION', p.zoning === 'mera' ? 'Meralar Mera Kanunu gereği tarım için kiralanamaz' : 'Yalnız hazine tarlaları kiralanabilir', 409);
       const busy = await c.query(`SELECT 1 FROM land_leases WHERE parcel_id=$1 AND status='active'`, [p.id]);
       if (busy.rowCount) throw new DomainError('LEASED', 'Bu arazi şu an kirada', 409);
-      params.rent = leaseRentPerSeason(il?.plate ?? 34, area, !!p.irrigated, p.soil_class);
+      params.rent = Math.round(leaseRentPerSeason(plateOf(p), area, !!p.irrigated, p.soil_class) * agriK(p));
       fee = LAND.kiraFee;
     }
     const dup = await c.query(`SELECT 1 FROM land_applications WHERE parcel_id=$1 AND kind=$2 AND company_id=$3 AND status='pending'`, [p.id, kind, co.id]);
@@ -199,7 +218,7 @@ export async function plant(ctx: Ctx, accountId: string, parcelId: string, crop:
     const busy = await c.query(`SELECT 1 FROM plantings WHERE parcel_id=$1 AND status IN ('growing','ready') UNION ALL SELECT 1 FROM land_applications WHERE parcel_id=$1 AND kind='imar' AND status='pending'`, [p.id]);
     if (busy.rowCount) throw new DomainError('LAND_BUSY', 'Parselde ekili ürün veya süren imar başvurusu var', 409);
     const il = ilceOf(p.district_id);
-    const regional = regionOf(il?.plate ?? 34).fields.includes(f.id);
+    const regional = regionOf(plateOf(p)).fields.includes(f.id);
     const id = randomUUID();
     const luck = between(srng(`hava:${id}`), 0.82, 1.15);
     const h = fieldHarvest(f, Number(p.area_m2), !!p.irrigated, p.soil_class, regional, luck * (await perk(c, co.id, 'harvest')));

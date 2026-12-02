@@ -577,7 +577,8 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
   const acct = async (company: string, code: string) => Number((await db.query(`SELECT COALESCE(SUM(debit-credit),0)::bigint v FROM journal_lines WHERE company_id=$1 AND account_code=$2`, [company, code])).rows[0].v);
   it('CTRY-01 30 ülke, her birinde şehir ve parseller; Türkiye ana şube', async () => {
     const o = (await req(A, 'GET', '/api/countries')).body;
-    expect(o.countries.length).toBe(30);
+    expect(o.countries.length).toBe(DOMAIN.COUNTRIES.length);
+    expect(o.countries.filter((k: any) => k.core).length).toBe(30);
     expect(o.countries.find((k: any) => k.code === 'TR').branch).not.toBeNull();
     const cities = (await db.query('SELECT count(DISTINCT city_id)::int n, count(*)::int p FROM parcels')).rows[0];
     expect(cities.n).toBe(110); // 30 ülke şehri + Türkiye'nin diğer 80 ili
@@ -614,7 +615,7 @@ describe('A6: 30 ülke, şubeler, kamu ihaleleri', () => {
     await ensureTenders(ctx);
     await ensureTenders(ctx);
     const n = (await db.query(`SELECT count(*)::int n FROM tenders WHERE status='open'`)).rows[0].n;
-    expect(n).toBe(29 * 60 + 400);
+    expect(n).toBe(29 * 60 + 400 + (DOMAIN.COUNTRIES.length - 30) * DOMAIN.TENDER.openWorld);
     const o = await req(A, 'GET', '/api/tenders');
     expect(o.body.open.length).toBeGreaterThan(0);
     expect(JSON.stringify(o.body)).not.toContain('real_cost');
@@ -1709,5 +1710,88 @@ describe('CANLI DÜNYA — NPC şirketler ve dünya akışı', () => {
     expect(f.events.some((e: any) => !e.npc && e.kind === 'kurulus')).toBe(true);
     expect(JSON.stringify(f)).not.toMatch(/nakit|cash|hidden/i);
     expect((await req({}, 'GET', '/api/world/feed')).status).toBe(401);
+  });
+});
+
+describe('DÜNYA PARSELLERİ — haritanın her yerinde, gerçek sınırlara uyumlu', () => {
+  const W: Client = {};
+  let coW = '';
+  const at = (lat: number, lon: number) => req(W, 'GET', `/api/land/world?lat=${lat}&lon=${lon}`);
+  it('DNY-01 238 ülke/bölge tanımlı; 30 çekirdek ülke değişmedi; türetilen ülkede şube ve şehir var', async () => {
+    expect(DOMAIN.COUNTRIES.length).toBeGreaterThanOrEqual(230);
+    expect(DOMAIN.COUNTRIES.filter((c) => c.core).length).toBe(30);
+    expect(new Set(DOMAIN.COUNTRIES.map((c) => c.code)).size).toBe(DOMAIN.COUNTRIES.length);
+    expect(new Set(DOMAIN.CITIES.map((c) => c.id)).size).toBe(DOMAIN.CITIES.length);
+    expect(DOMAIN.COUNTRY.TR).toMatchObject({ priceIndex: 1, core: true });
+    expect(DOMAIN.COUNTRY.PT).toMatchObject({ core: false, name: 'Portekiz' });
+    expect(DOMAIN.cityOfCountry('PT').id).toBe('wc-pt');
+    expect(DOMAIN.openTendersFor('TR')).toBe(400); expect(DOMAIN.openTendersFor('DE')).toBe(60); expect(DOMAIN.openTendersFor('PT')).toBe(4);
+    expect((await db.query(`SELECT count(*)::int n FROM countries`)).rows[0].n).toBe(DOMAIN.COUNTRIES.length);
+    const r = await app.inject({ method: 'POST', url: '/api/auth/register', remoteAddress: '10.0.0.91', headers: { 'x-requested-with': 'mge', 'content-type': 'application/json' }, payload: JSON.stringify({ email: 'dunya@ornek.test', username: 'dunyagezgini', password: 'parola-901' }) });
+    W.cookie = String(r.headers['set-cookie']).split(';')[0];
+    expect((await req(W, 'POST', '/api/companies', { name: 'Dünya Gezgini Yapı', scenario: 'yatirim' })).status).toBe(200);
+    coW = (await db.query(`SELECT id FROM companies WHERE name='Dünya Gezgini Yapı'`)).rows[0].id;
+  });
+  it('DNY-02 deniz ve göl reddedilir; karada hücre açılır; hiçbir parsel ülke sınırı, kıyı ya da hücre dışına taşmaz; tekrar açış aynı sonucu verir', async () => {
+    const { countryAt } = await import('../src/worldgeo');
+    expect((await at(35, -40)).body.code).toBe('NO_LAND'); // Atlantik
+    expect((await at(38.6, 42.9)).body.code).toBe('NO_LAND'); // Van Gölü
+    expect((await at(41.05, 29.04)).body.code).toBe('NO_LAND'); // İstanbul Boğazı
+    expect((await at(95, 10)).status).toBe(400);
+    for (const [lat, lon, code] of [[48.8566, 2.3522, 'FR'], [43.695, 7.27, 'FR'], [38.72, -9.14, 'PT'], [-33.87, 151.21, 'AU'], [6.5, 3.38, 'NG'], [35.68, 139.76, 'JP'], [23.5, 12.0, 'NE']] as [number, number, string][]) {
+      const r = (await at(lat, lon)).body;
+      expect(r.country.code).toBe(code);
+      expect(r.parcels.length).toBeGreaterThan(10);
+      expect(r.parcels.length).toBeLessThanOrEqual(DOMAIN.WORLD_CELL.maxParcels);
+      const [[la0, lo0], [la1, lo1]] = r.cell.bounds;
+      for (const p of r.parcels) for (const [a, b] of p.geom) {
+        expect(countryAt(a, b)).toBe(code);
+        expect(a >= la0 - 1e-6 && a <= la1 + 1e-6 && b >= lo0 - 1e-6 && b <= lo1 + 1e-6).toBe(true);
+      }
+      expect(new Set(r.parcels.map((p: any) => p.id)).size).toBe(r.parcels.length);
+      const again = (await at(lat, lon)).body;
+      expect(again.parcels.map((p: any) => p.id)).toEqual(r.parcels.map((p: any) => p.id));
+    }
+    // şehir merkezi pahalı ve imarlı, kırsal ucuz ve tarım
+    const paris = (await at(48.8566, 2.3522)).body, rural = (await at(46.2, 2.9)).body;
+    const med = (ps: any[]) => { const v = ps.filter((p) => p.status === 'listed').map((p) => Number(p.asking_price) / Number(p.area_m2)).sort((a, b) => a - b); return v[v.length >> 1]; };
+    expect(paris.cell.u).toBe(4); expect(rural.cell.u).toBe(0);
+    expect(med(paris.parcels)).toBeGreaterThan(med(rural.parcels) * 20);
+    expect(rural.parcels.some((p: any) => p.zoning === 'tarim')).toBe(true);
+  });
+  it('DNY-03 Türkiye: ilçe sınırı esas alınır (kıyıda hassas), ilçeye bağlanır, mahalle kümeleriyle çakışmaz', async () => {
+    const { nearMahalle, ilceFinder } = await import('../src/trgeo');
+    const kad = (await at(40.99, 29.03)).body; // Kadıköy: Natural Earth burayı deniz sanıyor, ilçe sınırı kara diyor
+    expect(kad.country.code).toBe('TR');
+    const ova = (await at(37.5, 33.2)).body;
+    expect(ova.country.code).toBe('TR');
+    expect(ova.parcels.length).toBeGreaterThan(10);
+    expect(ova.parcels.every((p: any) => String(p.district_id).startsWith('ilc-'))).toBe(true);
+    for (const r of [kad, ova]) for (const p of r.parcels) for (const [a, b] of p.geom) {
+      expect(nearMahalle(a, b)).toBe(false);
+      expect(ilceFinder(a, a, b, b)(a, b)).not.toBeNull();
+    }
+  });
+  it('DNY-04 dünya parseli olağan parseldir: şubesiz alınamaz, Türkiye\'de alınır; hücreler toplu okunur; odak ucu çalışır', async () => {
+    const pt = (await at(38.72, -9.14)).body;
+    expect(pt.country.hasBranch).toBe(false);
+    const listed = pt.parcels.find((p: any) => p.status === 'listed');
+    const no = await req(W, 'POST', `/api/parcels/${listed.id}/buy`, {});
+    expect(no.status).toBe(403);
+    expect(no.body.code).toBe('BRANCH_REQUIRED');
+    const tr = (await at(37.5, 33.2)).body;
+    expect(tr.country.hasBranch).toBe(true);
+    const cheap = tr.parcels.filter((p: any) => p.status === 'listed' && p.owner_type === 'ozel').sort((a: any, b: any) => Number(a.asking_price) - Number(b.asking_price))[0];
+    const buy = await req(W, 'POST', `/api/parcels/${cheap.id}/buy`, {});
+    expect(buy.status).toBe(200);
+    const cells = (await req(W, 'GET', `/api/land/world/cells?ids=${tr.cell.id},${pt.cell.id},bozuk`)).body;
+    expect(cells.parcels.length).toBe(tr.parcels.length + pt.parcels.length);
+    expect(cells.parcels.find((p: any) => p.id === cheap.id).owner_company_id).toBe(coW);
+    const focus = (await req(W, 'GET', `/api/map/mahalle/${tr.cell.id}`)).body;
+    expect(focus.parcels.length).toBe(tr.parcels.length);
+    expect(Math.abs(focus.mahalle.lat - 37.5)).toBeLessThan(0.01);
+    const det = (await req(W, 'GET', `/api/parcels/${cheap.id}`)).body;
+    expect(det.code).toBeUndefined();
+    expect((await db.query(`SELECT entry_id FROM journal_lines GROUP BY 1 HAVING SUM(debit) <> SUM(credit)`)).rowCount).toBe(0);
   });
 });

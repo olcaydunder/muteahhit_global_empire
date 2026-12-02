@@ -90,8 +90,9 @@ for (const cat of SECTOR_CATEGORIES) {
 
 // ---------------- 4. Ülkeler ----------------
 for (const k of COUNTRIES) {
-  const ch = `Ülke: ${k.flag} ${k.name}`;
+  const ch = k.core ? `Ülke: ${k.flag} ${k.name}` : 'Dünya şubeleri';
   if (k.tier > 0) quests.push({ id: `u-${k.code}-sube`, chapter: ch, order: order++, title: `${k.name} şubesi`, lesson: `${k.name} için ${k.openRequirement.deliveredProjects} teslim, ${k.openRequirement.reputation} itibar ve ${fmt(k.openRequirement.fee)} gerekir. Ülkeler ekranından şube aç. ${k.city}’de konut fiyatları İstanbul’un ${k.priceIndex.toFixed(1)} katı, yapım maliyeti ${k.buildIndex.toFixed(1)} katı; kâr vergisi %${Math.round(k.taxRate * 100)}.`, metric: `branch:${k.code}`, target: 1, reward: Math.round(k.openRequirement.fee * 0.3), go: 'ulkeler' });
+  if (!k.core) continue; // türetilen ülkelerde yalnız şube görevi
   quests.push({ id: `u-${k.code}-bina`, chapter: ch, order: order++, title: `${k.city}’de bina teslim et`, lesson: `${k.city} haritasında arsa alıp bir binayı tamamla. Ülkedeki ilk teslim yerel itibarı ve limitleri artırır.`, metric: `projc:${k.code}`, target: 1, reward: TL(400_000 * Math.max(1, k.priceIndex)), go: 'harita' });
   quests.push({ id: `u-${k.code}-bina3`, chapter: ch, order: order++, title: `${k.city}’de 3 bina`, lesson: `${k.city}’de toplam 3 bina teslim et. Her teslim burada aynı anda yürütebileceğin proje sayısını artırır.`, metric: `projc:${k.code}`, target: 3, reward: TL(1_000_000 * Math.max(1, k.priceIndex)), go: 'harita' });
   quests.push({ id: `u-${k.code}-ihale`, chapter: ch, order: order++, title: `${k.name}’da ihale kazan`, lesson: `${k.name} kamu ihalelerinden birini kazan. İhaleye girmek için o ülkede şube gerekir; bazı ihaleler yerel itibar ve iş deneyimi ister.`, metric: `tender:${k.code}`, target: 1, reward: TL(500_000 * Math.max(1, k.buildIndex)), go: 'ihale' });

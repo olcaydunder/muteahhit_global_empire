@@ -6,6 +6,7 @@
 |---|---|---|
 | 6 | Etiketli NPC şirketler | **Canlıda** (`docs/canli-dunya.md`) |
 | — | Dünya haber akışı | **Canlıda** |
+| — | Dünyanın her yerinde, sınırlara uyumlu parseller (238 ülke/bölge) | **Canlıda** (`docs/dunya-parselleri.md`) |
 | 5 | NPC likidite tabanı (mezatta piyasa altı alım) | **Canlıda** (NPC teklif tavanları) |
 | 18–20 | Rastgele olaylar (zabıta, vergi denetimi, deprem) + sigorta | Sırada |
 | 21 | Kat karşılığı inşaat | Sırada |

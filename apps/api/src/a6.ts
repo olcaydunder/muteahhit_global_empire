@@ -23,7 +23,7 @@ export async function countriesOverview(ctx: Ctx, accountId: string) {
       const usage = b ? await branchUsage(c as any, co, k.code) : null;
       const req = k.openRequirement;
       out.push({
-        code: k.code, name: k.name, flag: k.flag, region: k.region, currency: k.currency, fx: k.fx, lat: k.lat, lon: k.lon, city: k.city, cityId: cityOfCountry(k.code).id,
+        code: k.code, name: k.name, flag: k.flag, core: k.core, region: k.region, currency: k.currency, fx: k.fx, lat: k.lat, lon: k.lon, city: k.city, cityId: cityOfCountry(k.code).id,
         priceIndex: k.priceIndex, buildIndex: k.buildIndex, taxRate: k.taxRate, loanRateAnnual: k.loanRateAnnual, tier: k.tier, requirement: req,
         branch: b ? { reputation: b.reputation, delivered: b.delivered, openedAt: b.opened_at, projects: usage!.projects, facilities: usage!.facilities, limits: usage!.limits } : null,
         eligible: !b && co.delivered_projects >= req.deliveredProjects && co.reputation >= req.reputation,

@@ -35,6 +35,38 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
   const ilceler = usePoll(() => (isTR ? get(`/api/geo/il/${city}`) : Promise.resolve({ ilceler: [] })), 600000, [city]);
   const ilceInfo = usePoll(() => (ilce ? get(`/api/geo/ilce/${ilce}`) : Promise.resolve(null)), 60000, [ilce]);
   const mah = usePoll(() => (mahalle ? get(`/api/map/mahalle/${mahalle}`) : Promise.resolve(null)), 8000, [mahalle]);
+  // Dünya parselleri: haritada dokunulan yerin hücresi açılır; son 9 hücre ekranda kalır ve düzenli yenilenir
+  const [wcells, setWcells] = useState<string[]>([]);
+  const [wparcels, setWparcels] = useState<Record<string, any[]>>({});
+  const [winfo, setWinfo] = useState<any>(null);
+  const [wbusy, setWbusy] = useState(false);
+  const skipFly = useRef(false);
+  const wpoll = usePoll(() => (wcells.length ? get(`/api/land/world/cells?ids=${wcells.join(',')}`) : Promise.resolve(null)), 12000, [wcells.join(',')]);
+  useEffect(() => {
+    if (!wpoll.data?.parcels) return;
+    const by: Record<string, any[]> = {};
+    for (const p of wpoll.data.parcels) (by[p.mahalle_id] ??= []).push(p);
+    setWparcels((old) => ({ ...old, ...by }));
+  }, [wpoll.data]);
+  const openWorld = useRef<(lat: number, lon: number, z: number) => void>(() => {});
+  openWorld.current = (lat, lon, z) => {
+    if (z < 13) { setWinfo({ hint: 'Parselleri açmak için biraz daha yakınlaş, sonra haritaya dokun.' }); return; }
+    if (wbusy) return;
+    setWbusy(true);
+    get(`/api/land/world?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`).then((r: any) => {
+      setWinfo(r);
+      setWparcels((old) => ({ ...old, [r.cell.id]: r.parcels }));
+      setWcells((old) => [r.cell.id, ...old.filter((x) => x !== r.cell.id)].slice(0, 9));
+      if (r.mahalle) { // Türkiye'de mahalle/köy kümesine dokunuldu: o mahallenin parsellerini aç
+        if (r.cityId !== city) { store.set(`mge.ilce.${r.cityId}`, r.mahalle.ilceId); store.set(`mge.mah.${r.cityId}`, r.mahalle.id); setCity(r.cityId); }
+        else { setIlce(r.mahalle.ilceId); setMahalle(r.mahalle.id); }
+        setWinfo({ hint: `${r.mahalle.name} açıldı: bu yerleşimin parselleri gösteriliyor.` });
+      } else if (r.cityId && r.cityId !== city) { // o ülkenin/ilin bağlamına geç ama haritayı yerinden oynatma
+        store.set(`mge.ilce.${r.cityId}`, null); store.set(`mge.mah.${r.cityId}`, null);
+        skipFly.current = true; setCity(r.cityId);
+      }
+    }).catch((e: any) => setWinfo({ hint: e?.message ?? 'Bu nokta açılamadı.' })).finally(() => setWbusy(false));
+  };
 
   const boxRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -46,7 +78,7 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
   const branchCodes: string[] = (me.branches ?? []).map((b: any) => b.country_code);
   const locked = !branchCodes.includes(cityDef.countryCode);
   const legacyDistricts = useMemo(() => DISTRICTS.filter((d) => d.cityId === city), [city]);
-  const parcels: any[] = useMemo(() => [...(legacy.data?.parcels ?? []), ...(mah.data?.parcels ?? [])], [legacy.data, mah.data]);
+  const parcels: any[] = useMemo(() => [...(legacy.data?.parcels ?? []), ...(mah.data?.parcels ?? []), ...wcells.flatMap((id) => wparcels[id] ?? [])], [legacy.data, mah.data, wcells, wparcels]);
   const mahalleler: any[] = ilceInfo.data?.mahalleler ?? [];
 
   // şehir değişince seçimleri o şehrin kayıtlı seçimine döndür
@@ -71,7 +103,7 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
   // harita bir kez kurulur
   useEffect(() => {
     if (!boxRef.current || mapRef.current) return;
-    const m = L.map(boxRef.current, { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 19 });
+    const m = L.map(boxRef.current, { zoomControl: false, attributionControl: true, minZoom: 3, maxZoom: 19, worldCopyJump: true });
     L.control.zoom({ position: 'bottomright' }).addTo(m);
     // OpenFreeMap: anahtarsız, kayıtsız, ticari kullanıma açık vektör harita (OpenStreetMap verisi)
     const webgl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } })();
@@ -83,7 +115,7 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
     outlineRef.current = L.layerGroup().addTo(m);
     layerRef.current = L.layerGroup().addTo(m);
     labelRef.current = L.layerGroup().addTo(m);
-    m.on('click', () => setSel(null));
+    m.on('click', (e: L.LeafletMouseEvent) => { setSel(null); openWorld.current(e.latlng.lat, e.latlng.lng, m.getZoom()); });
     m.on('zoomend', () => { setZoom(m.getZoom()); boxRef.current?.classList.toggle('far', m.getZoom() < 15); });
     mapRef.current = m;
     const c = cityCenter(city);
@@ -98,6 +130,7 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
     const m = mapRef.current; if (!m) return;
     const key = `${city}|${ilce}|${mahalle}`;
     if (flewFor.current === key) return;
+    if (skipFly.current) { skipFly.current = false; flewFor.current = key; return; } // dünya dokunuşuyla şehir değişti: harita yerinde kalsın
     if (mahalle) {
       const mm = mahalleler.find((x) => x.id === mahalle) ?? mah.data?.mahalle;
       if (!mm) return; // liste gelince tekrar dener
@@ -193,7 +226,10 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
             {CITIES.filter((c) => c.countryCode === 'TR').sort((x, y) => x.name.localeCompare(y.name, 'tr')).map((c) => <option key={c.id} value={c.id}>{c.name}{branchCodes.includes('TR') ? '' : ' 🔒'}</option>)}
           </optgroup>
           <optgroup label="🌍 Dünya">
-            {CITIES.filter((c) => c.countryCode !== 'TR').map((c) => <option key={c.id} value={c.id}>{COUNTRY[c.countryCode].flag} {c.name}{branchCodes.includes(c.countryCode) ? '' : ' 🔒'}</option>)}
+            {CITIES.filter((c) => c.countryCode !== 'TR' && COUNTRY[c.countryCode].core).map((c) => <option key={c.id} value={c.id}>{COUNTRY[c.countryCode].flag} {c.name}{branchCodes.includes(c.countryCode) ? '' : ' 🔒'}</option>)}
+          </optgroup>
+          <optgroup label="🗺 Diğer ülke ve bölgeler">
+            {CITIES.filter((c) => !COUNTRY[c.countryCode].core).sort((x, y) => x.name.localeCompare(y.name, 'tr')).map((c) => <option key={c.id} value={c.id}>{COUNTRY[c.countryCode].flag} {c.name}{branchCodes.includes(c.countryCode) ? '' : ' 🔒'}</option>)}
           </optgroup>
         </select>
         {isTR && (
@@ -219,8 +255,14 @@ export function MapView({ me, refresh, openProject, city, setCity, focus }: { me
       </div>
       <div className="map-and-panel">
         <div ref={boxRef} className={`map leaf ${style === 'koyu' ? 'night' : ''}`} />
+        <div className={`worldchip ${wbusy ? 'busy' : ''}`} role="status" aria-live="polite">
+          {wbusy ? '🌍 Bölge açılıyor…'
+            : winfo?.hint ? `🌍 ${winfo.hint}`
+            : winfo?.country ? <>{winfo.country.flag} <b>{winfo.country.name}</b> · {winfo.cell.note} · {winfo.cell.empty ? 'burada satılabilir parsel yok (kıyı, sınır ya da yerleşim içi)' : `${winfo.parcels.length} parsel`}{!winfo.country.hasBranch && <em> · 🔒 almak için bu ülkede şube gerekir</em>}</>
+            : zoom >= 13 ? '🌍 Haritada herhangi bir karaya dokun: o bölgenin parselleri açılır' : '🌍 Dünyanın her yerinde arsa var: yakınlaş ve haritaya dokun'}
+        </div>
         <aside className="rightpanel">
-          {selParcel ? <ParcelPanel id={selParcel.id} me={me} locked={locked} onChange={() => { legacy.reload(); mah.reload(); ilceInfo.reload(); refresh(); }} openProject={openProject} /> : (
+          {selParcel ? <ParcelPanel id={selParcel.id} me={me} locked={locked} onChange={() => { legacy.reload(); mah.reload(); ilceInfo.reload(); wpoll.reload(); refresh(); }} openProject={openProject} /> : (
             <div className="hint">
               {ilce && ilceInfo.data ? (
                 <>
